@@ -140,15 +140,6 @@ def test_layouts_build_their_own_first_part():
 
 # --- v0.18.2 --------------------------------------------------------------------------------------------------------
 
-def test_foreign_stems_do_not_hit_turkish_words():
-    import re
-    from app.agents.checks import _extend
-    # 2026-12-22: no word list reads the user's request any more; the lists left read a model's own answer
-    failed = _extend(re.compile(r"yap[ıi]lamad", re.I), "failure")
-    assert failed.search("müşterilere bakım olacağını bildiren kısa bir resmî yazı") is None
-    assert failed.search("rapor yapılamadı") and failed.search("Das Skript ist fehlgeschlagen")
-
-
 def test_xlsx_designs_frame_the_table(tmp_path):
     import openpyxl
     dt.register()

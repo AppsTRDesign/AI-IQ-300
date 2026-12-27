@@ -118,6 +118,13 @@ def split_unclosed(block: str) -> tuple[str, str] | None:
     return (opening if opening.endswith("/>") else opening + "</tool>"), block[m.end():].lstrip()
 
 
+def _own_settings(tool: str) -> set[str] | None:
+    """The settings this tool really has; None for a tool that is not known."""
+    from ..tools.registry import TOOLS
+    t = TOOLS.get(tool)
+    return {*t.params, "append", "path", "all", "replace_all", "shell", "cwd", "timeout"} if t else None
+
+
 def big_attr_call(raw: str) -> tuple[str, dict, str] | None:
     """(tag, args, body) of a tag whose big argument (content=, command=, old=/new= ...) was written as an attribute.
     The value runs to the last quote before the tag's end; short attributes after it (append="true") are kept."""
@@ -142,7 +149,10 @@ def big_attr_call(raw: str) -> tuple[str, dict, str] | None:
         if close < 0:
             return None
         rest, body = rest[:close + 1], rest[close + 2:]
-    while (t := _TAIL_ATTR.search(rest)) and t.start() > 0:
+    # Only a setting of the tool is one: new="<link rel="stylesheet" href="<?= $base ?>style.css"> lost its href to the
+    # call and the page was written with half a tag (2026-12-26)
+    known = _own_settings(tool_attrs(before)[0] if tag in ("tool", "tools") else tag)
+    while (t := _TAIL_ATTR.search(rest)) and t.start() > 0 and (known is None or t.group(1) in known):
         # peel short attributes written after the big one (append="true"); a value of the big one itself that looks
         # like one (fill="none" at the very end of an SVG) cannot be told apart and stays only if nothing else fits
         if not rest[:t.start()].rstrip().endswith(quote):
@@ -163,7 +173,11 @@ def big_attr_call(raw: str) -> tuple[str, dict, str] | None:
         # old="..." new="...": both are big; the last  " new="  splits them
         cut = p[-1]
         args[key] = _unescape_big(value[:cut.start()], quote)
-        args[cut.group(2)] = _unescape_big(value[cut.end():], cut.group(3))
+        old, new = args[key], _unescape_big(value[cut.end():], cut.group(3))
+        end = quote + ">"  # the text's own last two marks and the call's are the same ones: written once, they belong to both
+        if old.rstrip().endswith(end) and not new.rstrip().endswith(end) and new.count(quote) % 2 and not old.count(quote) % 2 and new.rfind("<") > new.rfind(">"):  # it stops inside a tag
+            new += end
+        args[cut.group(2)] = new
     else:
         if key in _SHORT_BIG and (nxt := re.search(r'["\']?\s*/?>?\s*<tools?\s+name\s*=\s*"', value)):
             # a search / script value that ran into the next call's tag: only what came before it is the value
@@ -720,7 +734,36 @@ def extract_inline_calls(text: str, tool_names: set[str]) -> tuple[list[ToolCall
             return ""
         text = re.sub(r"```(?:json)?\s*(\{(?:(?!```).)*?\"(?:clips|scenes|photos)\"\s*:(?:(?!```).)*\})\s*```",
                       timeline, text, flags=re.S)
+    if not calls:
+        found, text = unnamed_calls(text, tool_names)
+        calls.extend(found)
     return calls, text.strip()
+
+
+def unnamed_calls(text: str, tool_names: set[str]) -> tuple[list[ToolCall], str]:
+    """The arguments of a call without the tool's name: the whole reply is {"path": "db.php", "content": "...", "append": false}
+    (gpt-oss 20B, 2026-12-24: shown as the answer, and the task ended "ok" without a file). Only when the reply is nothing
+    but such objects, each with two keys or more that are all arguments of one tool and hold everything it needs; of
+    several such tools the one with the fewest arguments is meant."""
+    from ..tools.registry import TOOLS
+    body = text.strip()
+    if m := re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", body, re.S):
+        body = m.group(1)
+    calls, at = [], 0
+    while at < len(body):
+        try:
+            obj, at = json.JSONDecoder().raw_decode(body, at)
+        except json.JSONDecodeError:
+            return [], text
+        if not isinstance(obj, dict) or len(obj) < 2:
+            return [], text
+        fits = [s for n in tool_names if (s := TOOLS.get(n)) and set(obj) <= set(s.params) and (set(s.required) or {s.main} - {None}) <= set(obj)]
+        if not fits:
+            return [], text
+        usual = ("write_file", "edit_file", "run", "read_file", "search_code")  # what such a pair of arguments nearly always means
+        calls.append(ToolCall(min(fits, key=lambda s: (usual.index(s.name) if s.name in usual else 9, len(s.params), s.name)).name, {}, "", obj))
+        at += len(body[at:]) - len(body[at:].lstrip(" \t\r\n,;"))
+    return calls, "" if calls else text
 
 
 # Nemotron 3.5 Super (NVIDIA) wrote its calls as typed argument blocks, often with the brackets lost on the way:
@@ -808,13 +851,27 @@ def cli_calls(text: str, tool_names: set[str]) -> tuple[list[ToolCall], str]:
     return calls, text
 
 
+def _markup(name: str, head: str) -> bool:
+    """A tag named like a tool whose attributes are none of that tool's arguments is markup, not a call: an SVG's
+    <stop offset="0%" stop-color="#a67c52"/> ran the stop tool twice, "no process ''" (Nemotron 3.5 Super, finding 1419)."""
+    raw = re.findall(r'(?<![\w-])([\w-]+)\s*=', head or "")
+    if not raw:
+        return False
+    from ..tools.registry import MAIN_ALIASES, TOOLS
+    spec = TOOLS.get(name)
+    if spec is None or not spec.params:
+        return False
+    known = {*spec.params, *MAIN_ALIASES, "name"}
+    return not any(k in known for k in raw)
+
+
 def parse_named(raw: str, names: set[str] | frozenset[str]) -> ToolCall | None:
     """A tool written as its own tag, as weak models do: <research query="..."></research>, <run>dir</run>,
     <web_search query="x"/>. Attributes are the arguments, the inner text is the main argument."""
     if (big := big_attr_call(raw)) and big[0] in names:
         return ToolCall(big[0], big[1], big[2])
     m = re.match(r"<([\w-]+)\b([^>]*?)(/?)>(.*?)(?:</\1>)?\s*$", raw.strip(), re.S)
-    if not m or m.group(1) not in names:
+    if not m or m.group(1) not in names or _markup(m.group(1), m.group(2)):
         return None
     if m.group(3):
         return ToolCall(m.group(1), attrs(m.group(2)), "")

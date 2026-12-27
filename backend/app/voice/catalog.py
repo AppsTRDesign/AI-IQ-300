@@ -369,15 +369,17 @@ def gender_of(hz: float) -> str:
     return "unknown" if not hz else "male" if hz < 160 else "female"
 
 
-SAMPLE = {"tr": "Merhaba, bu ses videolarınızı ve metinlerinizi seslendirecek.",
-          "en": "Hello, this voice will narrate your videos and your texts."}
+def sample_text(lang: str) -> str:
+    """The line a voice reads to be measured or heard: languages/<lang>.json."""
+    from ..i18n import text
+    return text(lang, "ai_voice_sample")
 
 
 async def measure_gender(vid: str) -> str:
     from . import engines
     lang = vid.split(":", 1)[1][:2]
     try:
-        samples, sr = await engines.synth(vid, SAMPLE.get(lang, SAMPLE["en"]), {})
+        samples, sr = await engines.synth(vid, sample_text(lang), {})
         hz = pitch_hz(samples, sr)
     except Exception:  # noqa: BLE001
         return "unknown"

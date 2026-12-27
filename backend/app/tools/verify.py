@@ -25,7 +25,7 @@ SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".aiiq", ".
 # How each binary format is really produced (told to a model that tried to write one as text).
 MAKERS = {
     "media": "run ffmpeg / yt-dlp (or a Python library) to produce it",
-    "image": "a photo for a page: stock_photo (real photos, saved into the folder you name, several in one call); "
+    "image": "a picture for a page: an .svg file you draw; a photo: stock_photo (real photos, saved into the folder you name, several in one call); "
              "a new picture: generate_image; a chart or drawing: run (shell=python, Pillow/matplotlib)",
     "office": "make_doc (pdf, docx, pptx, xlsx) or a Python library via run",
     "other": "the program or library that writes this format, via run",
@@ -103,7 +103,9 @@ async def problem(path: Path) -> str | None:
     if size == 0:
         # empty by convention: a package marker or a folder keeper is not a broken output ("touch shop/__init__.py"
         # was reported as an invalid file)
-        if path.name.lower() in EMPTY_OK:
+        # and what a tool keeps for itself: a successful `flutter create` and every `flutter pub get` were shown as failed and
+        # opened a debug round over ios/Flutter/ephemeral/.swift_pm.lock (2026-12-25)
+        if path.name.lower() in EMPTY_OK or path.name.startswith(".") or not s or s in {".lock", ".log", ".pid", ".stamp", ".tmp", ".d"}:
             return None
         return "empty (0 bytes)"
     try:
@@ -111,7 +113,8 @@ async def problem(path: Path) -> str | None:
             head = f.read(4096)
     except OSError:
         return None
-    if s in BINARY and _looks_text(head):
+    # .bin says nothing about what is inside: a file downloaded as it is was called not valid, and its model went looking for a fault (2026-12-26)
+    if s in BINARY and s != ".bin" and _looks_text(head):
         return f"plain text ({size} bytes), not real {s} data"
     try:
         if s == ".pdf":
@@ -263,9 +266,10 @@ def guard_restore(guard: dict, root: Path, guard_dir: Path) -> list[str]:
 
 def changed_since(root: Path, t0: float, limit: int = 4000) -> list[Path]:
     """Files under root created or modified at/after t0 (a quick bounded walk)."""
+    from ..workspace import build_output
     found, seen = [], 0
     for dirpath, dirs, files in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".") and not build_output(dirpath, d)]
         for name in files:
             seen += 1
             if seen > limit:
@@ -286,6 +290,11 @@ async def check_outputs(root: Path, t0: float, max_files: int = 25) -> str:
     for p in changed_since(root, t0)[:max_files]:
         if time.monotonic() - t > 30:
             break
+        try:  # a file written just before the command is not the command's output
+            if p.stat().st_mtime < t0:
+                continue
+        except OSError:
+            continue
         if why := await problem(p):
             try:
                 rel = p.relative_to(root).as_posix()

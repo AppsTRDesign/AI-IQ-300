@@ -42,6 +42,8 @@ Check the tool list in the system prompt first: what is listed is already instal
   (`where`/`which`, or the winget folder under %LOCALAPPDATA%\Microsoft\WinGet\Packages) and verify with --version.
 
 ## Rules
+- `deps.py <folder>` (Ready tools) first and after installing: declared but not installed, outdated, known security holes
+  (npm audit, pip-audit, composer audit). Fix a hole with the smallest version step that closes it.
 - Non-interactive flags always (`-y`, `--yes`, `-n`, `--no-input`, `--silent`). Long installs: timeout 600.
 - A failure: read the error, fix the cause (version, missing dependency, proxy) and retry once differently; never
   loop on the same command.

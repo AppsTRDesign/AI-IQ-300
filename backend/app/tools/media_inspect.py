@@ -30,7 +30,7 @@ def _ffbin(name: str) -> str | None:
 def _vision(res: dict, seen) -> None:
     """A vision model's description, or why there is none (busy / no answer in time vs none set)."""
     if seen and not seen[1].startswith("(no vision"):
-        res["description"] = f"{seen[0]}: {seen[1]}"
+        res["description" if seen[0] else "said"] = f"{seen[0]}: {seen[1]}" if seen[0] else seen[1]
     elif seen:
         res["vision_note"] = f"the vision model {seen[0]} did not answer in time (busy)"
 
@@ -65,7 +65,8 @@ def _colour_name(rgb: tuple[int, int, int]) -> str:
 def _image_facts(img) -> dict:
     """Pixels -> facts (no model): colours, light, sharpness, faces."""
     from PIL import ImageStat
-    rgb = img.convert("RGB")
+    from .visual import on_paper
+    rgb = on_paper(img)[0]
     small = rgb.copy()
     small.thumbnail((256, 256))
     pal = small.quantize(colors=6, method=2)
@@ -203,34 +204,43 @@ def _cv_warm() -> None:
         pass
 
 
-async def inspect(path: Path, work: Path, model: str, question: str = "", lang: str = "tr",
-                  transcript: bool = True, minutes: float = 10) -> dict:
+async def inspect(path: Path, work: Path, model: str | None, question: str = "", lang: str = "tr",
+                  transcript: bool = True, minutes: float = 10, look=None, asked: str = "") -> dict:
     """{kind, facts..., text, description, transcript, sheet} for the file at `path`."""
     from PIL import Image
-    from .visual import describe_for
+    from .visual import describe_for, on_paper
     _cv_warm()
     ext = path.suffix.lower()
     res: dict = {"file": path.name}
+    drawn = ""
+    if ext == ".svg":  # a drawing is looked at as the picture a browser makes of it: it was refused as "not an image" (2026-12-27)
+        from .shot import _drawing
+        pic = work / ".tmp" / "screens" / f"{path.stem}-{secrets.token_hex(3)}.png"
+        pic.parent.mkdir(parents=True, exist_ok=True)
+        await _drawing(path, pic, None, None)
+        path, ext, drawn = pic, ".png", "SVG"
     if ext in IMAGE:
         img = Image.open(path)
-        res.update(kind="image", size=f"{img.width}x{img.height}", format=img.format or ext[1:].upper())
+        res.update(kind="image", size=f"{img.width}x{img.height}", format=drawn or img.format or ext[1:].upper())
+        if on_paper(img)[1]:
+            res["ground"] = "see-through (shown on white)"
         res["exif"] = _exif(img)
         res.update(await asyncio.to_thread(_image_facts, img))
-        res["text"] = (await asyncio.to_thread(_ocr, [img.convert("RGB")], lang))[0][:3000]
-        seen = await describe_for("", path, question, budget=60)
-        _vision(res, seen)
+        res["text"] = (await asyncio.to_thread(_ocr, [on_paper(img)[0]], lang))[0][:3000]
+        # look: a picture this task made goes by the same count as its screenshots (one look, one revision, one last look)
+        _vision(res, await (look() if look else describe_for(model, path, question, budget=60, ask_only=asked)))
         return res
     if ext in VIDEO or ext in AUDIO:
         res["kind"] = "video" if ext in VIDEO else "audio"
         res.update(await asyncio.to_thread(_probe, path))
         if ext in VIDEO and "video" in res:
             frames = await asyncio.to_thread(_keyframes, path, work / ".frames" / path.stem, res.get("duration_s", 0))
-            sheet = await asyncio.to_thread(_sheet, frames, work / "screenshots" / f"{path.stem}-frames.jpg")
+            sheet = await asyncio.to_thread(_sheet, frames, work / ".tmp" / "screens" / f"{path.stem}-frames.jpg")
             if sheet:
                 res["sheet"] = sheet
                 texts = await asyncio.to_thread(_ocr, [Image.open(f).convert("RGB") for f in frames], lang)
                 res["frame_text"] = [f"frame {i + 1}: {t[:300]}" for i, t in enumerate(texts) if t]
-                seen = await describe_for("", sheet, (question + " (numbered key frames of a video, in order)").strip(),
+                seen = await describe_for(model, sheet, (question + " (numbered key frames of a video, in order)").strip(),
                                           budget=70)
                 _vision(res, seen)
                 res["frames"] = len(frames)
@@ -255,7 +265,7 @@ async def inspect(path: Path, work: Path, model: str, question: str = "", lang: 
             for p in pages:
                 out.paste(p, (x, 0))
                 x += p.width + 12
-            target = work / "screenshots" / f"{path.stem}-pages.png"
+            target = work / ".tmp" / "screens" / f"{path.stem}-pages.png"  # a look, not a result: it stayed in the delivered folder and on the card (2026-12-26)
             target.parent.mkdir(parents=True, exist_ok=True)
             tmp = target.with_name(f"{target.stem}.{secrets.token_hex(4)}.png")  # two models may look at one PDF at once
             out.save(tmp)
@@ -264,17 +274,45 @@ async def inspect(path: Path, work: Path, model: str, question: str = "", lang: 
         pic, n, img = await asyncio.to_thread(sheet)
         res.update(kind="pdf", pages=n, sheet=str(pic), size=f"{img.width}x{img.height}")
         res.update(await asyncio.to_thread(_image_facts, img))
-        seen = await describe_for("", pic, (question + " (the first pages of a PDF document, side by side)").strip(),
+        seen = await describe_for(model, pic, (question + " (the first pages of a PDF document, side by side)").strip(),
                                   budget=60)
         _vision(res, seen)
         return res
-    raise ValueError(f"not an image, video, audio or PDF file: {path.name}")
+    if ext == ".pptx":  # who made slides could not see them: they read the file's XML (2026-12-26)
+        def deck() -> tuple[int, Image.Image]:
+            from ..mcp_office import open_pages
+            with open_pages(path) as doc:
+                shots = [Image.frombytes("RGB", (q.width, q.height), q.samples) for q in (doc[i].get_pixmap(dpi=60) for i in range(min(8, len(doc))))]
+                n = len(doc)
+            across = 1 if len(shots) == 1 else 2
+            w, h = shots[0].size
+            out = Image.new("RGB", (across * w + 12 * (across - 1), -(-len(shots) // across) * (h + 12) - 12), "#8a8a8a")
+            for i, s in enumerate(shots):
+                out.paste(s, (i % across * (w + 12), i // across * (h + 12)))
+            return n, out
+        n, img = await asyncio.to_thread(deck)
+        pic = work / ".tmp" / "screens" / f"{path.stem}-{secrets.token_hex(3)}-slides.png"
+        pic.parent.mkdir(parents=True, exist_ok=True)
+        img.save(pic)
+        res.update(kind="slides", pages=n, sheet=str(pic), size=f"{img.width}x{img.height}")
+        _vision(res, await describe_for(model, pic, (question + " (the slides of a presentation, in order, left to right)").strip(), budget=60, ask_only=asked))
+        return res
+    if ext == ".docx":
+        from .word_look import look as draw
+        pic = work / ".tmp" / "screens" / f"{path.stem}-{secrets.token_hex(3)}-pages.png"
+        _, fills = await draw(path, pic)
+        img = Image.open(pic)
+        # the page count, not how full the last page is: "fills about 0.5 page" sent a member to stretch a one-page invitation for 15 minutes (2026-12-27)
+        res.update(kind="word", sheet=str(pic), size=f"{img.width}x{img.height}", pages=max(1, -int(-(fills - 0.05) // 1)))
+        _vision(res, await describe_for(model, pic, (question + " (the first pages of a Word document, side by side)").strip(), budget=60, ask_only=asked))
+        return res
+    raise ValueError(f"not an image, video, audio, PDF, Word (.docx) or PowerPoint (.pptx) file: {path.name}")
 
 
 def report(res: dict) -> str:
     """The inspection as text for the model."""
     lines = [f"{res['kind']} {res['file']}"]
-    for k in ("size", "format", "duration_s", "size_mb", "video", "audio", "frames", "brightness", "contrast",
+    for k in ("size", "pages", "ground", "format", "duration_s", "size_mb", "video", "audio", "frames", "brightness", "contrast",
               "sharpness", "faces"):
         if res.get(k) not in (None, "", {}):
             lines.append(f"{k}: {res[k]}")
@@ -285,8 +323,10 @@ def report(res: dict) -> str:
     if res.get("description"):
         lines.append("What it shows (vision model " + res["description"])
         lines[-1] = lines[-1].replace(": ", "): ", 1)
+    elif res.get("said"):
+        lines.append(res["said"])
     elif res["kind"] != "audio":
-        lines.append("What it shows: " + (res.get("vision_note") or "no vision model is set (Settings > Models; free offline option: `ollama pull moondream`, 1.7 GB)")
+        lines.append("What it shows: " + (res.get("vision_note") or "no model here can look at pictures (Settings > Models > vision model; free offline option: `ollama pull moondream`, 1.7 GB)")
                      + ". Rely only on the text, colours and facts here; never guess the content.")
     if res.get("text"):
         lines.append("Text in the image (OCR):\n" + res["text"])

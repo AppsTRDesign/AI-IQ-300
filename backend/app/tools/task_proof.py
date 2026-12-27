@@ -42,22 +42,9 @@ def inputs(module, stage):
         if src.name.startswith("test") and stage != "unit":
             continue
         paths.extend(p for p in src.rglob("*") if p.is_file())
-    if stage in ("device", "launch", "install"):
-        paths.extend(p for p in (module / "build/outputs/apk").rglob("*.apk")
-                     if stage == "device" or "androidTest" not in p.parts)
+    if stage == "device":  # an installation keeps its own package among its outputs: a release built after it says nothing about it
+        paths.extend((module / "build/outputs/apk").rglob("*.apk"))
     return paths
-
-
-def stages(text):
-    patterns = {
-        "device": r"connected\w*AndroidTest|(?:cihaz|emülatör|device|emulator).{0,35}(?:test|doğrula)|(?:test|run).{0,25}(?:device|emulator)",
-        "unit": r"test\w*UnitTest|\bunit tests?|\bbirim test",
-        "test_apk": r"assemble\w*AndroidTest|test apk",
-        "launch": r"\blaunch\b|uygulamay[ıi] (?:aç|başlat)",
-        "wrapper": r"\bwrapper\b",
-        "build": r"\bassemble(?:debug|release)\b|\b(?:derle|build)\w*\b",
-    }
-    return {name for name, pattern in patterns.items() if re.search(pattern, text, re.IGNORECASE)}
 
 
 def plan(ctx, args, command):
@@ -195,6 +182,11 @@ async def finish(ctx, jobs, ok):
         except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
             row_errors.append(f"{stage}: {exc}")
         state = "PASSED" if ok and not row_errors else "FAILED"
+        same = next((r for r in results if stage == "build" and r["stage"] == stage and r["module"] == str(module)), None)
+        if same:  # "assembleDebug assembleRelease" is one build with two packages: only the second was kept, and the debug package
+            # installed right after it counted as never installed ("not finished: install, launch", 2026-12-26)
+            paths = [Path(p) for p in same["outputs"]] + list(paths)
+            state = "FAILED" if "FAILED" in (state, same["state"]) else state
         row = record(ctx, stage, module, paths, state, **extra)
         results.append(row)
         errors.extend(row_errors)
@@ -204,36 +196,45 @@ async def finish(ctx, jobs, ok):
 
 
 def unmatched(rows, todo):
-    if not rows:
-        return False
-    text = todo.get("content") or ""
-    wanted = stages(text)
-    if todo.get("kind") == "test" or re.search(r"\btest", text, re.IGNORECASE):
-        wanted.add("coverage")
-    for row in rows.values():
-        if row["state"] == "PASSED" or row.get("unchanged_only"):
+    """A to-do item is open again when a check of this very work FAILED. What was only never tried, or is older than the last
+    change, opens nothing; it was read out of the item's words, in two languages (2026-12-26)."""
+    paths = todo.get("paths") or []
+    for row in (rows or {}).values():
+        if row["state"] != "FAILED" or row.get("unchanged_only"):
             continue
-        paths = todo.get("paths") or []
-        if paths and not any(Path(row["module"]).name in Path(p).parts or
-                             any(Path(out).name == Path(p).name for out in row["outputs"]) for p in paths):
-            continue
-        if row["stage"] in wanted or (row["stage"] == "output" and paths):
-            return True
-        if row.get("required") and row["stage"] in ("web_check", "document_check", "media_check") and todo.get("kind") == "test":
+        near = not paths or any(Path(row["module"]).name in Path(p).parts or
+                                any(Path(out).name == Path(p).name for out in row["outputs"]) for p in paths)
+        if near and (row["stage"] == "output" and paths or row["stage"] in ("unit", "device") and todo.get("kind") == "test"):
             return True
     return False
 
 
+# what the user reads instead of the app's own name of a check
+NAMES = {"build": "App build", "unit": "Unit tests", "device": "Tests on the device", "test_apk": "Test package", "wrapper": "Gradle wrapper",
+         "install": "Install on the device", "launch": "Start on the device", "output": "Expected file"}
+
+
 def gaps(run):
+    """What a finished task is told to have left open, each measured: a package without its files, a build or test that failed and did
+    not pass since, a package older than the code. Never a check that simply was not made (2026-12-26: a finished app ended as "not
+    finished: install, launch", a renamed unit test as "coverage")."""
     rows = getattr(run, "proofs", {})
     refresh(rows)
     ctx = getattr(run, "live_ctx", None)
     from ..agents.checks import ui_text
     lang = getattr(ctx, "lang", "") or "en"
-    return [ui_text(lang, "ai_gap_package", "{file}: not in the package: {missing}", file=Path(p).name,
-                    missing=", ".join(m)) for p, m in (getattr(ctx, "package_gaps", None) or {}).items() if Path(p).exists()] + [f"{row['stage']} · {row['state']} · {Path(row['module']).name}" for row in rows.values()
-            if row["state"] != "PASSED" and not row.get("unchanged_only") and (row.get("required", True) or
-                any(unmatched({"row": row}, todo) for todo in run.todos))][:10]
+    out = [ui_text(lang, "ai_gap_package", file=Path(p).name,
+                   missing=", ".join(m)) for p, m in (getattr(ctx, "package_gaps", None) or {}).items() if Path(p).exists()]
+    for row in rows.values():
+        stage = row["stage"]
+        failed = row["state"] == "FAILED"
+        if stage not in NAMES or row.get("unchanged_only") or not (failed or row["state"] == "STALE" and stage == "build"):
+            continue
+        what = ui_text(lang, f"ai_proof_{stage}", NAMES[stage])
+        where = Path(row["module"]).name
+        out.append(ui_text(lang, "ai_proof_failed", what=what, where=where) if failed else
+                   ui_text(lang, "ai_proof_old", what=what, where=where))
+    return out[:10]
 
 
 def observe(ctx, name, args, body, res, changes):

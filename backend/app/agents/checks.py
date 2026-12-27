@@ -6,9 +6,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from pathlib import Path
 
-from .. import workspace
 from ..tools.browser_tools import BROWSER_TOOLS
 from .prompts import *  # noqa: F401,F403
 
@@ -25,16 +25,8 @@ SCRIPTS = [("ja", r"[\u3040-\u30ff]"), ("ko", r"[\uac00-\ud7af]"), ("zh", r"[\u4
            ("he", r"[\u0590-\u05ff]"), ("th", r"[\u0e00-\u0e7f]"), ("hi", r"[\u0900-\u097f]")]
 # Case-sensitive on purpose: with re.I, "İ" would match every "i"/"I" and English would look Turkish.
 TR_CHARS = re.compile(r"[çğıöşüÇĞİÖŞÜ]")
-TR_WORDS = re.compile(r"\b(merhaba|selam|nasıl|nasılsın|bana|bir|ve|ile|için|mısın|misin|musun|yap|yaz|oluştur|kur|"
-                      r"neden|nedir|lütfen|teşekkür|evet|hayır|şunu|bunu|dosya|klasör|araştır|ben|sen|bu|şu|ne|var|"
-                      r"yok|gibi|daha|çok|olarak|olan|sana|size|kodu|kod)\b", re.I)
-EN_WORDS = re.compile(r"\b(the|and|you|your|with|this|that|there|here|is|are|was|be|to|of|in|on|for|please|what|how|"
-                      r"why|who|create|write|make|build|can|could|would|should|thanks|hello|hi|i|i'm|am|it|my|me)\b", re.I)
-
-
-# Intent words of every other language (agents/intents.json, plus "ai_intents" in any languages/<code>.json). They
-# tell the language of a message and read what the MODEL says about its own work (announce, failure); no word of the user's
-# message opens a tool, adds an instruction or closes a check (docs/MODEL_KARAR_SISTEMI.md). A new language file can bring its own words.
+# The words that tell a message's language, of every language (agents/intents.json, plus "ai_intents" in any
+# languages/<code>.json): they choose the reply language only (docs/MODEL_KARAR_SISTEMI.md).
 _CJK = re.compile(r"[぀-ヿ㐀-鿿가-힯]")
 
 
@@ -124,6 +116,7 @@ def _lang_rx(code: str, words: list[str]) -> re.Pattern:
 
 
 LANG_WORD_RX = {code: _lang_rx(code, words) for code, words in (INTENTS.get("lang_words") or {}).items()}
+TR_WORDS, EN_WORDS = LANG_WORD_RX["tr"], LANG_WORD_RX["en"]  # intents.json, as every other language
 
 
 def _lang_counts(text: str) -> tuple[int, int]:
@@ -146,7 +139,7 @@ def reply_language(text: str, ui_lang: str | None) -> str:
     tr, en = _lang_counts(text)
     # Other Latin-script languages (German, French, Spanish, Italian, Portuguese, Dutch) by their common words.
     clean = re.sub(r"```.*?```|`[^`]*`|https?://\S+", " ", text or "", flags=re.S)
-    others = {code: len(rx.findall(clean)) for code, rx in LANG_WORD_RX.items()}
+    others = {code: len(rx.findall(clean)) for code, rx in LANG_WORD_RX.items() if code not in ("tr", "en")}
     if others:
         best = max(others, key=others.get)
         if others[best] >= 2 and others[best] > 1.3 * max(tr, en) and list(others.values()).count(others[best]) == 1:
@@ -163,14 +156,15 @@ def reply_language(text: str, ui_lang: str | None) -> str:
 # is not crowded out by tools it will never call. See CODE_NOT_RUN above for the failure this also guards against.
 # Dynamic tool offer: the core set always, each group only when the conversation is about it (or the model asks for
 # it with need_tools). Group names are what need_tools accepts.
+# make_doc is always there: named only in the list of further groups, it was passed over and the model installed packages
+# and wrote its own Word / PDF script - a local model (glm4.7-flash, 2026-12-22) and a cloud one alike (Nemotron 3.5 Super,
+# an invitation, 2026-12-27: python-docx + reportlab, LibreOffice looked for first). One definition, every request.
 CORE_TOOLS = {"read_file", "list_dir", "search_code", "write_file", "edit_file", "delete_file", "run", "start", "stop",
-              "todo", "use_skill", "need_tools", "browser_check", "remember"}
-# A local model also always has the document tool: named only in the list of further groups, it was passed over and the
-# model installed packages and wrote its own Word / PDF script (glm4.7-flash, 2026-12-22). The same for every request.
-LOCAL_CORE_TOOLS = CORE_TOOLS | {"make_doc"}
+              "todo", "use_skill", "need_tools", "browser_check", "remember", "make_doc"}
+LOCAL_CORE_TOOLS = CORE_TOOLS
 GROUP_TOOLS = {
     "web": {"web_search", "research", "fetch_url", "web_screenshot", "read_document"},
-    "design": {"stock_photo", "web_screenshot", "generate_image", "render_diagram"},
+    "design": {"stock_photo", "web_screenshot", "look_over", "generate_image", "render_diagram"},
     "browser": set(BROWSER_TOOLS),
     "places": {"places", "my_location"},
     "docs": {"make_doc", "read_document", "render_diagram"},
@@ -181,6 +175,7 @@ GROUP_TOOLS = {
     "project": {"impact", "symbols"},
     "team": {"team", "ask_model", "list_models"},  # list_models: the pool's live quota and performance
     "external": {"external_agent", "list_models"},
+    "office": {"office"},  # the virtual office: meetings, its board, planned work
     "mcp": {"mcp"},
     "google": {"google"},
     "mcp_setup": {"mcp_add", "mcp_search"},
@@ -215,29 +210,6 @@ def groups_of(names) -> set[str]:
 # of definitions) come with words about acting on a page, or when the model opens the group with need_tools.
 
 
-# The answer itself says a step failed / was not finished: an honest report, not a false "done". The guards that
-# stop a final answer for "the last command failed" let it stand (the user saw a finished answer erased and rewritten).
-ADMITS_FAILURE = re.compile(
-    r"ba[şs]ar[ıi]s[ıi]z|tamamlan(ma)?mad[ıi]|tamamlanamad[ıi]|[çc]al[ıi][şs]mad[ıi]|[çc]al[ıi][şs]m[ıi]yor|yap[ıi]lamad[ıi]|"
-    r"olu[şs]turulamad[ıi]|ger[çc]ekle[şs](me|e)med[ıi]|hata (ver|al)d[ıi]|bitmedi|ilerlemedi|tak[ıi]l[ıi] ?kald[ıi]|"
-    r"\bfail(ed|s|ure)?\b|did(n'?t| not) (work|run|finish|complete)|could(n'?t| not)|not (completed?|finished|done)|"
-    r"\bstuck\b|\bunable to\b|❌", re.I)
-
-
-# Phrases that contain a failure word but report success ("12 passed, 0 failed", "no failures", "could not find any
-# issues"): removed before the check, or a test summary counted as an honest failure report and let a false
-# "done" through the guards.
-_NOT_FAILURE = re.compile(
-    r"\b0\s+(?:failed|failures?|errors?)\b|\bfailed[:=]\s*0\b|\b(?:no|zero|without(?: any)?)\s+(?:test\s+)?"
-    r"(?:failures?|failed tests?|errors?)\b|could(?:n'?t| not) (?:find|see|spot|detect) (?:any|a single)\s+"
-    r"(?:issues?|problems?|errors?|bugs?|failures?)|never fail(?:s|ed)?\b|0 başarısız|başarısız(?: test)? yok|"
-    r"hiç(?:bir)? (?:hata|başarısız)", re.I)
-
-
-def admits_failure(answer: str) -> bool:
-    return bool(ADMITS_FAILURE.search(_NOT_FAILURE.sub(" ", answer or "")))
-
-
 FENCE = re.compile(r"```[ \t]*([\w+-]*)[^\n]*\n(.*?)```", re.S)
 CMD_START = re.compile(r"^\s*(?:\$\s*)?(ffmpeg|ffprobe|yt-dlp|youtube-dl|python3?|py|pip3?|npm|npx|node|git|curl|wget|"
                        r"magick|convert|pandoc|mkdir|cp|mv|copy|move|ren|rename|del|rm|ls|dir|cd|tar|zip|unzip|7z|"
@@ -263,7 +235,7 @@ ERROR_PLAYBOOK = [
      "npm uninstall takes the bare package name without a version: npm uninstall -g <name> (no @latest / @1.2)."),
     # create-expo-app --template typescript takes the npm package "typescript" as the template: the folder holds the
     # TypeScript compiler's own package.json ("author": "Microsoft Corp.", bin tsgo), not an app.
-    (re.compile(r"declare exactly one bin entry named tsgo|Microsoft Corp\.", re.I),
+    (re.compile(r"declare exactly one bin entry named tsgo", re.I),
      "This folder is not an app: it was scaffolded from the npm package 'typescript' (create-expo-app --template "
      "typescript). Delete the folder and scaffold again with `npx create-expo-app@latest <name> --template "
      "blank-typescript --yes` (expo-router tabs: --template tabs), then run commands with cwd=<name>."),
@@ -276,6 +248,14 @@ ERROR_PLAYBOOK = [
      "inside the project, scoop) unpacked into the project or the user's folder and called by full path. Only if "
      "the MSI is required: wait in one command until it is free (PowerShell: while (Get-Process msiexec -EA 0 | "
      "Where-Object {$_.SessionId -ne 0}) {Start-Sleep 10}) then run winget once more."),
+    # An Android build with C++ parts (React Native) in a deep folder: ninja cannot open a path over 260 characters, says only
+    # "still dirty after 100 tries", and the model wrote that this computer cannot build an APK at all (2026-12-25).
+    (re.compile(r"manifest 'build\.ninja' still dirty|ninja: error: (?:rebuilding[^\n]*)?Stat\(|Filename longer than 260 characters|"
+                r"CMAKE_OBJECT_PATH_MAX", re.I),
+     "The project's folder is too deep: ninja cannot open paths over 260 characters. Nothing is wrong with the code or the "
+     "SDK. Build from a short folder: copy the project WITHOUT android\\build, android\\app\\build, android\\.gradle, any .cxx and "
+     "node_modules (they keep the old path) to <the drive>\\b\\<name>, run npm ci there, then .\\gradlew.bat assembleDebug, and copy the "
+     "APK back into this project. Do not give the build up."),
     # Get-ChildItem -Recurse / dir /s through node_modules hits Windows' 260-character path limit and fails.
     (re.compile(r"DirIOError|PathTooLongException|path is too long|exceeds the maximum path length", re.I),
      "A recursive listing went into node_modules and hit the Windows path-length limit. Use list_dir (it skips "
@@ -290,17 +270,18 @@ ERROR_PLAYBOOK = [
      "into a script and run it with its interpreter instead: write_file create_db.py (import sqlite3; con = "
      "sqlite3.connect('db.sqlite'); con.executescript('''CREATE TABLE ...'''); con.commit()) then run `python "
      "create_db.py`, or the same with PHP (new PDO('sqlite:db.sqlite'); $db->exec(...)) and `php create_db.php`."),
-    (re.compile(r"is not recognized as (the name of )?a cmdlet|not recognized as an internal or external command|"
-                r"command not found|: not found$|CommandNotFoundException|tanınmıyor", re.I | re.M),
-     "The program is not installed or not on this shell's PATH. Check it (`Get-Command x` / `where x` / `which x`), "
-     "then: install it (winget / brew / apt / pip / npm), call it by its full path, or use a built-in alternative: "
-     "unzip -> `tar -xf file.zip` or Expand-Archive; wget / curl -> fetch_url url=... save=...; git clone -> fetch_url "
-     "the repository ZIP (https://github.com/<owner>/<repo>/archive/HEAD.zip) with save=...; make -> run its steps."),
-    (re.compile(r"cannot find path|No such file or directory|can'?t open file|does not exist|ENOENT|FileNotFoundError|"
-                r"ItemNotFoundException|PathNotFound|bulunamıyor|bulunamadı", re.I),
+    # npx tsc without typescript in the project: npm names the wrong package "tsc"
+    (re.compile(r"npx canceled due to missing packages[^\n]*tsc@|This is not the tsc command you are looking for", re.I),
+     "TypeScript is not installed in this project (the npm package named tsc is another one): npm install -D typescript, "
+     "then npx tsc."),
+    (re.compile(r"cannot find path|The path '[^']+' (?:either )?does not exist|No such file or directory|can'?t open file|ENOENT|FileNotFoundError|"
+                r"ItemNotFoundException|PathNotFound", re.I),
      "A path is wrong or the file was never created. list_dir the folder and copy the exact path it shows (paths are "
      "from the working folder; a ZIP unpacks into <repo>-<branch>/). If the file is missing, create or download it "
      "first (fetch_url ... save=... really writes the file; reading a URL does not)."),
+    (re.compile(r"Permission denied \((?:publickey|password)|Host key verification failed|Could not read from remote repository", re.I),
+     "The other side did not accept this computer's key or sign-in: the address, the user name or the SSH key is wrong, not a folder's permissions. For a "
+     "Git server try the https:// address; a key the user has to add there is asked of the user."),
     (re.compile(r"Access is denied|Permission denied|EACCES|EPERM|UnauthorizedAccess|requires elevation|"
                 r"run as administrator|erişim engellendi", re.I),
      "A permission problem: stay inside the project folder, use a user-level install (pip --user, winget --scope user, "
@@ -310,7 +291,7 @@ ERROR_PLAYBOOK = [
      "GitHub CLI is not signed in. Do not wait for a login: search with fetch_url "
      "https://api.github.com/search/repositories?q=<words>+language:<lang>&sort=stars&per_page=10 (no key needed), "
      "and download a repository with fetch_url url=https://github.com/<owner>/<repo>/archive/HEAD.zip save=<repo>.zip."),
-    (re.compile(r"unknown (flag|option|command)|unrecognized (argument|option)|invalid (option|argument)|Usage:", re.I),
+    (re.compile(r"unknown (flag|option|command)|unrecognized (argument|option)|invalid option", re.I),
      "Wrong flags for this program: read the usage text in the output (it lists the real flags) or run "
      "`<program> --help` once, then use exactly those flags; do not guess another variant."),
     (re.compile(r"EADDRINUSE|address already in use|Only one usage of each socket|port \d+ (is )?(already )?in use", re.I),
@@ -323,10 +304,15 @@ ERROR_PLAYBOOK = [
                 r"ECONNRESET|Connection reset by peer", re.I),
      "Something answers on that port but closes every connection - usually an old, broken server left from an earlier "
      "task. Do not kill processes by name: start your server on another free port and open that one."),
-    (re.compile(r"ModuleNotFoundError|No module named|Cannot find module|could not find driver|Class \"?[\w\\]+\"? not "
-                r"found|Call to undefined function|extension .* (missing|not loaded)", re.I),
-     "A package or extension is missing: install it with the project's package manager (pip / npm / composer) inside "
-     "the project, or enable the PHP extension in php.ini (`php --ini` shows the file), then run it again."),
+    # only what comes with a package or an extension: "Call to undefined function toplam()" is the model's own misspelled
+    # or not included function, and it was told to install a package for it
+    (re.compile(r"ModuleNotFoundError|No module named|Cannot find (?:module|package) '(?![./]|[A-Za-z]:)|could not find driver|"
+                r"Class \"?(?:PDO|mysqli|ZipArchive|NumberFormatter|IntlDateFormatter|Collator|DOMDocument|SQLite3|Redis|"
+                r"Imagick)\"? not found|Call to undefined function (?:mb_|curl_|image|mysqli_|intl|openssl_|simplexml_|"
+                r"sqlite_|exif_|bc|gmp_|iconv|ctype_)|extension .* (?:missing|not loaded)", re.I),
+     "If that name is one of this project's own files, fix the import path. Otherwise a package or extension is missing: "
+     "install it with the project's package manager (pip / npm / composer) inside the project, or enable the PHP extension "
+     "in php.ini (`php --ini` shows the file)."),
     (re.compile(r"certificate verify failed|SSL: |CERT_|self[- ]signed certificate", re.I),
      "A TLS / certificate error: retry with the tool's own trusted source, update the CA bundle (pip install certifi), "
      "or download the file with fetch_url save=... instead."),
@@ -336,7 +322,7 @@ ERROR_PLAYBOOK = [
      "curl split the JSON body: on Windows the shell drops or breaks the quotes inside -d \"{...}\", so curl read "
      "parts of it as URLs. Write the body to a file and send it with -d @body.json (and -H \"Content-Type: "
      "application/json\"), or make the request from a short Python script (urllib.request)."),
-    (re.compile(r"timed out|timeout|took too long", re.I),
+    (re.compile(r"state=(?:timeout|timed_out)|TimeoutExpired|ETIMEDOUT|timed out after", re.I),
      "It ran out of time: a server or watcher must use `start`, not `run`; a long install needs a longer timeout or "
      "a smaller step; check the network once."),
 ]
@@ -379,28 +365,6 @@ def shows_content(text: str, lines: list[str]) -> bool:
     return bool(text) and any(ln in text for ln in lines)
 
 
-# A reply that only announces the next step ("Now I'll create the routes.") means the model stopped mid-task.
-ANNOUNCE = re.compile(r"(şimdi|ardından|sonra|sıradaki|devam|now|next|then|let me|i'?ll|i will|i'm going to)\b.{0,160}"
-                      r"(\w+(uyorum|üyorum|ıyorum|iyorum|ayım|eyim|acağım|eceğim)\b|let me|i'?ll|i will|going to)|"
-                      # oku/incele/bak/çalıştır/test et (2026-12-10: Cyber Coder on llama.cpp ended a task with only
-                      # "`notes.txt` dosyasını okuyorum." and no tool call)
-                      r"(oluştur|yaz|ekl|kur|başl|geç|düzenl|devam ed|ok|incel|bak|kontrol ed|çalıştır|test ed|"
-                      r"güncell|indir|ara)\w*(uyorum|üyorum|ıyorum|iyorum|ayım|eyim|acağım|"
-                      r"eceğim)\W*$|:\s*$|(^|[.!]\s+)(now,? |next,? )?(let me|i'?ll|i will|i'm going to)\b[^.!?]*[.!]?\s*$",
-                      re.I | re.S)
-
-
-# "It is being created... / I'll start now / please wait": words that promise work. Written in a turn where no tool
-# ran, nothing is happening at all - the task would end with a promise the user waits on forever.
-PROMISE = _extend(re.compile(
-    r"olu[şs]turuluyor|haz[ıi]rlan[ıi]yor|ekleniyor|[üu]retiliyor|ba[şs]lat[ıi]yorum|ba[şs]l[ıi]yorum|olu[şs]turuyorum|"
-    # "-dayım" / "-inizdeyim" is where someone is ("yardımcı olmak için buradayım"), not what they will do: a plain
-    # greeting was sent back twice as work only announced (glm4.7-flash, 2026-12-22)
-    r"haz[ıi]rl[ıi]yorum|\w+(aca[ğg][ıi]m|ece[ğg]im|(?<!d)ay[ıi]m|(?<!izd)eyim)\b|birka[çc]\s+(saniye|dakika)|l[üu]tfen\s+bekle|"
-    r"please\s+wait|\b(is|are)\s+being\s+(created|generated|prepared|added)|\bi\s*(am|'m)\s+(now\s+)?(creating|generating|"
-    r"preparing|starting|working|reading|checking|opening|running|looking\s+at)\b|\bi\s*('ll|\s+will)\b|this\s+(may|might|will)\s+take|working\s+on\s+it", re.I), "announce")
-
-
 # A plan drawn or listed in a fence (a mermaid sketch of the steps, a to-do list) is not a result: an announcement with
 # one still only announces (evren:auto ended agent_team in 3 s on "the researcher is researching..." + a mermaid
 # graph, and storefront in 8 s on "now I'll create the files" + a ```todo list; big test 2026-12-08).
@@ -409,17 +373,6 @@ PLAN_FENCE = re.compile(r"```[ \t]*(?:mermaid|todos?|plan)\b[^\n]*\n.*?(?:```|$)
 
 def _prose(text: str) -> str:
     return PLAN_FENCE.sub("", text or "").strip()
-
-
-def is_promise(text: str) -> bool:
-    """A short reply that only says work will be / is being done (no result, no code, no question to the user)."""
-    t = _prose(text)
-    return 0 < len(t) <= 700 and "```" not in t and not t.endswith("?") and bool(PROMISE.search(t))
-
-
-def is_announcement(text: str) -> bool:
-    t = _prose(text)
-    return 0 < len(t) <= 500 and "```" not in t and bool(ANNOUNCE.search(t))
 
 
 # The note _history adds to earlier answers; a model that copies it into its reply is pretending to have acted.
@@ -435,20 +388,6 @@ CLAIMED_FILE = re.compile(r"(?<![\w/\\.-])([\w./\\-]*\w\.(?:pdf|docx|xlsx|pptx|p
                           r"zip|csv|html?))\b(?![\w-]|\.\w)", re.I | re.U)
 
 
-_NAMED_EXTS = (".pdf", ".docx", ".xlsx", ".pptx", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".mp4", ".mp3", ".wav",
-               ".zip", ".csv", ".html", ".htm")
-
-
-def _unquote(s: str) -> str:
-    from urllib.parse import unquote
-    return unquote(s)
-
-
-def _shown_files(missing: list[str]) -> str:
-    """'*.pdf' (a requested kind) reads as 'PDF' for the user; file names stay as they are."""
-    return ", ".join(m[2:].upper() if m.startswith("*.") else m for m in missing)
-
-
 def request_core(text: str) -> str:
     """The user's own words of a request, for to-do items: without the app's instructions in front of them
     ("/docs PDF: [Şablon: ... make_doc template=...]" became the to-do items "/docs PDF" and "[Şablon: ..."), the
@@ -462,75 +401,7 @@ def request_core(text: str) -> str:
     return t.strip()
 
 
-INLINE_CODE = re.compile(r"`([^`\n]+)`")
-PLACEHOLDER = re.compile(r"<[^<>\s/=\"']{1,60}\.[A-Za-z0-9]{1,8}>|\[[^\[\]\s]{1,60}\.[A-Za-z0-9]{1,8}\]"
-                         r"|\{[^{}\s]{1,60}\.[A-Za-z0-9]{1,8}\}")  # <file.csv>, [file.csv], {file.csv}
 
-
-# A full path with spaces (C:/Users/John Doe/x.js), and a place in a file ("extension.js:12:3").
-_WIN_PATH = re.compile(r"""(?:file:/{2,3})?[A-Za-z](?::|%3A)[\\/](?:[^\\/:*?"'<>|`\r\n]+[\\/])*"""
-                       r"""(?:[^\\/:*?"'<>|`\r\n]*?\.\w{1,8}(?![\w.])|[^\s"'`<>|]*)""")
-_NIX_PATH = re.compile(r"(?:file://)?(?<![\w.:/])/(?:home|Users|usr|opt|tmp|var|etc|mnt|root|Applications)/[^\s\"'`<>|]+")
-_AT_LINE = re.compile(r"[\w./\\%-]+\.\w{1,8}:\d+(?::\d+)?")
-
-
-def own_paths(text: str, root: Path) -> str:
-    """Sorun 42 (2026-12-19): text with the paths that are no promise taken out. Paths from a pasted VS Code log were
-    cut at their spaces ("Microsoft VS Code/x.html" -> "Code/x.html") and the model was told to create them. A full
-    path inside the task folder becomes its relative path; one outside it is never asked for."""
-    from urllib.parse import unquote
-    base = Path(root).resolve()
-
-    def one(m):
-        raw = re.sub(r"^file:/{2,3}(?=[A-Za-z]:)|^file://", "", unquote(m.group(0))).strip()
-        try:
-            return " " + Path(raw).resolve().relative_to(base).as_posix() + " "
-        except (OSError, ValueError):
-            return " "
-    return _AT_LINE.sub(" ", _NIX_PATH.sub(one, _WIN_PATH.sub(one, text or "")))
-
-
-def missing_deliverables(answer: str, root: Path, since: float) -> list[str]:
-    """Files the answer presents as made in this task that are not on disk. Read from the answer and the disk only,
-    and only for a task that wrote something (a how-to answer names files nobody promised)."""
-    if not workspace.files_since(root, (), since - 2):
-        return []
-    # F4-10: a page the request gives to READ (http://127.0.0.1:25888/.../release-notes.html) is no file to make: its
-    # path was taken for a requested source file, the model was told "not created" and the answer got a false warning
-    url_rx = r"(?:https?://|\b(?:\d{1,3}\.){3}\d{1,3}:?\d*/|\blocalhost:\d+/)\S+"
-    from_urls = {Path(re.sub(r"[?#].*", "", u)).name for u in re.findall(url_rx, answer)}
-    prose = own_paths(re.sub(url_rx, " ", FENCE.sub(" ", PLACEHOLDER.sub(" ", answer))), root)
-    # A name with spaces ("Adı Kahve.docx", "Ad%C4%B1%20Kahve.docx" in a link) was read from its last word on:
-    # "Kahve.docx is not on disk" over a finished document, two needless rounds and a false warning (2026-12-20)
-    prose = re.sub(r"(?:%[0-9A-Fa-f]{2})+", lambda m: _unquote(m.group(0)), prose)
-    spaced = {Path(f).name for f in workspace.files_since(root, _NAMED_EXTS, since - 2) if " " in Path(f).name}
-    for n in sorted(spaced, key=len, reverse=True):
-        prose = re.sub(r"[\w./\\-]*" + re.escape(n), " ", prose, flags=re.I)
-        low, at = fold_name(n), 0
-        if len(fold_name(prose)) == len(prose):
-            while (at := fold_name(prose).find(low, at)) >= 0:
-                prose = prose[:at] + " " * len(n) + prose[at + len(n):]
-    prose = re.sub(r"\b\d{2,5}/\S+", " ", prose)  # a URL's path written without its host (25888/site/x.html)
-    # A command shown in `code` (usage: `python export.py source.json target.csv`) names arguments, not files the
-    # answer says it made: without brackets the placeholder was a "missing" file and a correct task ended as not
-    # finished, all 8 checks passing (benchmark 2026-12-10, l1_json_csv, 120B).
-    prose = INLINE_CODE.sub(lambda m: " " if CMD_START.match(m.group(1)) else m.group(0), prose)
-    # A file the answer says was NOT made ("sahne2 ve sahne3 oluşturulamadı", "failed: x.mp4") is an honest report,
-    # not a claim: the lines that say so are left out (the model was told "your answer is false" for telling the truth).
-    # By clause, not by line: "tests: failed=0; rapor.pdf hazır" dropped the whole line and missed a false claim.
-    prose = "\n".join(" ".join(c for c in CLAUSE.split(ln) if not NOT_MADE.search(c)) for ln in prose.splitlines())
-    # A file outside the project (a smoke test's `$env:TEMP/ettest/out.csv`, /tmp/x.json, C:\...) is no deliverable:
-    # 120B was held with "not created: TEMP/ettest/out.csv" over a temp file its own test had removed (2026-12-11).
-    names = {Path(n.replace("\\", "/")).name: n for n in CLAIMED_FILE.findall(prose)
-             if not re.match(r"(?i)(?:\$env:|%)?(?:temp|tmp)%?[\\/]|[a-z]:[\\/]|[\\/]|~[\\/]", n.strip("`'\""))}
-    # A file the answer names must exist on disk, also when the request named it (asking for videos/x.mp4 and then
-    # claiming it was made, with no such file, was exactly the false claim this check exists for).
-    out = [n for n in names.values() if not _on_disk(root, n, strict=False)
-            and Path(n.replace("\\", "/")).name not in from_urls]
-    return out[:4]
-
-
-CLAUSE = re.compile(r"(?<=[;!?])\s+|(?<=\.)\s+(?=[A-ZÇĞİÖŞÜ])|\s+(?:ama|fakat|ancak|but|however)\s+", re.I)
 
 
 APP_NOTE_TAIL =" (This note is from the app, not the user: do not apologize to them.)"
@@ -552,6 +423,36 @@ def normalize_app_notes(messages: list[dict]) -> None:
             new = new.rstrip() + APP_NOTE_TAIL
         if new != c:
             m["content"] = new
+
+
+_CODE_FILE = re.compile(r"[\w./\\-]+\.(?:php|html?|css|jsx?|tsx?|mjs|vue|svelte|py|java|kts?|dart|go|rs|rb|cs|c|h|cpp|swift|sql|xml|gradle|json|ya?ml)\b", re.I)
+
+
+def shown_not_written(text: str, root) -> str:
+    """The file whose new code stands only in the answer: a code block with lines that the named file on disk does not have.
+    "Add this to index.php" ended a task as done with nothing changed (gpt-oss 20B, 2026-12-24)."""
+    from pathlib import Path
+    if not root or "```" not in (text or ""):
+        return ""
+    names = []
+    for m in _CODE_FILE.finditer(re.sub(r"```.*?```", " ", text, flags=re.S)):
+        p = Path(root) / m.group(0).replace("\\", "/").lstrip("/")
+        if m.group(0) not in names and p.is_file():
+            names.append(m.group(0))
+    if not names:
+        return ""
+    have = set()
+    for n in names[:6]:
+        try:
+            have |= {ln.strip() for ln in (Path(root) / n.replace("\\", "/").lstrip("/")).read_text("utf-8", "replace").splitlines()}
+        except OSError:
+            pass
+    for body in re.findall(r"```(?!mermaid|bash|sh|shell|powershell|cmd|console|text|sql)[\w+-]*[ \t]*\n(.*?)```", text, re.S):
+        lines = [ln.strip() for ln in body.splitlines() if len(ln.strip()) > 3]
+        new = [ln for ln in lines if ln not in have]
+        if len(new) >= 2 and len(new) >= 0.3 * len(lines):
+            return names[0]
+    return ""
 
 
 def first_json(text: str):
@@ -630,12 +531,6 @@ def fact_mismatch(answer: str, steps: list[dict]) -> str:
             "source and build it again if it has them).")
 
 
-NOT_MADE = re.compile(r"olu[şs]tur(ul)?ama|olu[şs]turulmad|[üu]retil(e)?me|[üu]retemed|yap[ıi]lamad|ba[şs]ar[ıi]s[ıi]z|"
-                      r"diskte yok|mevcut de[ğg]il|kota|ba[şs]ar[ıi]l[ıi] olmad|haz[ıi]rlanamad|"
-                      r"not (been )?(created|made|generated)|could ?n[o']t (be )?(create|make|generate)|failed|"
-                      r"does not exist|was not (created|made)|unavailable|quota", re.I)
-
-
 _FOLD = str.maketrans("çğıöşüÇĞİÖŞÜâîûÂÎÛ", "cgiosuCGIOSUaiuAIU")
 
 
@@ -679,12 +574,14 @@ def fix_claimed_names(answer: str, root: Path) -> str:
         if (root / rel).is_file():
             continue
         # The tail of a full path with a space in it ("C:\Users\John Doe\AppData\...\x.png"): the match starts after
-        # the space and was replaced by the relative name, which left "C:\Users\Onur x.png" in the answer.
+        # the space and was replaced by the relative name, which left "C:\Users\Ada x.png" in the answer.
         if re.search(r"[A-Za-z]:[\\/][^\n`\"'<>|*?]*?[ ]" + re.escape(n), answer):
             continue
         real = real_path(root, rel)
         if not real and len(hits := find_by_name(root, rel, 2)) == 1:
             real = hits[0]  # the one file of that name, in another folder than the answer says
+        if not real:
+            real = _near_name(root, rel)  # a slip of one or two letters ("rehderi" for "rehberi") over a file that is there (live run 2026-12-26)
         if real and real != rel:
             new = real if "/" in rel else Path(real).name
             out = re.sub(r"(?<![\w/\\.-])" + re.escape(n) + r"(?![\w-]|\.\w)", lambda _m, s=new: s, out)
@@ -694,10 +591,70 @@ def fix_claimed_names(answer: str, root: Path) -> str:
 _WALK_SKIP = {"node_modules", ".git", ".venv", "venv", "__pycache__", "vendor", ".expo", ".session", "build", "dist"}
 
 
+def _near_name(root: Path, rel: str) -> str:
+    """The one file in the same folder whose name differs from the named one by at most two letters, same ending and numbers, a name of
+    eight letters or more: the answer's slip is put right instead of an "it was not created" warning over a finished file."""
+    p = Path(rel)
+    stem, folder = p.stem.casefold(), root / p.parent
+    if len(stem) < 8 or not folder.is_dir():
+        return ""
+    import difflib
+    try:
+        near = [f for f in folder.iterdir() if f.is_file() and f.suffix.casefold() == p.suffix.casefold()
+                and re.sub(r"\D", "", f.stem) == re.sub(r"\D", "", stem)  # rapor1 / rapor2 are two files, not a slip
+                and _edits(stem, f.stem.casefold()) <= 2 and difflib.SequenceMatcher(None, stem, f.stem.casefold()).ratio() >= 0.85]
+    except OSError:
+        return ""
+    return (p.parent / near[0].name).as_posix().removeprefix("./") if len(near) == 1 else ""
+
+
+def _edits(a: str, b: str) -> int:
+    """Levenshtein distance, stopping early past 2."""
+    if abs(len(a) - len(b)) > 2:
+        return 3
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        prev, row[0] = row[0], i
+        for j, y in enumerate(b, 1):
+            prev, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, prev + (x != y))
+        if min(row) > 2:
+            return 3
+    return row[-1]
+
+
+_INDEX: dict[str, tuple[float, dict[str, list[str]], int]] = {}  # task folder -> (when, folded name -> its files, how many)
+
+
+def warm_names(root: Path) -> None:
+    """The names of a task folder, read once in a thread before an answer is checked: each name the answer holds walked the whole
+    project on the main loop, 0.6 s in which every chat stood still (measured 2026-12-26)."""
+    names: dict[str, list[str]] = {}
+    seen = 0
+    try:
+        for directory, dirs, files in os.walk(root):
+            dirs[:] = [x for x in dirs if x not in _WALK_SKIP]
+            seen += len(files)
+            for f in files:
+                names.setdefault(fold_name(f), []).append((Path(directory) / f).relative_to(root).as_posix())
+            if seen > 50_000:
+                break
+    except (OSError, ValueError):
+        return
+    _INDEX.clear()
+    _INDEX[str(root)] = (time.monotonic(), names, seen)
+
+
+def _known_names(root: Path) -> tuple[dict[str, list[str]], int] | None:
+    at, names, seen = _INDEX.get(str(root)) or (0.0, {}, 0)
+    return (names, seen) if at and time.monotonic() - at < 3 else None
+
+
 def find_by_name(root: Path, name: str, limit: int = 3) -> list[str]:
     """Files anywhere in the task folder with the base name of `name` (Turkish letters / case folded), for an answer
     that names a real file under a wrong folder: the file exists, only the path in the answer is off."""
     base = fold_name(Path(name.replace("\\", "/")).name)
+    if known := _known_names(root):
+        return known[0].get(base, [])[:limit]
     out: list[str] = []
     seen = 0
     try:
@@ -724,6 +681,9 @@ def _on_disk(root: Path, name: str, strict: bool = True) -> bool:
         return True
     wanted = tuple(fold_name(part) for part in Path(rel).parts)
     base = wanted[-1] if wanted else ""
+    if known := _known_names(root):
+        hits = known[0].get(base, [])
+        return known[1] > 50_000 or bool(hits if not strict else [h for h in hits if tuple(map(fold_name, Path(h).parts))[-len(wanted):] == wanted])
     seen = 0
     try:  # by name anywhere in the task folder (a project subfolder), never through dependency trees
         for directory, dirs, files in os.walk(root):
@@ -746,9 +706,6 @@ FOREIGN_SCRIPT = re.compile(r"[\u0370-\u03ff\u0400-\u04ff\u0590-\u06ff\u0900-\u0
                             r"\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]")
 LATIN_LANGS = {"tr", "en", "de", "fr", "es", "it", "pt", "nl"}
 # Every pattern above, extended with the other languages' words (see INTENTS).
-ANNOUNCE = _extend(ANNOUNCE, "announce", r"{}.{{0,160}}$")
-ADMITS_FAILURE = _extend(ADMITS_FAILURE, "failure")
-NOT_MADE = _extend(NOT_MADE, "failure")
 
 
 QUOTED = re.compile(r"`[^`]*`|https?://\S+|\"[^\"\n]*\"|“[^”\n]*”|«[^»\n]*»|'[^'\n]{1,60}'|\([^()\n]*\)|\*\*[^*\n]+\*\*|\*[^*\n]+\*")
@@ -777,26 +734,14 @@ def stray_script(text: str, lang: str) -> bool:
     return 0 < len(stray_lines(text, lang)) <= 6
 
 
-_LANG_FILES: dict[str, tuple[float, dict]] = {}
+from ..i18n import _FILES as _LANG_FILES  # noqa: E402,F401 - the one cache of the language files
 
 
 def ui_text(code: str, key: str, fallback: str = "", **values) -> str:
-    """Text the app itself writes into the chat (notes, reminders, team summaries), in the active language: from
-    languages/<code>.json (keys ai_*), so every installed language, also one translated later, has its own; else
-    the English file, else the fallback."""
-    from ..config import LANG_DIR
-    for c in (code, "en"):
-        f = LANG_DIR / f"{c}.json"
-        try:
-            mtime = f.stat().st_mtime
-            hit = _LANG_FILES.get(c)
-            if not hit or hit[0] != mtime:
-                _LANG_FILES[c] = hit = (mtime, json.loads(f.read_text(encoding="utf-8")))
-            if text := hit[1].get(key):
-                return text.format(**values) if values else text
-        except (OSError, ValueError, KeyError, IndexError):
-            continue
-    return fallback.format(**values) if values else fallback
+    """Text the app itself writes into the chat (notes, reminders, team summaries), in the active language: i18n.text,
+    the one reader of languages/<code>.json."""
+    from ..i18n import text
+    return text(code, key, fallback, **values)
 
 
 def think_reply_reminder(code: str) -> str:
@@ -819,6 +764,6 @@ def language_rule(code: str, lean: bool = False) -> str:
             f"The agent, skill and instruction texts above may be written in other languages (English, Chinese, ...); "
             f"follow what they say, but they never change the reply language: always answer in {name}.")
 
-__all__ = ['error_playbook', 'ERROR_PLAYBOOK', 'LANG_NAMES', 'SCRIPTS', 'TR_CHARS', 'TR_WORDS', 'EN_WORDS', '_CJK', '_load_intents', 'INTENTS', 'intent_alt', '_extend', '_lang_rx', 'LANG_WORD_RX', '_lang_counts', 'reply_language', 'CORE_TOOLS', 'LOCAL_CORE_TOOLS', 'GROUP_TOOLS', 'GROUPED', 'FENCE', 'CMD_START', 'FILE_NAME', 'ANNOUNCE', 'PROMISE', 'is_promise', 'is_announcement', 'ACTION_ECHO', 'CLAIMED_FILE', '_shown_files', 'missing_deliverables', 'FOREIGN_SCRIPT', 'LATIN_LANGS', '_LANG_FILES', 'ui_text', 'think_reply_reminder', 'language_rule', 'SKILL_COMPANIONS', 'groups_of']
+__all__ = ['error_playbook', 'ERROR_PLAYBOOK', 'LANG_NAMES', 'SCRIPTS', 'TR_CHARS', 'TR_WORDS', 'EN_WORDS', '_CJK', '_load_intents', 'INTENTS', 'intent_alt', '_extend', '_lang_rx', 'LANG_WORD_RX', '_lang_counts', 'reply_language', 'CORE_TOOLS', 'LOCAL_CORE_TOOLS', 'GROUP_TOOLS', 'GROUPED', 'FENCE', 'CMD_START', 'FILE_NAME', 'ACTION_ECHO', 'CLAIMED_FILE', 'FOREIGN_SCRIPT', 'LATIN_LANGS', '_LANG_FILES', 'ui_text', 'think_reply_reminder', 'language_rule', 'SKILL_COMPANIONS', 'groups_of']
 
 

@@ -51,6 +51,7 @@ class ToolContext:
     tab: str = ""  # whose browser tab: the conversation of an MCP program (a chat of the app is known by owner)
     seen_sha: dict = field(default_factory=dict)  # path -> sha of the version this agent last read or wrote (safe_io)
     started: float = field(default_factory=time.time)  # when this task began (files newer than this are its own)
+    had: set | None = None  # the pages and styles that were there when this task began (pagewalk.were); None: not known
     read_limit: int = 20000  # characters one read_file returns (set per turn from the model's window)
     sourced: bool = False
     # Documents of this task: path -> {"status": PASS/PARTIAL/FAILED/UNVERIFIED/STALE, "why", "codes", "source"}
@@ -66,7 +67,13 @@ class ToolContext:
     uses_base: dict = field(default_factory=dict)
     broken_uses: dict = field(default_factory=dict)
     uses_seen: tuple = ()
+    # several files written in one reply are checked once, when all are there (langserver.together)
+    check_together: bool = False
+    check_waiting: dict = field(default_factory=dict)  # {path: {"old": its bytes before, "near": files that use it}}
+    check_links: dict = field(default_factory=dict)
+    check_pages: dict = field(default_factory=dict)  # pages with scripts, opened once all files of the reply are there
     uses_gone: set = field(default_factory=set)
+    open_told: set = field(default_factory=set)  # open names, SQL, ids and links the model was told of at a write
     tool_groups: dict[str, set[str]] | None = None
     # A call of an MCP program (mcp_server.py): the tools its access level gives it. The pool models, local models, CLI
     # agents and team members it hands work to get exactly these (user decision 2026-12-20). None: a task of the app.
@@ -104,6 +111,7 @@ class ToolSpec:
     params: dict = field(default_factory=dict)  # JSON schema properties
     main: str | None = None  # parameter that maps to the tag body
     required: tuple = ()
+    asks: tuple = ()  # what the model is told to send, when another argument may stand in for one of them (make_doc: source=)
 
 
 TOOLS: dict[str, ToolSpec] = {}
@@ -112,9 +120,9 @@ SHELLS = ["powershell", "powershell5", "pwsh", "cmd", "bash", "python", "node", 
 
 
 def tool(name: str, usage: str, description: str, params: dict | None = None, main: str | None = None,
-         required: tuple = ()):
+         required: tuple = (), asks: tuple = ()):
     def deco(fn):
-        TOOLS[name] = ToolSpec(name, usage, description, fn, params or {}, main, required)
+        TOOLS[name] = ToolSpec(name, usage, description, fn, params or {}, main, required, asks)
         return fn
     return deco
 
@@ -193,10 +201,10 @@ def tool_schemas(names: set[str] | None = None, compact: bool = False, lean: boo
     if lean:  # slow models: one short sentence per tool, a few words per argument
         return [{"name": t.name, "description": _short(t.description, 90),
                  "parameters": {"type": "object", "properties": {k: _lean_param(v) for k, v in t.params.items()},
-                                "required": list(t.required)}} for t in _pick(names)]
+                                "required": list(t.asks or t.required)}} for t in _pick(names)]
     return [{"name": t.name, "description": _short(t.description, 160) if compact else t.description,
              "parameters": {"type": "object", "properties": {k: _compact_param(v) for k, v in t.params.items()}
-                            if compact else t.params, "required": list(t.required)}}
+                            if compact else t.params, "required": list(t.asks or t.required)}}
             for t in _pick(names)]
 
 
@@ -231,6 +239,10 @@ def invalid_call(name, args, body):
     # These tools do not use open-ended edit arguments or provider-specific aliases.
     if name not in ("fetch_url", "mobile_env", "run", "start"):
         return ""
+    if name in ("run", "start"):
+        for k in ("description", "title", "reason", "explanation", "summary", "timeout_ms"):  # said beside the command, changes nothing
+            if k not in spec.params:
+                args.pop(k, None)
     unknown = set(args) - set(spec.params)
     if unknown:
         return "Unknown arguments: " + ", ".join(sorted(unknown)) + ". Example: " + example_call(name)
@@ -269,7 +281,7 @@ def split_args(name: str, arguments: dict) -> tuple[dict, str]:
     body = args.pop(spec.main, "") if spec.main else ""
     data_file = re.search(r"\.(json|jsonl|ndjson|csv|tsv|txt|log)$|\.min\.", str(args.get("path") or ""), re.I)
     if name == "write_file" and body and "\n" not in body and body.count("\\n") >= 2 and len(body) > 80 \
-            and not data_file:  # one-line data (JSON with \n inside its strings) stays exactly as sent
+            and not data_file and len(re.findall(r"\\n", re.sub(r"""(?<!\\)(["'`])(?:(?!\1)[^\\]|\\.)*\1""", "", body))) >= 2:  # outside its texts: print("a\nb\nc") is code as it stands (2026-12-26); one-line data (JSON with \n inside its strings) stays exactly as sent
         # 25f: the same rule as the text path (stream_parser._unescape_big): a whole file sent as one line with
         # literal \n (JSON escaped twice) is decoded once, never twice. A file that really is one line keeps fewer
         # than two escapes in practice; edit_file has its own rule (editing.blocks_body).
@@ -293,13 +305,15 @@ async def gate(ctx: ToolContext, op: dict, decision: policy.Decision, preview=No
     if decision.action == "deny":
         ctx.step("policy", {"op": op, "action": "deny", "reasons": decision.reasons})
         if decision.category == "kills_app":
-            return ("DENIED: this kills processes by name (every python / node on the computer) - that would also end this "
-                    "app and your task, and the user's other programs. Nothing was run. To free a port, start your server "
+            return ("DENIED: this kills processes by name (every python / node / php on the computer) - that can end this "
+                    "app and your task, and it ends the user's other programs. Nothing was run. To free a port, start your server "
                     "on another free port; stop a server you started here with its process_id (stop tool), or one other "
                     "process by its PID only.")
         if decision.category == "protected":
             return ("DENIED: secrets.json (the user's API keys) and aiiq.db (all chats) belong to the app and are never "
-                    "read or changed by a task. Nothing was run. Do the work without them.")
+                    "read or changed by a task. Nothing was run. Do the work without them (a file of the project itself with that name: name its folder too).")
+        if decision.category == "session-record":
+            return "Not written: .session is the chat's own record. Put a trial file into .tmp/ of the working folder (it is emptied when the task ends)."
         return f"DENIED by policy ({decision.category}). This operation is never allowed."
     if decision.action == "ask":
         ctx.step("approval", {"op": op, "category": decision.category})
@@ -310,11 +324,14 @@ async def gate(ctx: ToolContext, op: dict, decision: policy.Decision, preview=No
             except Exception:  # a preview must never block the approval itself
                 shown = None
         t_ask = time.monotonic()
+        if str(ctx.run_id).startswith("mcp:"):  # nobody sits at an approval card for a call from an outside program
+            return ("Not done: this step needs an approval, and for a program connected over MCP nobody can be asked. The user did not refuse it. "
+                    "The user can allow it in AI IQ 300 (Settings > MCP > access level \"full\"); do what is possible without it, and say this.")
         ok = await approvals.request(ctx.run_id, op, decision.category, decision.reasons, shown)
         # the user's thinking time, kept apart from the tool's own time (tooling.execute, perf approval_ms)
         ctx.__dict__["approval_ms"] = ctx.__dict__.get("approval_ms", 0.0) + (time.monotonic() - t_ask) * 1000
         if not ok:
-            return "DENIED by user. Choose a different approach or ask the user."
+            return approvals.not_answered() if getattr(ok, "expired", False) else "DENIED by user. Choose a different approach or ask the user."
     return None
 
 
@@ -363,19 +380,20 @@ def content_from_args(args: dict) -> tuple[dict, str]:
     return args, ""
 
 
-def clean_file_content(text: str) -> str:
+def clean_file_content(text: str, notes: bool = False) -> str:
     """Remove artifacts models add around file contents: a markdown fence wrapping the whole file and trailing
     'EOF' / 'end of file' marker lines (after `?>` those are even printed as page output)."""
     text = text[1:] if text.startswith("\n") else text
     text = APP_LINES.sub("", text)
-    if m := FENCED.match(text):
+    if not notes and (m := FENCED.match(text)):
         text = m.group(1)
     if (s := text.strip()).startswith("<![CDATA[") and (s.endswith("]]>") or "]]>" not in s):
         # The whole body wrapped XML style (seen live in .md sources): the wrapper is not part of the file.
         text = s[len("<![CDATA["):].removesuffix("]]>")
     text = unwrap_content_tag(text)
     lines = text.rstrip().split("\n")
-    while lines and (EOF_LINE.match(lines[-1]) or not lines[-1].strip()):
+    heredoc = re.search(r"<<-?\s*['\"]?EOF\b", text) is not None  # the last line of a script's own heredoc is part of it
+    while lines and (EOF_LINE.match(lines[-1]) and not heredoc or not lines[-1].strip()):
         lines.pop()
     return "\n".join(lines) + "\n" if lines else ""
 
@@ -426,7 +444,13 @@ def extra_roots(ctx: ToolContext) -> list[str]:
 
 def _path(ctx: ToolContext, rel: str) -> Path:
     try:
-        return policy.resolve_in(ctx.root, rel, allow_outside=ctx.mode == "full")
+        target = policy.resolve_in(ctx.root, rel, allow_outside=ctx.mode == "full")
+        if (inside := str(rel or "").replace("\\", "/").removeprefix("./")).startswith(".session/") and inside[9:].strip("/") and not target.exists():
+            # A new trial file beside the scripts the app shows there: refused as the chat's record, a member looked for other ways for six steps (2026-12-26).
+            from .task_scratch import directory
+            if (there := (directory(ctx) / inside[9:]).resolve()).is_relative_to(directory(ctx)):
+                return there
+        return target
     except PermissionError:
         # a path in one of the environment's added folders is as allowed as the main folder
         target = policy.resolve_in(ctx.root, rel, allow_outside=True)
@@ -434,6 +458,9 @@ def _path(ctx: ToolContext, rel: str) -> Path:
             base = Path(extra).resolve()
             if target == base or base in target.parents:
                 return target
+        from .task_scratch import own, trial
+        if hasattr(ctx, "session_dir") and (there := own(ctx, target) or trial(ctx, rel, target)):
+            return there
         raise
 
 
@@ -799,6 +826,20 @@ def file_outline(text: str, rel: str, limit: int = 40) -> str:
     return f"\nOutline of {rel} ({text.count(chr(10)) + 1} lines):\n" + "\n".join(rows[:limit]) + more
 
 
+# TypeScript written into a JavaScript file: the way out is a rename. The model took the types back out, wrote the file a
+# third time, then deleted it and wrote it again as .ts (120B, App Factory, 2026-12-25).
+_TS_ONLY = re.compile(r"^\s*(?:export\s+)?(?:type\s+\w+(?:<[^=]*>)?\s*=|interface\s+\w+|enum\s+\w+\s*\{)|\bas\s+(?:const|keyof|unknown)\b|"
+                      r"\(\s*\w+\s*:\s*(?:string|number|boolean|any|unknown|[A-Z]\w*)\b", re.M)
+
+
+def _rename_hint(target: Path) -> str:
+    new = {".js": ".ts", ".mjs": ".mts", ".jsx": ".tsx"}.get(target.suffix.lower())
+    if not new or not _TS_ONLY.search(_text_of(target) or ""):
+        return ""
+    return (f"\nThis is TypeScript in a {target.suffix} file. If the project uses TypeScript, keep the text and rename the file: "
+            f"mv {target.name} {target.stem}{new} (imports that name it without an extension stay as they are); else take the types out.")
+
+
 async def _syntax_note(target: Path) -> str:
     """A written source file that does not parse ('6'li Paket' in single quotes): said at once, with the line, so the
     model fixes it before building on it (a weak model wrote it last and reported the task done)."""
@@ -810,7 +851,7 @@ async def _syntax_note(target: Path) -> str:
     if not errs:
         return await ruff_note(target) if target.suffix.lower() == ".py" else ""
     return ("\nSYNTAX ERROR - this file does not parse; fix it now with edit_file before anything else:\n"
-            + "\n".join(f"- line {ln}: {txt}" for ln, txt in errs))
+            + "\n".join(f"- line {ln}: {txt}" for ln, txt in errs) + _rename_hint(target))
 
 
 # Pyflakes-level problems that are real bugs at run time (undefined name, name used before it is set, a function
@@ -899,6 +940,14 @@ async def drop_unused_imports(paths: list[Path]) -> int:
         return 0
 
 
+async def page_check(ctx, target: Path) -> str:
+    """js_check of a page just written; one of several files of a reply waits for the others (its script may be the next one)."""
+    if ctx.check_together:
+        ctx.check_pages[str(target)] = True
+        return ""
+    return await js_check(target)
+
+
 async def js_check(target: Path) -> str:
     """Opens a written HTML page (with its scripts) in headless Chromium and reports JavaScript errors: uncaught
     exceptions, console errors and failed local scripts/styles. Empty string when the page is clean."""
@@ -933,9 +982,10 @@ async def js_check(target: Path) -> str:
     def on_failed(r) -> None:
         if not r.url.startswith("file:"):
             return
+        from urllib.parse import unquote, urlparse
         if server_only(r.url):
             served[0] += 1
-        else:
+        elif Path(unquote(urlparse(r.url).path).lstrip("/" if sys.platform == "win32" else "")).exists():  # one that is not written yet: code_links names it
             problems.append(f"failed to load {r.url[-120:]}")
     try:
         async with async_playwright() as p:
@@ -944,7 +994,7 @@ async def js_check(target: Path) -> str:
                 page = await browser.new_page()
                 from .browser import _page_error  # with the error's type and line (index.html:3106:21)
                 page.on("pageerror", lambda e: (served.__setitem__(0, served[0] + 1) if server_only("", str(e))
-                                                else problems.append(_page_error(e)["text"][:400])))
+                                                else problems.append(_page_error(e)["text"].replace("Uncaught Uncaught", "Uncaught")[:400])))
                 page.on("console", on_console)
                 page.on("requestfailed", on_failed)
                 await page.goto(target.resolve().as_uri(), wait_until="load", timeout=15000)
@@ -956,7 +1006,7 @@ async def js_check(target: Path) -> str:
     note = (f" ({served[0]} server-only reference(s) such as /api/... or root paths were skipped: they load only when "
             "the page is served - check it at its server URL with browser_navigate)") if served[0] else ""
     if not problems:
-        return "JavaScript check: the page loaded without errors." + note
+        return ""
     return note.strip() + ("\n" if note else "") + "JavaScript ERRORS when the page loads (fix them, then the check runs again):\n- " + "\n- ".join(
         dict.fromkeys(problems[:12]))
 
@@ -984,9 +1034,11 @@ from .web_tools import web_search, fetch_url, DOWNLOAD_EXT, _github_repo, _downl
 from .media_tools import stock_photo, _provider_of, inspect_media, generate_image, edit_video, animate_image, generate_video, mobile_env, speech_to_text, text_to_speech  # noqa: E402,F401
 from .doc_tools import PLACEHOLDER, placeholder_marks, _anchor_images, make_doc, doc_template  # noqa: E402,F401
 from .diagram import render_diagram  # noqa: E402,F401
+from .look_tools import look_over  # noqa: E402,F401
 from .wsl_tools import wsl_env  # noqa: E402,F401
+from .office_tools import office  # noqa: E402,F401
 from .agent_tools import symbols, impact, mcp, mcp_add, mcp_search, team, ask_model, list_models, external_agent, remember, use_skill, save_catalog, TODO_STATES, NEED_GROUPS, need_tools, todo_patch, loose_json, todo  # noqa: E402,F401
-_ORDER = ["write_file", "edit_file", "search_code", "read_file", "read_document", "list_dir", "delete_file", "run", "start", "stop", "process", "web_search", "fetch_url", "research", "my_location", "system_info", "hardware_info", "software_info", "mobile_info", "places", "browser_check", "web_screenshot", "stock_photo", "inspect_media", "generate_image", "edit_video", "animate_image", "generate_video", "mobile_env", "wsl_env", "speech_to_text", "text_to_speech", "make_doc", "doc_template", "symbols", "impact", "mcp", "mcp_add", "mcp_search", "team", "ask_model", "list_models", "external_agent", "remember", "recall", "use_skill", "save_catalog", "need_tools", "todo", "browser_navigate", "browser_snapshot", "browser_find", "browser_click", "browser_type", "browser_key", "browser_form", "browser_scroll", "browser_wait", "browser_tabs", "browser_screenshot", "browser_inspect", "browser_handoff", "browser_batch"]
+_ORDER = ["write_file", "edit_file", "search_code", "read_file", "read_document", "list_dir", "delete_file", "run", "start", "stop", "process", "web_search", "fetch_url", "research", "my_location", "system_info", "hardware_info", "software_info", "mobile_info", "places", "browser_check", "web_screenshot", "look_over", "stock_photo", "inspect_media", "generate_image", "edit_video", "animate_image", "generate_video", "mobile_env", "wsl_env", "speech_to_text", "text_to_speech", "make_doc", "doc_template", "symbols", "impact", "mcp", "mcp_add", "mcp_search", "team", "ask_model", "list_models", "external_agent", "office", "remember", "recall", "use_skill", "save_catalog", "need_tools", "todo", "browser_navigate", "browser_snapshot", "browser_find", "browser_click", "browser_type", "browser_key", "browser_form", "browser_scroll", "browser_wait", "browser_tabs", "browser_screenshot", "browser_inspect", "browser_handoff", "browser_batch"]
 _now = dict(TOOLS)
 TOOLS.clear()
 TOOLS.update({k: _now[k] for k in _ORDER if k in _now})

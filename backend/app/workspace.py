@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 import shutil
 import time
@@ -14,7 +15,20 @@ from .sessions import CHAT_DIR, SESSION
 from .errors import AppError
 
 IGNORED = {".git", "node_modules", ".venv", "__pycache__", ".aiiq", SESSION, "dist", "vendor", ".pytest_cache", ".mypy_cache",
-           ".ruff_cache"}
+           ".ruff_cache",
+           # what build tools make: 25 of the 60 lines a model got of a Flutter project were these (2026-12-26)
+           ".dart_tool", ".gradle", ".idea", ".kotlin", ".cxx", "Pods", ".next", ".nuxt", ".expo", ".flutter-plugins-dependencies", ".metadata"}
+MADE = {"build": ("pubspec.yaml", "build.gradle", "build.gradle.kts", "package.json", "CMakeLists.txt", "setup.py", "pyproject.toml"),
+        "target": ("Cargo.toml", "pom.xml"), "bin": ("*.csproj",), "obj": ("*.csproj",)}  # a folder of that name beside its build file
+
+
+def build_output(parent: Path | str, name: str) -> bool:
+    """A folder a build tool fills, by its name beside its build file (bin/obj next to a .csproj): no one's own work,
+    never judged, listed or counted as a change (dotnet's obj/ was "46 files changed" and an empty marker file
+    turned a passing run into "Tool failed", 2026-12-27)."""
+    return name in MADE and any(any(Path(parent).glob(f)) for f in MADE[name])
+
+
 # Projects created without choosing a folder live next to the chats.
 PROJECTS_DIR = CHAT_DIR / "projects"
 
@@ -196,7 +210,7 @@ def summarize_tree(root: Path, limit: int = 150) -> str:
             except OSError:
                 continue
             for p in entries:
-                if p.name in IGNORED or len(chosen) >= limit:
+                if p.name in IGNORED or p.name in (".tmp", ".doc-sources") or len(chosen) >= limit or p.name in MADE and any(any(d.glob(f)) for f in MADE[p.name]):
                     continue
                 chosen[p] = p.is_dir()
                 if chosen[p]:
@@ -330,6 +344,26 @@ def output_files(root: Path) -> dict[str, float]:
     return found
 
 
+def stamps(root: Path) -> dict[str, tuple[int, int]]:
+    """Size and time of every file of a folder (bounded walk; hidden and dependency folders are left out): two of these
+    tell what a command has made."""
+    found: dict[str, tuple[int, int]] = {}
+    for d, dirs, files in os.walk(root):
+        dirs[:] = [x for x in dirs if x not in IGNORED and not x.startswith(".")]
+        for name in files:
+            if name.startswith((".", "~$")) or name.endswith(("-shm", "-wal", "-journal")):  # an open database's side files are nobody's result
+                continue
+            p = Path(d) / name
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            found[p.relative_to(root).as_posix()] = (st.st_size, st.st_mtime_ns)
+        if len(found) > 6000:
+            break
+    return found
+
+
 def files_since(root: Path, exts: tuple[str, ...], since: float, names: set[str] | None = None) -> list[str]:
     """Files with one of `exts` (() = any file; or, with `names`, of those base names) written at/after `since` (bounded walk).
     The proof a task really produced the PDF/Excel/... it was asked for."""
@@ -367,11 +401,21 @@ def files_since(root: Path, exts: tuple[str, ...], since: float, names: set[str]
     return found
 
 
+# One icon in all the sizes a phone wants: nine Flutter logos stood under a finished app as its results (2026-12-25)
+ICON_SET = re.compile(r"(?:^|/)(?:mipmap-[\w-]+|drawable-\w*dpi[\w-]*|[\w ]+\.(?:appiconset|imageset)|web/icons)/|(?:^|/)web/favicon\.png$|(?:^|/)windows/runner/resources/", re.I)
+
+
 def new_outputs(before: dict[str, float], root: Path, limit: int = 12) -> list[str]:
     """Files created or changed since the `before` snapshot, newest first."""
     after = output_files(root)
-    changed = [(m, p) for p, m in after.items() if before.get(p) != m]
-    return [p for _, p in sorted(changed, reverse=True)[:limit]]
+    changed = [p for _, p in sorted(((m, p) for p, m in after.items() if before.get(p) != m), reverse=True)]
+    icons = [p for p in changed if ICON_SET.search(p)]
+    # Gradle's own reports and the page Flutter puts beside every app (web/index.html, its loader) are nothing to look at
+    changed = [p for p in changed if not re.search(r"(?:^|/)build/reports/", p) and not (p.endswith("web/index.html") and (root / p).parent.parent.joinpath("pubspec.yaml").is_file())]
+    rest = [p for p in changed if p not in icons]
+    if not rest and icons:  # an icon was the task: its largest size
+        rest = [max(icons, key=lambda p: (root / p).stat().st_size if (root / p).is_file() else 0)]
+    return rest[:limit]
 
 
 # --- project memory ----------------------------------------------------------------------------------------
@@ -422,7 +466,6 @@ def write_folder_rules(folder, text: str) -> Path:
     return p
 
 
-RULES_HEADING = {"tr": "# Proje kuralları", "en": "# Project rules"}
 
 
 def add_rule(text: str, rule: str, heading: str = "") -> str:

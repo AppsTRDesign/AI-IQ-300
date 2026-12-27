@@ -25,12 +25,19 @@ FOLDER, SHARED = "agents", "all"
 MAX_LESSONS = 30  # per role; the least useful one goes when a new one comes
 MAX_GIVEN, MAX_CHARS = 6, 1200  # what one member gets
 _LOCK = threading.Lock()
-_ROW = re.compile(r"^- (.*?)\s*<!-- id=(\w+) good=(\d+) bad=(\d+) at=(\d+)(?: by=(.*?))? -->$")
+_ROW = re.compile(r"^- (.*?)\s*<!-- id=(\w+) good=(\d+) bad=(\d+) at=(\d+)(?: by=(.*?))?(?: chat=(\w+))? -->$")
 _OUTDATED = re.compile(r"(?mi)^\W{0,4}OUTDATED\W{0,3}:\s*\W{0,3}([0-9a-f]{8})\b.*$")
 _LESSON = re.compile(r"(?mi)^\W{0,4}LESSON\W{0,3}:\s*(.{12,500})$")
 ASK = ("If this part taught you something about this project that would have saved you time and that the files do not show "
-       "(a command that works here, a trap, a rule), add one line at the very end: LESSON: <one sentence>. At most two; none "
+       "(a command that works here, a trap, a rule; not how one of the app's own tools behaves), add one line at the very end: LESSON: <one sentence>. At most two; none "
        "when there is nothing. If a lesson you were given is wrong now, add: OUTDATED: <its id>.")
+
+
+def _of_app(text: str) -> bool:
+    """A lesson about one of the app's own tools (make_doc, inspect_media): its description says how it works, and the lesson
+    stays when the tool has changed. Members took finished documents apart because of such lines (2026-12-26)."""
+    from ..tools.registry import TOOLS
+    return any("_" in w and w in TOOLS for w in re.findall(r"\w+", text))
 
 
 def _on(ctx) -> bool:
@@ -51,7 +58,7 @@ def _read(scope: str, role: str) -> list[dict]:
         text = _file(scope, role).read_text(encoding="utf-8")
     except (OSError, ValueError):
         return []
-    return [{"text": m[1], "id": m[2], "good": int(m[3]), "bad": int(m[4]), "at": int(m[5]), "by": m[6] or "", "role": role}
+    return [{"text": m[1], "id": m[2], "good": int(m[3]), "bad": int(m[4]), "at": int(m[5]), "by": m[6] or "", "chat": m[7] or "", "role": role}
             for line in text.splitlines() if (m := _ROW.match(line.strip()))]
 
 
@@ -62,7 +69,7 @@ def _save(scope: str, role: str, rows: list[dict]) -> None:
         path.unlink(missing_ok=True)
         return
     memory._write(path, f"# {role}\n\n" + "".join(
-        f"- {r['text']} <!-- id={r['id']} good={r['good']} bad={r['bad']} at={int(r['at'])} by={r['by']} -->\n" for r in rows))
+        f"- {r['text']} <!-- id={r['id']} good={r['good']} bad={r['bad']} at={int(r['at'])} by={r['by']}{' chat=' + r['chat'] if r.get('chat') else ''} -->\n" for r in rows))
 
 
 def _worth(r: dict) -> float:
@@ -73,10 +80,11 @@ def _words(text: str) -> set[str]:
     return set(re.findall(r"\w{3,}", text.casefold()))
 
 
-def add(scope: str, role: str, text: str, by: str = "") -> str:
+def add(scope: str, role: str, text: str, by: str = "", chat: str = "") -> str:
     """Saves a lesson; one that says the same as an old one takes its place and keeps its record. '' = not saved."""
+    chat = chat if re.fullmatch(r"\w{6,40}", chat or "") else ""  # the task it was learned in: the office groups by it
     text = " ".join(text.replace("<!--", "").replace("-->", "").split())[:400].strip(" *")
-    if not scope or not _words(text) or memory.has_secret(text):
+    if not scope or not _words(text) or memory.has_secret(text) or _of_app(text):
         return ""
     with _LOCK:
         rows = _read(scope, role)
@@ -84,12 +92,12 @@ def add(scope: str, role: str, text: str, by: str = "") -> str:
         for r in rows:
             other = _words(r["text"])
             if len(mine & other) >= 0.7 * max(len(mine), len(other)):
-                r.update(text=text, at=int(time.time()), by=by.replace("--", "-")[:80])
+                r.update(text=text, at=int(time.time()), by=by.replace("--", "-")[:80], chat=chat or r["chat"])
                 _save(scope, role, rows)
                 return r["id"]
         if len(rows) >= MAX_LESSONS:
             rows.remove(min(rows, key=lambda r: (_worth(r), r["at"])))
-        new = {"text": text, "id": uuid.uuid4().hex[:8], "good": 0, "bad": 0, "at": int(time.time()), "by": by.replace("--", "-")[:80]}
+        new = {"text": text, "id": uuid.uuid4().hex[:8], "good": 0, "bad": 0, "at": int(time.time()), "by": by.replace("--", "-")[:80], "chat": chat}
         _save(scope, role, [*rows, new])
         return new["id"]
 
@@ -119,6 +127,7 @@ def for_member(ctx, role: str, task: str, card: dict) -> str:
     if not _on(ctx) or not (scope := _scope(ctx)):
         return ""
     rows = listing(scope) if role == SHARED else [r for k in dict.fromkeys((role, SHARED)) for r in _read(scope, k)]
+    rows = [r for r in rows if not _of_app(r["text"])]
     if not rows:
         return ""
     notes = [{"name": "", "description": "", "file": "", "body": r["text"], "updated": r["at"], "row": r} for r in rows]
@@ -148,7 +157,7 @@ def take(ctx, role: str, report: str, by: str, card: dict) -> str:
                 card["lessons"].remove([of, lesson])
         for text in found[:2]:
             try:
-                add(scope, role, text, by)
+                add(scope, role, text, by, memory.space_of(ctx)[1] or "")
             except (OSError, ValueError):
                 log.exception("saving a lesson")
     return _OUTDATED.sub("", _LESSON.sub("", report)).rstrip()
@@ -184,8 +193,8 @@ def from_steps(ctx, steps: list[dict]) -> None:
                 a, b = _words(old), _words(cmd)
                 if old != cmd and len(a & b) >= max(1, 0.5 * len(a)) and len(old) < 200 and len(cmd) < 200:
                     try:
-                        add(scope, SHARED, ui_text(ctx.lang, "ai_lesson_command", "`{bad}` does not run here ({why}); `{good}` does.",
-                                                   bad=old, why=why, good=cmd), "app")
+                        add(scope, SHARED, ui_text(ctx.lang, "ai_lesson_command",
+                                                   bad=old, why=why, good=cmd), "app", memory.space_of(ctx)[1] or "")
                     except (OSError, ValueError):
                         log.exception("saving a lesson")
             failed = [f for f in failed if not _words(f[0]) & _words(cmd)]

@@ -1,3 +1,4 @@
+import { dec } from "../lib/num";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AlertTriangle, ArrowUpCircle, ChevronDown, CircleOff, Download, Hand, Loader2, RefreshCw, ShieldAlert, X } from "lucide-react";
 import { useStore, useT } from "../lib/store";
@@ -129,14 +130,14 @@ function Power({ local }) {
   if (!s || !Object.keys(s).length) return null;
   return (
     <Card title={t("pw_title")} desc={t("pw_desc")}>
-      <div className="grid gap-2.5 p-4 @2xl:grid-cols-2 @5xl:grid-cols-3 @md:px-5">
+      <div className="divide-y divide-line">
         {Object.entries(s).map(([id, r]) => {
           const on = r.run === "on", going = r.run === "starting" || r.run === "stopping";
           const more = on ? (r.models?.length ? t("pw_models", { m: r.models.join(", ") }) : r.containers ? t("pw_containers", { n: r.containers }) : (r.systems || []).join(", "))
             : r.run === "off" && (r.start ? r.waits && t("pw_waits") : t("pw_waits_model"));
           const state = t({ on: "pw_on", off: "pw_off", starting: "pw_starting", stopping: "pw_stopping" }[r.run] || "pw_unknown");
           return (
-            <div key={id} data-power={id} className="flex items-center gap-3 rounded-xl border border-line px-3.5 py-3">
+            <div key={id} data-power={id} className="flex min-h-[60px] items-center gap-3 px-4 py-3 @md:px-5">
               <span className={`h-2 w-2 shrink-0 rounded-full ${on ? "bg-ok" : going ? "animate-pulse bg-warn" : "bg-subtle/50"}`} />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[13px] font-medium">{NAMES[id]}</div>
@@ -164,7 +165,7 @@ async function setLevel(api_, on) {
 }
 const isBehind = (p) => p.found && p.outdated && !p.managed;
 
-const size = (mb) => (mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${Math.round(mb)} MB`);
+const size = (mb) => (mb >= 1000 ? `${dec(mb / 1000, 1)} GB` : `${Math.round(mb)} MB`);
 const modKey = (id) => `mod_${id.replace(/\./g, "_")}`;
 
 // One installed program: its name, its version, and whether it updates itself
@@ -216,7 +217,7 @@ function Levels({ p, u, level }) {
         <span className={MODE}><ChevronDown size={14} className={`text-subtle transition ${shown ? "rotate-180" : ""}`} /></span>
       </button>
       {shown && (
-        <div className="space-y-0.5 pb-2 pe-4 ps-9 @md:pe-5 @md:ps-10">
+        <div className="space-y-1 pb-2 pe-4 ps-9 @md:pe-5 @md:ps-10">
           <p className="pb-1 text-[11.5px] leading-snug text-subtle">{t("lvl_hint")}</p>
           {(p.levels || []).map((l) => {
             const at = now?.api === l.api;
@@ -351,20 +352,18 @@ export default function ModulesPane() {
         {!d && !err && <div className="px-5 py-4 text-[12.5px] text-muted"><Loader2 size={13} className="me-1.5 inline animate-spin" />{t("mod_checking")}</div>}
         {d && (
           <>
-            <div className="@[1240px]:grid @[1240px]:grid-cols-2 @[1240px]:divide-x @[1240px]:divide-line rtl:divide-x-reverse">
-            {[0, 1].map((side) => (
-            <div key={side} className={`min-w-0 divide-y divide-line ${side ? "border-t border-line @[1240px]:border-t-0" : ""}`}>
-            <div className={`flex items-center gap-3 px-4 py-2 text-[11.5px] font-medium text-subtle @md:px-5 ${side ? "hidden @[1240px]:flex" : ""}`}>
+            <div className="divide-y divide-line">
+            <div className="flex items-center gap-3 px-4 py-2 text-[11.5px] font-medium text-subtle @md:px-5">
               <span className="min-w-0 flex-1">{t("mod_col_program")}</span><span>{t("mod_col_version")}</span><span className={MODE} title={t("upd_mode_tip")}>{t("mod_col_update")}</span>
             </div>
-            {!side && <div>
+            <div>
               {caption(t("upd_base_tools"))}
               {(d.deps || []).filter((x) => !base.some((p) => p.id === x.id)).map((x) => (
                 <Line key={x.id} name={DEPS[x.id] || x.id} version={(x.version || "").replace(/^[a-z ]*v?(?=\d)/i, "").split(" ")[0] || t(x.ok ? "mod_present" : "mod_missing")} missing={!x.ok} />
               ))}
               {base.map((p) => <Line key={p.id} name={p.name} p={p} local={u?.local} />)}
-            </div>}
-            {groups.filter((g) => ["mobile", "voice", "agents"].includes(g.id) === !!side).map((g) => {
+            </div>
+            {groups.map((g) => {
               const items = g.items.filter((it) => on(it.id));
               const packs = g.packs.filter((it) => on(it.id)).length;
               if (!items.length && !packs) return null;
@@ -390,8 +389,6 @@ export default function ModulesPane() {
                 </div>
               );
             })}
-            </div>
-            ))}
             </div>
             {missing.length > 0 && (
               <Advanced title={t("mod_missing_n", { n: missing.length })} desc={t("mod_missing_d")}>

@@ -1,0 +1,40 @@
+<!-- Invitation, one A4 page: a framed white card on a tinted ground, logo, title, the message and date / time / place in three columns. Fill with fill.py. -->
+<!doctype html>
+<html lang="{{lang|tr}}">
+<head>
+<meta charset="utf-8">
+<style>
+  @page { size: A4; margin: 0; }
+  body { margin: 0; background: {{ground|#FFF7DB}}; font-family: "Segoe UI", Arial, sans-serif; color: {{ink|#3B2F05}}; }
+  table.card { width: 160mm; height: 250mm; margin: 22mm auto 0 auto; border-collapse: collapse; background: #FFFFFF; border: 1.6mm solid {{colour|#F2B705}}; }
+  td.inside { padding: 14mm 14mm; text-align: center; vertical-align: middle; }
+  p.kicker { font-size: 12pt; letter-spacing: 2pt; text-transform: uppercase; font-weight: bold; color: {{accent|#B07D00}}; margin: 0 0 8mm 0; text-align: center; }
+  img.logo { width: 40mm; height: 40mm; }
+  h1 { font-family: Georgia, "Times New Roman", serif; font-size: 34pt; line-height: 1.15; color: {{ink|#3B2F05}}; margin: 8mm 0 3mm 0; text-align: center; }
+  p.sub { font-size: 13pt; font-weight: bold; letter-spacing: 1pt; text-transform: uppercase; color: {{accent|#B07D00}}; margin: 0 0 6mm 0; text-align: center; }
+  div.rule { width: 34mm; height: 1.2mm; background: {{colour|#F2B705}}; margin: 0 auto 8mm auto; }
+  p.message { font-size: 14pt; line-height: 1.5; margin: 0 0 10mm 0; text-align: center; }
+  table.facts { width: 100%; border-collapse: collapse; background: {{ground|#FFF7DB}}; }
+  table.facts td { width: 33%; padding: 5mm 2mm; text-align: center; vertical-align: top; }
+  p.label { font-size: 10pt; font-weight: bold; letter-spacing: 1pt; text-transform: uppercase; color: {{accent|#B07D00}}; margin: 0 0 1mm 0; text-align: center; }
+  p.value { font-family: Georgia, "Times New Roman", serif; font-size: 20pt; font-weight: bold; margin: 0; text-align: center; }
+  p.foot { font-size: 11pt; color: {{accent|#B07D00}}; margin: 10mm 0 0 0; text-align: center; }
+</style>
+</head>
+<body>
+<table class="card"><tr><td class="inside">
+  <p class="kicker">{{kicker|Davetiye}}</p>
+  <img class="logo" src="{{logo}}" alt="{{name}}">
+  <h1>{{name}}</h1>
+  <p class="sub">{{sub}}</p>
+  <div class="rule"></div>
+  <p class="message">{{message}}</p>
+  <table class="facts"><tr>
+    <td><p class="label">{{date_label|Tarih}}</p><p class="value">{{date}}</p></td>
+    <td><p class="label">{{time_label|Saat}}</p><p class="value">{{time}}</p></td>
+    <td><p class="label">{{place_label|Yer}}</p><p class="value">{{place}}</p></td>
+  </tr></table>
+  <p class="foot">{{foot}}</p>
+</td></tr></table>
+</body>
+</html>

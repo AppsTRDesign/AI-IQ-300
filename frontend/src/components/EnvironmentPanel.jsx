@@ -1,3 +1,5 @@
+import { ago } from "../lib/ago";
+import { Paged } from "./Pager";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ModuleNotice } from "./ModulesPane";
 import {
@@ -196,15 +198,6 @@ function InstructionsDialog({ env, where, start = "folder", onClose, onSaved }) 
 }
 
 
-function ago(ts, lang) {
-  const s = Date.now() / 1000 - ts;
-  const rtf = new Intl.RelativeTimeFormat(lang || "en", { numeric: "auto" });
-  if (s < 60) return rtf.format(0, "second");
-  if (s < 3600) return rtf.format(-Math.round(s / 60), "minute");
-  if (s < 86400) return rtf.format(-Math.round(s / 3600), "hour");
-  if (s < 86400 * 30) return rtf.format(-Math.round(s / 86400), "day");
-  return new Date(ts * 1000).toLocaleDateString(lang || "en", { day: "numeric", month: "short", year: "numeric" });
-}
 
 // A note is its title and its text. It stays in the memory it is in: every chat and every project has its own.
 function NoteEditor({ note, scope, onCancel, onSaved }) {
@@ -282,20 +275,20 @@ export function MemoryDialog({ env, sid, onClose, onChanged, onAuto }) {
           <Plus size={13} /> {t("env_new_note")}
         </button></>}
       </div>
-      <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pb-2">
         {notes.length ? groups.map(([k, list]) => (
-          <div key={k} className="pb-1">
-            <div className="px-2.5 pb-0.5 pt-2 text-[11px] font-medium uppercase tracking-wide text-subtle">{t(`env_group_${k}`)}</div>
-            {list.map((n) => (
+          <div key={k} className="space-y-1.5">
+            <div className="px-3 pb-0.5 pt-2 text-[11px] font-medium uppercase tracking-wide text-subtle">{t(`env_group_${k}`)}</div>
+            <Paged items={list} size={10} sm>{(n) => (
               <button key={n.id} onClick={() => pick(n.id)}
-                className={`w-full rounded-xl px-2.5 py-2 text-start text-[13px] hover:bg-hover ${n.id === sel && !edit ? "bg-hover" : ""}`}>
+                className={`w-full rounded-xl px-3 py-2.5 text-start text-[13px] ${n.id === sel && !edit ? "bg-accent-soft font-medium text-accent" : "hover:bg-hover"}`}>
                 <div className="truncate">{n.name}</div>
                 <div className="truncate text-[11px] text-subtle">{t(n.history ? "env_by_app" : `env_type_${n.type}`)} · {ago(n.updated, lang)}</div>
               </button>
-            ))}
+            )}</Paged>
             {lists.filter((x) => scopeKind(x) === k).map((x) => (
               <button key={x.scope} onClick={() => pick(`list:${x.scope}`)}
-                className={`w-full rounded-xl px-2.5 py-2 text-start text-[13px] hover:bg-hover ${sel === `list:${x.scope}` && !edit ? "bg-hover" : ""}`}>
+                className={`w-full rounded-xl px-3 py-2.5 text-start text-[13px] ${sel === `list:${x.scope}` && !edit ? "bg-accent-soft font-medium text-accent" : "hover:bg-hover"}`}>
                 <div className="truncate">{t("mem_list")}</div>
                 <div className="truncate text-[11px] text-subtle">MEMORY.md</div>
               </button>
@@ -348,10 +341,10 @@ export function MemoryDialog({ env, sid, onClose, onChanged, onAuto }) {
   const tabs = sid === null && !env.project ? ["notes"] : sid ? ["notes", "lessons", "ledger", "workmem"] : ["notes", "lessons"];
   return (
     <Dialog wide title={t("env_memory")} onClose={onClose} back={tab === "notes" && mobileDetail ? () => { setMobileDetail(false); setEdit(null); } : undefined}
-      footer={tab === "notes" ? <div className="flex w-full items-center gap-2 text-[12.5px] text-muted">
+      footer={<div className="flex w-full items-center gap-2 text-[12.5px] text-muted">
         <Toggle checked={env.auto_memory} onChange={onAuto} />
         <span className="min-w-0 flex-1">{t(env.auto_memory ? "env_auto_on" : "env_auto_off")}</span>
-      </div> : null}>
+      </div>}>
       {tabs.length > 1 && (
         <div role="tablist" className="mb-3 flex gap-1 border-b border-line">
           {tabs.map((k) => (
@@ -362,10 +355,13 @@ export function MemoryDialog({ env, sid, onClose, onChanged, onAuto }) {
           ))}
         </div>
       )}
-      {tab === "notes" && <div className="flex min-h-[55vh] flex-col gap-3 sm:h-[60vh] sm:min-h-0 sm:flex-row">{list}{detail}</div>}
-      {tab === "lessons" && <LessonsTab key={sid} sid={sid} project={env.project} />}
-      {tab === "ledger" && <LedgerTab key={sid} sid={sid} />}
-      {tab === "workmem" && <WorkmemTab key={sid} sid={sid} />}
+      {/* every tab, also while it loads, has the same height: the window got small and large again with each tab (user, 2026-12-26) */}
+      <div className="h-[calc(100%-3.25rem)] sm:h-[60vh]">
+        {tab === "notes" && <div className="flex h-full min-h-0 flex-col gap-3 sm:flex-row">{list}{detail}</div>}
+        {tab === "lessons" && <LessonsTab key={sid} sid={sid} project={env.project} />}
+        {tab === "ledger" && <LedgerTab key={sid} sid={sid} />}
+        {tab === "workmem" && <WorkmemTab key={sid} sid={sid} />}
+      </div>
     </Dialog>
   );
 }
@@ -382,13 +378,13 @@ function LessonsTab({ sid, project }) {
     try { await api.del(`/api/memory/lessons/${encodeURIComponent(r.role)}/${r.id}?${q}`); await load(); }
     catch (e) { st.notify(t("env_note_failed"), "error", e.message); }
   };
-  if (!rows) return <div className="grid h-40 place-items-center"><Loader2 size={18} className="animate-spin text-accent" /></div>;
+  if (!rows) return <div className="grid h-full place-items-center"><Loader2 size={18} className="animate-spin text-accent" /></div>;
   return (
-    <div className="space-y-2 sm:h-[60vh] sm:overflow-y-auto">
+    <div className="h-full space-y-2 overflow-y-auto">
       <p className="text-[12.5px] text-muted">{t("lessons_desc")}</p>
       {rows.length === 0 && <p className="py-8 text-center text-[12.5px] text-subtle">{t("lessons_empty")}</p>}
       <ul className="space-y-1.5">
-        {rows.map((r) => (
+        <Paged items={rows} size={8} sm>{(r) => (
           <li key={r.role + r.id} className="flex items-start gap-2 rounded-xl border border-line px-3 py-2">
             <div className="min-w-0 flex-1">
               <div className="break-words text-[13px]">{r.text}</div>
@@ -400,7 +396,7 @@ function LessonsTab({ sid, project }) {
             </div>
             <IconBtn icon={Trash2} title={t("delete")} onClick={() => del(r)} />
           </li>
-        ))}
+        )}</Paged>
       </ul>
     </div>
   );
@@ -444,26 +440,26 @@ function LedgerTab({ sid }) {
     if (!(await st.confirm({ title: t("ledger_clear_q"), message: t("ledger_clear_desc"), danger: true, confirmLabel: t("delete") }))) return;
     run(() => api.del(`/api/sessions/${sid}/ledger`));
   };
-  if (!d) return <div className="grid h-40 place-items-center"><Loader2 size={18} className="animate-spin text-accent" /></div>;
+  if (!d) return <div className="grid h-full place-items-center"><Loader2 size={18} className="animate-spin text-accent" /></div>;
   const led = d.ledger || {};
   const files = Object.entries(led.files || {}).reverse();
   const part = (title, rows) => rows.length > 0 && (
     <div>
       <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-subtle">{title} ({rows.length})</div>
-      <ul className="space-y-0.5 text-[12.5px]">{rows}</ul>
+      <ul className="space-y-0.5 text-[12.5px]"><Paged items={rows} size={10} sm>{(r) => r}</Paged></ul>
     </div>
   );
   const stateCls = (s) => (s === "PASSED" ? "text-emerald-500" : s === "FAILED" ? "text-red-500" : "text-amber-500");
   const cur = led.current;
   return (
-    <div className="space-y-4 sm:h-[60vh] sm:overflow-y-auto">
+    <div className="h-full space-y-4 overflow-y-auto">
       <div>
         <div className="mb-1 flex items-center justify-between">
           <span className="text-[11px] font-medium uppercase tracking-wide text-subtle">{t("ledger_notes")}</span>
           <span className="text-[11px] text-subtle">{t("ledger_notes_hint")}</span>
         </div>
         <ul className="space-y-1">
-          {(led.notes || []).map((n) => (
+          <Paged items={(led.notes || [])} size={8} sm>{(n) => (
             <li key={n.id} className="flex items-start gap-2 rounded-xl border border-line px-2.5 py-1.5 text-[13px]">
               {editing?.id === n.id ? (
                 <>
@@ -479,7 +475,7 @@ function LedgerTab({ sid }) {
                 </>
               )}
             </li>
-          ))}
+          )}</Paged>
         </ul>
         <div className="mt-1.5 flex gap-2">
           <input value={text} maxLength={1000} placeholder={t("ledger_note_ph")} onChange={(e) => setText(e.target.value)}
@@ -517,9 +513,9 @@ function LedgerTab({ sid }) {
 function WorkmemTab({ sid }) {
   const t = useT();
   const [d, load] = useSessionMemoryView(sid, "workmem");
-  if (!d) return <div className="grid h-40 place-items-center"><Loader2 size={18} className="animate-spin text-accent" /></div>;
+  if (!d) return <div className="grid h-full place-items-center"><Loader2 size={18} className="animate-spin text-accent" /></div>;
   return (
-    <div className="space-y-2 sm:h-[60vh] sm:overflow-y-auto">
+    <div className="h-full space-y-2 overflow-y-auto">
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 text-[12px] text-muted">{t("workmem_hint")}</span>
         <IconBtn icon={RefreshCw} title={t("refresh")} onClick={load} />
@@ -718,11 +714,10 @@ function ContextSection() {
 function OutputsSection() {
   const t = useT();
   const outputs = useStore((s) => s.context?.outputs) || [];
-  const [more, setMore] = useState(false);
   if (!outputs.length) return <p className="text-[12px] text-subtle">{t("no_outputs")}</p>;
   return (
     <div>
-      {outputs.slice(0, more ? 200 : 6).map((o) => (
+      <Paged items={outputs} size={8} sm>{(o) => (
         <div key={o.path} className="group flex items-center rounded-lg hover:bg-hover">
           <button onClick={() => useStore.getState().openFile(o.path)} title={o.path}
             className="flex min-w-0 flex-1 items-center gap-2 px-1.5 py-1.5 text-start text-[12.5px]">
@@ -730,8 +725,7 @@ function OutputsSection() {
           </button>
           <RevealButton path={o.path} size={13} className="shrink-0 rounded-md p-1.5 text-subtle opacity-0 hover:text-fg focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100" />
         </div>
-      ))}
-      {outputs.length > 6 && <button onClick={() => setMore(!more)} className="px-1.5 py-1 text-[11.5px] text-muted hover:text-fg">{t(more ? "show_less" : "show_more")}</button>}
+      )}</Paged>
     </div>
   );
 }
@@ -741,18 +735,30 @@ function OutputsSection() {
 function useServers() {
   const procs = useStore((s) => s.processes);
   const [data, setData] = useState(null);
-  const load = useCallback(() => api.get("/api/servers").then(setData).catch(() => {}), []);
+  const sid = useStore((s) => s.sessionId);
+  const load = useCallback(() => api.get(`/api/servers${sid ? `?sid=${sid}` : ""}`)
+    .then((r) => useStore.getState().sessionId === sid && setData(r)).catch(() => {}), [sid]);
   const tick = useStore((s) => s.serversTick); // a server / site started, stopped or served: reload at once
   const sig = Object.values(procs).filter((p) => p.background).map((p) => p.id + p.state).join();
   useEffect(() => { load(); const i = setInterval(load, 15000); return () => clearInterval(i); }, [load, sig, tick]);
   const list = data ? [...data.processes.map((p) => ({ ...p, kind: "proc" })), ...data.sites.map((x) => ({ ...x, kind: "site", id: `site:${x.name}` }))] : null;
-  return [list, load];
+  return [list, load, data?.again || null];
 }
 
-function ServersSection({ list, reload }) {
+// This chat's servers first; those of other chats stand folded below them. A finished project whose server is closed can be
+// started again from here (the same way as the factory board's Live preview).
+function ServersSection({ list, reload, again }) {
   const t = useT();
   const [busy, setBusy] = useState("");
-  const open = (url) => url && useStore.setState({ dialog: { type: "browser", url } });
+  const sid = useStore((s) => s.sessionId);
+  const [others, setOthers] = useState(false);
+  const restart = async () => {
+    setBusy("again");
+    try { const r = await api.post(`/api/sessions/${sid}/factory/start`); useStore.getState().browse({ url: r.url }); }
+    catch (e) { useStore.getState().notify(t("env_server_start_failed"), "error", e.message); }
+    setBusy(""); reload();
+  };
+  const open = (url) => url && useStore.getState().browse({ url });
   const stop = async (s, start = false) => {
     setBusy(s.id);
     try {
@@ -762,10 +768,18 @@ function ServersSection({ list, reload }) {
     setBusy(""); reload();
   };
   if (!list) return <div className="py-1"><Loader2 size={14} className="animate-spin text-subtle" /></div>;
-  if (!list.length) return <><p className="text-[12px] text-subtle">{t("env_no_servers")}</p><ModuleNotice need="wsl" className="mt-2" /></>;
-  return (
-    <div>
-      {list.map((s) => (
+  const mine = (s) => (s.kind === "site" ? !!sid && s.here : !!sid && String(s.owner || "").startsWith(`${sid}:`));
+  const here = list.filter(mine), rest = list.filter((s) => !mine(s));
+  const start = again && (
+    <button onClick={restart} disabled={!!busy} title={again.command}
+      className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-start text-[12.5px] hover:bg-hover disabled:opacity-60">
+      {busy === "again" ? <Loader2 size={13} className="shrink-0 animate-spin text-accent" /> : <Play size={13} fill="currentColor" className="shrink-0 text-ok" />}
+      <span className="shrink-0 font-medium">{t("env_start_again")}</span>
+      <span className="min-w-0 flex-1 truncate text-end font-mono text-[11px] text-subtle">{again.command}</span>
+    </button>
+  );
+  if (!list.length) return <><p className="text-[12px] text-subtle">{t("env_no_servers")}</p>{start && <div className="mt-1">{start}</div>}<ModuleNotice need="wsl" className="mt-2" /></>;
+  const rows = (items) => items.map((s) => (
         <div key={s.id} className="flex items-center gap-2 rounded-lg px-1.5 py-1.5 text-[12.5px] hover:bg-hover/60" title={s.path || s.label}>
           {s.kind === "site" ? <Globe size={14} className="shrink-0 text-subtle" /> : <Server size={14} className="shrink-0 text-subtle" />}
           <span className="min-w-0 flex-1 truncate">
@@ -790,7 +804,19 @@ function ServersSection({ list, reload }) {
             </button>
           )}
         </div>
-      ))}
+  ));
+  return (
+    <div>
+      {here.length ? rows(here) : <p className="px-1.5 py-1 text-[12px] text-subtle">{t("env_no_servers")}</p>}
+      {start}
+      {rest.length > 0 && (
+        <>
+          <button onClick={() => setOthers(!others)} aria-expanded={others} className="flex w-full items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-start text-[12px] text-muted hover:bg-hover">
+            <ChevronRight size={13} className={`shrink-0 transition ${others ? "rotate-90" : "rtl:rotate-180"}`} /> {t("env_other_servers", { n: rest.length })}
+          </button>
+          {others && rows(rest)}
+        </>
+      )}
     </div>
   );
 }
@@ -885,7 +911,7 @@ export default function EnvironmentPanel({ mode = "dock" }) {
   const side = useStore((s) => s.prefs.envSide || "right");
   const nOut = useStore((s) => s.context?.outputs?.length || 0);
   const procs = useStore((s) => s.processes);
-  const [servers, reloadServers] = useServers();
+  const [servers, reloadServers, again] = useServers();
   const tasks = chatTasks(procs, sid, servers);
   const [env, setEnv] = useState(null);
   const [dialog, setDialog] = useState(null); // instructions | personal | memory | edit
@@ -917,7 +943,7 @@ export default function EnvironmentPanel({ mode = "dock" }) {
     <div className="grid h-40 place-items-center"><Loader2 size={18} className="animate-spin text-accent" /></div>
   ) : (
     <>
-      <div className="space-y-0.5 px-2 py-2">
+      <div className="space-y-1 px-2 py-2">
         <Row icon={Laptop} label={env.project?.name || t("env_chat_folder")}
           right={<IconBtn icon={Settings2} title={t("env_edit")} onClick={(e) => { e.stopPropagation(); setDialog("edit"); }} />} />
         <div className="relative" ref={folderRef}>
@@ -942,8 +968,8 @@ export default function EnvironmentPanel({ mode = "dock" }) {
       <Section id="outputs" icon={Code2} title={t("outputs")} count={nOut || null} open={secs.outputs} onToggle={toggle}>
         <OutputsSection />
       </Section>
-      <Section id="servers" icon={Server} title={t("env_servers")} count={servers?.length || null} open={secs.servers} onToggle={toggle}>
-        <ServersSection list={servers} reload={reloadServers} />
+      <Section id="servers" icon={Server} title={t("env_servers")} count={servers?.filter((s) => s.here || (sid && String(s.owner || "").startsWith(`${sid}:`))).length || null} open={secs.servers} onToggle={toggle}>
+        <ServersSection list={servers} reload={reloadServers} again={again} />
       </Section>
       <Section id="tasks" icon={SquareTerminal} title={t("bg_tasks")} count={tasks.filter(isLive).length || null} open={secs.tasks} onToggle={toggle}>
         <TasksSection tasks={tasks} />

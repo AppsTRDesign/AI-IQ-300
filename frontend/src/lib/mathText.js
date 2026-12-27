@@ -27,7 +27,24 @@ function mathPart(s) {
   });
   // currency: "$5 and $10", "$1,200 per month" -> escaped dollars (math has operators, commands or letters glued)
   s = s.replace(/(^|[^\\$])\$(\d[\d.,]*)(?=[\s,.;:!?)]|$)/gm, (m, pre, num) => `${pre}\\$${num}`);
-  return s;
+  return s.split(/(\$\$[\s\S]*?\$\$)/).map((part, i) => (i % 2 ? part : codeDollars(part))).join("");
+}
+
+// PHP and shell variables are no formulas: in "save($name,$email)" the second dollar opens a word of its own, so it cannot
+// close a formula, nor can a dollar after a space ("$a + $b"). Such an opening dollar becomes text.
+function codeDollars(s) {
+  let out = "", i = 0;
+  while (i < s.length) {
+    const c = s[i];
+    if (c === "\\") { out += s.slice(i, i + 2); i += 2; continue; }
+    if (c !== "$") { out += c; i += 1; continue; }
+    let j = i + 1;
+    while (j < s.length && s[j] !== "$" && s[j] !== "\n") j += s[j] === "\\" ? 2 : 1;
+    const body = s.slice(i + 1, j), airy = /^\s.*\s$/.test(body) && /[\\^{}]/.test(body); // "$ x^2 $" is one all the same
+    const real = s[j] === "$" && j > i + 1 && (airy || !/^\s|\s$/.test(body)) && !/[\p{L}\d_]/u.test(s[j + 1] || "");
+    if (real) { out += s.slice(i, j + 1); i = j + 1; } else { out += "\\$"; i += 1; }
+  }
+  return out;
 }
 
 export function prepareMath(text) {

@@ -1,3 +1,5 @@
+import { dec } from "../lib/num";
+import { Paged } from "./Pager";
 import { Fragment, useEffect, useState } from "react";
 import {
   Activity, AlertTriangle, Check, CheckCircle2, ChevronDown, Copy, Eye, EyeOff, FolderOpen, Globe, KeyRound, Loader2, Moon,
@@ -322,16 +324,16 @@ function ActivityView({ info }) {
                 <th className="px-2 py-2 text-start font-medium">{t("mcps_col_client")}</th><th className="px-2 py-2 text-end font-medium">{t("mcps_col_time")}</th>
                 <th className="px-4 py-2 text-end font-medium @md:px-5">{t("mcps_col_when")}</th></tr></thead>
               <tbody className="divide-y divide-line">
-                {info.log.map((l, i) => (
+                <Paged items={info.log} size={10}>{(l, i) => (
                   <Fragment key={i}><tr onClick={() => l.why && setWhy(why === i ? -1 : i)} className={l.why ? "cursor-pointer hover:bg-hover" : ""}>
                     <td className="px-4 py-1.5 @md:px-5"><span className="inline-flex items-center gap-1.5">{l.ok ? <CheckCircle2 size={12} className="text-ok" /> : <XCircle size={12} className="text-danger" />}<code className="font-mono">{l.tool}</code>{l.why && <ChevronDown size={12} className={`text-subtle transition ${why === i ? "rotate-180" : ""}`} />}</span></td>
                     <td className="max-w-[260px] truncate px-2 py-1.5 text-muted" title={[l.folder, l.what].filter(Boolean).join(" · ")}>{l.what || "—"}</td>
                     <td className="px-2 py-1.5 text-muted">{l.client || "—"}</td>
-                    <td className="px-2 py-1.5 text-end tabular-nums text-muted">{(l.ms / 1000).toFixed(1)} {t("unit_s")}</td>
+                    <td className="px-2 py-1.5 text-end tabular-nums text-muted">{dec(l.ms / 1000, 1)} {t("unit_s")}</td>
                     <td className="px-4 py-1.5 text-end tabular-nums text-subtle @md:px-5">{new Date(l.at * 1000).toLocaleTimeString()}</td>
                   </tr>
                   {why === i && <tr><td colSpan={5} className="bg-danger/5 px-4 py-2 @md:px-5"><div className="mb-1 text-[11px] font-medium text-danger">{t("mcps_why")}</div><pre className="max-h-48 overflow-auto whitespace-pre-wrap font-mono text-[11.5px] leading-snug [overflow-wrap:anywhere]">{l.why}</pre></td></tr>}</Fragment>
-                ))}
+                )}</Paged>
               </tbody>
             </table>
           </div>

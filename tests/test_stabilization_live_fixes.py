@@ -128,7 +128,7 @@ def test_a_failed_command_keeps_its_error_in_the_trace():
 # EVREN rerun 2026-12-06 (multi_file): `python -m shop.cli` passed after a fix, and its third identical (passing)
 # result came back with "work out why the result is not what you expect" - the model re-read five files and re-ran it
 # ten more times hunting an error fixed long before, until the tools were closed.
-def test_a_call_that_keeps_working_is_confirmed_not_questioned(tmp_path, monkeypatch):
+def test_a_call_that_keeps_working_is_not_questioned(tmp_path, monkeypatch):
     import asyncio as _a
     from app.agents import tooling
     from app.agents.runstate import Run
@@ -141,7 +141,7 @@ def test_a_call_that_keeps_working_is_confirmed_not_questioned(tmp_path, monkeyp
     monkeypatch.setattr(tooling, "_run_tool", fake)
     run, c = Run(id="r", session={"id": "s"}), ToolContext("t", tmp_path, "full", _a.Event())
     res = [_a.run(tooling._exec(run, c, "run", {"command": "python -m shop.cli"}, "")) for _ in range(3)]
-    assert "is confirmed" in res[-1].output and "not what you expect" not in res[-1].output
+    assert res[-1].output == res[0].output  # nothing of the app's own is added to a result that works
     assert res[-1].data.get("repeat_ok")  # the command itself worked: never held as "the last command failed"
     outs["ok"] = False
     bad = [_a.run(tooling._exec(run, c, "run", {"command": "python -m other"}, "")) for _ in range(3)]

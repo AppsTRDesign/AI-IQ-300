@@ -1,3 +1,4 @@
+import { Paged } from "../Pager";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Eye, EyeOff, KeyRound, Loader2, RefreshCw, Save, Search, Server, X, Zap, Film, Play } from "lucide-react";
 import { useStore, useT } from "../../lib/store";
@@ -159,8 +160,8 @@ function SearxPanel({ off, onState }) {
               <button className="text-accent hover:underline" onClick={() => setOn(shown.map((e) => e.name), true)}>{t("sx_all_on")}</button>
               <button className="text-accent hover:underline" onClick={() => setOn(shown.map((e) => e.name), false)}>{t("sx_all_off")}</button>
             </div>
-            <div className="grid max-h-80 gap-x-4 overflow-y-auto pe-1 sm:grid-cols-2">
-              {shown.map((e) => (
+            <div className="grid gap-x-4 sm:grid-cols-2">
+              <Paged items={shown} size={24} className="!px-0">{(e) => (
                 <div key={e.name} className="flex items-center gap-2 border-b border-line py-1.5">
                   <span className={`min-w-0 flex-1 truncate text-xs ${on(e) ? "text-fg" : "text-subtle"}`}>{e.name}
                     {e.shortcut && <span className="ms-1.5 rounded bg-hover px-1 font-mono text-[10px] text-muted">!{e.shortcut}</span>}
@@ -168,7 +169,7 @@ function SearxPanel({ off, onState }) {
                   </span>
                   <Toggle checked={on(e)} label={e.name} onChange={(v) => setOn([e.name], v)} />
                 </div>
-              ))}
+              )}</Paged>
             </div>
           </div>
         )}

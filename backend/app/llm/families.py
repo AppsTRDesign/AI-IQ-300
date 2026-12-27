@@ -15,9 +15,8 @@ Fields of a profile (all optional):
   native     - function calling of this family through the provider's API:
                True = reliable, False = not supported / unreliable (the AI IQ 300 text protocol is used),
                None = no opinion (the provider rule decides).
-  native_pref - native calls even where the provider sends a call's arguments only when complete: the family's own
-               call dialect (Qwen3-Coder XML) bleeds into the text protocol ('</parameter><parameter>cwd ...' written
-               into a file, benchmark 2026-12-10), which cannot happen with JSON arguments.
+  native_local - its provider's function calling also for a model on this computer.
+  think_fixed - thinking cannot be switched off and its level opens the prompt: one level for a whole chat.
   dialect    - the family's own text call format (stream_parser reads every one; this one is expected first and named
                in the prompt): tag | qwen_xml | hermes | glm | kimi | minimax | dsml | harmony | mistral | gemma4 |
                llama | pythonic.
@@ -28,6 +27,7 @@ Fields of a profile (all optional):
   think_effort - reasoning takes a level: {"values", "default", "key"} and, where a level is a flag of its own
                (Nemotron medium_effort), "set": {level: template switches}. See effort_switch().
   run_effort - the level used when the user chose none (only where real runs showed the same results for less).
+  part_think - False: a team member that writes its part from a complete task does it without reasoning; it reasons again when a change failed.
   think_line - the switch is a line in the system prompt ("detailed thinking off": Llama-Nemotron).
   tools_think_off - tool calls work only with reasoning off (Llama-Nemotron v1.x).
   always_thinks - reasons on every request and cannot be turned off (R1, QwQ, *-thinking, gpt-oss, GPT-6).
@@ -59,6 +59,7 @@ FAMILIES: list[tuple[str, str, dict]] = [
     ("deepseek-v3", r"deepseek[-_.]?v?4[._]1", {
         "native": True, "think_key": "thinking", "off": {"thinking": False, "enable_thinking": False},
         "think_effort": {"key": "reasoning_effort", "values": ["low", "medium", "high", "max"], "default": "high"},
+        "part_think": False,  # 2026-12-25 (finding 774): the same file 31 s without, 152 s at "low" with 15,500 characters of thought
         "text_format": "DSML", "dialect": "dsml", "think_en": True, "reasoning_back": "field",
         "escape_think_tags": True, "min_max_tokens": 2048,
         "notes": "V4.1: the template reads enable_thinking / thinking_mode (V3.1-V4: thinking) and an effort "
@@ -77,7 +78,7 @@ FAMILIES: list[tuple[str, str, dict]] = [
         "native": True, "always_thinks": True, "text_format": "<tool_call>{json} (Hermes)", "dialect": "hermes",
         "sampling": {"temperature": 0.6, "top_p": 0.95}, "notes": "Thinking-only Qwen3 variants."}),
     ("qwen4", r"qwen-?4", {
-        "native": True, "native_pref": True, "dialect": "qwen_xml", "text_format": _QWEN_XML, "args_stream": False,
+        "native": True, "dialect": "qwen_xml", "text_format": _QWEN_XML, "args_stream": False,
         "off": {"reasoning_effort": "off"},
         "think_effort": {"key": "reasoning_effort", "values": ["low", "high", "xhigh"], "default": "high"},
         "reasoning_back": "field", "preserve": {"preserve_thinking": True},
@@ -90,20 +91,20 @@ FAMILIES: list[tuple[str, str, dict]] = [
                  "XML (vLLM/SGLang parser 'qwen4'); arguments arrive in one chunk on vLLM/SGLang. Context 1M, "
                  "answer limit 131072. Model Studio switches qwen4-* with top-level enable_thinking instead."}),
     ("qwen-coder", r"qwen[\d.]*-?coder-?next", {
-        "native": True, "native_pref": True, "dialect": "qwen_xml", "text_format": _QWEN_XML,
+        "native": True, "dialect": "qwen_xml", "text_format": _QWEN_XML,
         "sampling": {"temperature": 1.0, "top_p": 0.95, "top_k": 40}, "notes": "Qwen3-Coder-Next."}),
     ("qwen-coder", r"qwen[\d.]*-?coder", {
-        "native": True, "native_pref": True, "dialect": "qwen_xml", "text_format": _QWEN_XML,
+        "native": True, "dialect": "qwen_xml", "text_format": _QWEN_XML,
         "sampling": {"temperature": 0.7, "top_p": 0.8}, "notes": "Qwen3-Coder: non-thinking, XML tool format."}),
     ("qwen3.5", r"qwen3\.[89]", {
-        "native": True, "native_pref": True, "think_key": "enable_thinking", "dialect": "qwen_xml",
+        "native": True, "think_key": "enable_thinking", "dialect": "qwen_xml",
         "think_effort": {"key": "reasoning_effort", "values": ["low", "medium", "xhigh"], "default": "xhigh"},
         "text_format": _QWEN_XML, "reasoning_back": "field", "preserve": {"preserve_thinking": True},
         "sampling": {"temperature": 1.0, "top_p": 0.95, "top_k": 20},
         "sampling_off": {"temperature": 0.7, "top_p": 0.8, "top_k": 20}, "think_en": True,
         "notes": "Qwen3.8: enable_thinking and an effort low/medium/xhigh (any other word is an error)."}),
     ("qwen3.5", r"qwen3\.[5-7]", {
-        "native": True, "native_pref": True, "think_key": "enable_thinking", "dialect": "qwen_xml",
+        "native": True, "think_key": "enable_thinking", "dialect": "qwen_xml",
         "text_format": _QWEN_XML, "reasoning_back": "field", "preserve": {"preserve_thinking": True},
         "sampling": {"temperature": 1.0, "top_p": 0.95, "top_k": 20},
         "sampling_off": {"temperature": 0.7, "top_p": 0.8, "top_k": 20}, "think_en": True,
@@ -120,6 +121,7 @@ FAMILIES: list[tuple[str, str, dict]] = [
     ("glm", r"glm-?5\.[3-9]", {
         "native": True, "always_thinks": True, "dialect": "glm",
         "think_effort": {"key": "reasoning_effort", "values": ["low", "high", "max"], "default": "max"},
+        "run_effort": "high",  # 2026-12-24 (finding 515): one small file 54 s, at its own default (max) 332 s with 14,000 characters of thought
         "text_format": "<tool_call>NAME<arg_key>k</arg_key><arg_value>v</arg_value></tool_call>",
         "reasoning_back": "field", "preserve": {"clear_thinking": False},
         "sampling": {"temperature": 1.0, "top_p": 0.95},
@@ -176,7 +178,7 @@ FAMILIES: list[tuple[str, str, dict]] = [
         "notes": "M2 keeps <think> in content (interleaved thinking): it must stay in the history."}),
     # --- Xiaomi MiMo --------------------------------------------------------------------------------------------
     ("mimo", r"mimo", {
-        "native": True, "native_pref": True, "dialect": "qwen_xml", "text_format": _QWEN_XML,
+        "native": True, "dialect": "qwen_xml", "text_format": _QWEN_XML,
         "think_key": "enable_thinking", "reasoning_back": "field", "think_en": True,
         "sampling": {"temperature": 1.0, "top_p": 0.95},
         "notes": "MiMo V2 / V2.6: thinking on by default (thinking.type), reasoning_content must go back with "
@@ -184,6 +186,10 @@ FAMILIES: list[tuple[str, str, dict]] = [
     # --- OpenAI open weights / GPT ------------------------------------------------------------------------------
     ("gpt-oss", r"gpt-oss", {
         "native": True, "always_thinks": True, "dialect": "harmony", "reasoning_back": "field",
+        # On this computer too: it writes its own call form whatever the prompt asks for, and without the tools' schemas
+        # it guessed the argument names (write_file name=... refused). Its level stands at the very start of the prompt:
+        # another one in the middle of a chat had the whole prompt read again (38 s instead of 1.4 s, 2026-12-24).
+        "native_local": True, "think_fixed": True,
         "text_format": "harmony <|channel|>commentary to=functions.NAME",
         "think_effort": {"key": "reasoning_effort", "values": ["low", "medium", "high"], "default": "medium"},
         "notes": "Reasoning levels low/medium/high, cannot be turned off. The analysis (reasoning) stays in the "
@@ -243,21 +249,22 @@ FAMILIES: list[tuple[str, str, dict]] = [
         "sampling": {"temperature": 1.0, "top_p": 0.95, "top_k": 64},
         "notes": "Nemotron 3.5 Bolt: Gemma 4 tool and reasoning parsers (model card)."}),
     ("nemotron", r"nemotron-(3\.5-(super|ultra)|3-ultra)", {
-        "native": True, "native_pref": True, "think_key": "enable_thinking", "think_en": True, "dialect": "qwen_xml",
+        "native": True, "think_key": "enable_thinking", "think_en": True, "dialect": "qwen_xml",
         "text_format": _QWEN_XML, "args_stream": False, "think_budget_key": "thinking_token_budget",
         "think_effort": {"values": ["medium", "high"], "default": "high",
                          "set": {"medium": {"medium_effort": True}, "high": {}}},
+        "run_effort": "medium",  # 2026-12-24 (finding 515): the same file, same quality: 12-14 s instead of 26-30 s (high)
         "sampling": {"temperature": 1.0, "top_p": 0.95},
         "notes": "As below; three levels (model card): off, medium (medium_effort: far fewer reasoning tokens), high."}),
     ("nemotron", r"nemotron", {
-        "native": True, "native_pref": True, "think_key": "enable_thinking", "think_en": True, "dialect": "qwen_xml",
+        "native": True, "think_key": "enable_thinking", "think_en": True, "dialect": "qwen_xml",
         "text_format": _QWEN_XML, "args_stream": False, "think_budget_key": "thinking_token_budget",
         "sampling": {"temperature": 1.0, "top_p": 0.95},
         "notes": "Nemotron 3 / 3.5 (Super, Ultra, Nano): Qwen3-Coder XML tool format (qwen3_coder parser, reasoning "
                  "parser nemotron_v3), enable_thinking switch, reasoning budget. On NVIDIA's API a native call's "
                  "arguments arrive in one piece at the end (measured 2026-12-10)."}),
     ("inkling", r"inkling", {
-        "native": True, "native_pref": True, "dialect": "inkling", "reasoning_back": "field",
+        "native": True, "dialect": "inkling", "reasoning_back": "field",
         "off": {"reasoning_effort": "none"},
         "think_effort": {"key": "reasoning_effort", "values": ["minimal", "low", "medium", "high", "max"], "default": "high"},
         "text_format": '<|content_invoke_tool_json|>{"name", "args"}<|end_message|>',
@@ -265,24 +272,24 @@ FAMILIES: list[tuple[str, str, dict]] = [
                  "incomplete; native calls work on NVIDIA's API (measured 2026-12-20)."}),
     # --- read from the publishers' own templates 2026-12-22 -------------------------------------------------------
     ("laguna", r"laguna", {
-        "native": True, "native_pref": True, "think_key": "enable_thinking", "dialect": "glm", "reasoning_back": "field",
+        "native": True, "think_key": "enable_thinking", "dialect": "glm", "reasoning_back": "field",
         "on": {"enable_thinking": True}, "text_format": "<tool_call>NAME<arg_key>k</arg_key><arg_value>v</arg_value></tool_call>",
         "sampling": {"temperature": 1.0, "top_p": 1.0, "top_k": 20},
         "notes": "Poolside Laguna: GLM's call form; XS 2.1 reasons only when enable_thinking is sent."}),
     ("step", r"(^|[/-])step-?[3-9]", {
-        "native": True, "native_pref": True, "always_thinks": True, "dialect": "qwen_xml", "text_format": _QWEN_XML,
+        "native": True, "always_thinks": True, "dialect": "qwen_xml", "text_format": _QWEN_XML,
         "reasoning_back": "field",
         "think_effort": {"key": "reasoning_effort", "values": ["low", "medium", "high"], "default": "high"},
         "notes": "StepFun Step 3.5 - 5: Qwen3-Coder XML calls, effort written into the system message."}),
     ("lfm", r"\blfm-?3", {
-        "native": True, "native_pref": True, "think_key": "enable_thinking", "dialect": "qwen_xml",
+        "native": True, "think_key": "enable_thinking", "dialect": "qwen_xml",
         "text_format": _QWEN_XML, "reasoning_back": "field", "sampling": {"temperature": 0.1, "top_k": 50},
         "notes": "Liquid LFM3: Qwen3-Coder XML calls; not made for long coding chains (model card)."}),
     ("lfm", r"\blfm-?2", {
         "native": True, "dialect": "own", "text_format": "<|tool_call_start|>[name(arg='value')]<|tool_call_end|>",
         "sampling": {"temperature": 0.1, "top_k": 50}}),
     ("muse", r"\bmuse-", {
-        "native": True, "native_pref": True, "always_thinks": True, "dialect": "own", "reasoning_back": "field",
+        "native": True, "always_thinks": True, "dialect": "own", "reasoning_back": "field",
         "text_format": '<atem:function_calls><atem:invoke name="NAME"><atem:parameter name="k">',
         "think_effort": {"key": "reasoning_effort", "values": ["low", "medium", "high", "xhigh"], "default": "xhigh"},
         "sampling": {"temperature": 1.0, "top_p": 0.95}, "notes": "Meta Muse Glimmer / Spark: reasons at xhigh by default."}),
@@ -297,14 +304,14 @@ FAMILIES: list[tuple[str, str, dict]] = [
     ("command", r"command-?(r|a)", {"native": True}),
     ("hermes", r"hermes", {"native": True, "text_format": "<tool_call>{json}", "dialect": "hermes"}),
     ("granite", r"granite-?4\.[2-9]", {
-        "native": True, "native_pref": True, "think_key": "enable_thinking", "dialect": "qwen_xml", "text_format": _QWEN_XML,
+        "native": True, "think_key": "enable_thinking", "dialect": "qwen_xml", "text_format": _QWEN_XML,
         "reasoning_back": "field", "think_effort": {"values": ["low", "high"], "default": "high",
                                                     "set": {"low": {"low_effort": True}, "high": {}}},
         "sampling": {"temperature": 1.0, "top_p": 0.95}}),
     ("granite", r"granite", {"native": True}),
     ("seed-oss", r"seed-oss", {"native": True, "think_key": "enable_thinking"}),
     ("hunyuan", r"(^|/)hy4", {
-        "native": True, "native_pref": True, "dialect": "own", "reasoning_back": "field",
+        "native": True, "dialect": "own", "reasoning_back": "field",
         "text_format": "<tool_call:opensource>NAME<arg_key:opensource>k</arg_key:opensource>",
         "off": {"reasoning_effort": "no_think"}, "sampling": {"temperature": 0.9},
         "notes": "Tencent Hy4: reasoning_effort no_think / high."}),
@@ -337,6 +344,8 @@ def family(model: str) -> tuple[str, dict]:
         hit = _match(m)
         if not hit and (base := _learned().get("#family " + m)):
             hit = _match(base)
+        if not hit and (form := _learned().get("#form " + m)):  # neither its name nor its origin says anything: its template does
+            hit = _match("gpt-oss") if form == "harmony" else ("", {"dialect": form})
         name, prof = hit or ("", {})
         facts = template_facts.of(key) if name not in CLOSED else {}
         got = _MERGED[key] = (name, _with_facts(prof, facts))
@@ -385,7 +394,7 @@ def _match(name: str) -> tuple[str, dict] | None:
     return next(((fam, prof) for fam, rx, prof in _COMPILED if rx.search(name)), None)
 
 
-_RANK = {lv: i for i, lv in enumerate(("minimal", "low", "medium", "high", "xhigh", "max"))}
+_RANK = {lv: i for i, lv in enumerate(("minimal", "low", "medium", "high", "xhigh", "max", "ultra"))}
 
 
 def effort_levels(model: str) -> list[str]:
@@ -395,6 +404,94 @@ def effort_levels(model: str) -> list[str]:
     if not vals:
         return []
     return (["off"] if off_switch(prof) else []) + vals
+
+
+def nearest(level: str, levels: list[str]) -> str:
+    """The level of this model that comes closest to the one asked for ("" = it has none). A level chosen for one model reaches
+    another one too (a switch of the model, a stand-in in a team): it was dropped without a word before (finding 516)."""
+    if level in levels:
+        return level
+    vals = [v for v in levels if v in _RANK]
+    if level == "off":
+        return min(vals, key=_RANK.get) if vals else ""
+    if level not in _RANK:
+        return ""
+    return min(vals, key=lambda v: (abs(_RANK[v] - _RANK[level]), -_RANK[v])) if vals else "on" if "on" in levels else ""
+
+
+OPENROUTER: dict[str, list[str]] = {}  # model -> the levels its listing names (filled by list_models)
+
+
+def host_levels(url: str, model: str) -> list[str] | None:
+    """The thinking levels of a provider that documents its own field for them ("off" = it can be switched off, "on" = only a
+    switch); None = this address has none. From the providers' own API pages, 2026-12-24 (findings 516, 519, 520)."""
+    u, m = (url or "").lower(), (model or "").lower().split("/")[-1]
+    if "api.openai.com" in u:
+        if re.match(r"gpt-6", m):
+            always = re.search(r"astra|terra-pro|6\.\d+-sol", m) or not re.search(r"luna|terra|sol", m)
+            return ([] if always else ["off"]) + ["low", "medium", "high", "xhigh", "max"]
+        if g := re.match(r"gpt-5\.(\d+)", m):
+            n = int(g.group(1))
+            off = [] if re.search(r"pro|codex|chat", m) else ["off"]
+            return off + ["low", "medium", "high"] + (["xhigh"] if n >= 2 else []) + (["max"] if n >= 6 else [])
+        if re.match(r"o[134]|gpt-5", m) and "chat" not in m:
+            return (["minimal"] if "gpt-5" in m else []) + ["low", "medium", "high"]
+        return None
+    if "generativelanguage.googleapis.com" in u:
+        if re.search(r"gemini-2\.5", m):
+            return ([] if "pro" in m else ["off"]) + ["low", "medium", "high"]
+        if re.search(r"gemini-([3-9]|\d\d)", m):  # Gemini 3 and later cannot be switched off
+            return (["minimal"] if re.search(r"gemini-3(\.[1-6])?-flash", m) else []) + ["low", "medium", "high"]
+        return None
+    if "api.z.ai" in u or "bigmodel.cn" in u:
+        g = re.search(r"glm-(\d+)(?:\.(\d+))?", m)
+        if g and (int(g.group(1)), int(g.group(2) or 0)) >= (5, 3):
+            return ["low", "high", "max"]
+        return ["off", "on"] if g and (int(g.group(1)), int(g.group(2) or 0)) >= (4, 5) else None
+    if "moonshot" in u or "kimi.com" in u or "kimi.ai" in u:
+        if re.search(r"k[3-9]", m):
+            return ["low", "high", "max"]
+        return ["off", "on"] if re.search(r"k2[.-]?[56]", m) else None
+    if "api.deepseek.com" in u:
+        return ["off", "low", "high", "max"]
+    if "api.mistral.ai" in u:
+        if re.search(r"mistral-large-[4-9]", m):
+            return ["low", "medium", "high"]
+        return ["off", "high"] if re.search(r"mistral-(small-(2603|latest|[4-9])|medium-(3-5|latest|[4-9]))", m) else None
+    if "api.x.ai" in u:
+        g = re.search(r"grok-(\d+)(?:\.(\d+))?", m)
+        v = (int(g.group(1)), int(g.group(2) or 0)) if g else (0, 0)
+        if "grok-4.20" in m or v < (4, 3):
+            return None
+        return ["off", "low", "medium"] if v == (4, 3) else ["low", "medium", "high"] + (["xhigh"] if v >= (4, 6) else [])
+    if "api.groq.com" in u:
+        if "gpt-oss" in m:
+            return ["low", "medium", "high"]
+        if "qwen3.8" in m:
+            return ["off", "low", "medium", "high"]
+        return ["off", "on"] if "qwen3" in m else None
+    if "api.cerebras.ai" in u:
+        return ["low", "medium", "high"] if "gpt-oss" in m else ["off", "on"] if re.search(r"glm|qwen", m) else None
+    return None
+
+
+def host_effort(url: str, model: str, want: str) -> dict | None:
+    """The request fields for a level ("off", "on" or a level) at such a provider; None = this address has no field of its own."""
+    levels = host_levels(url, model)
+    if levels is None:
+        return None
+    u, word = url.lower(), nearest(want, levels) if want != "on" else "on"
+    if "api.deepseek.com" in u:
+        return {"thinking": {"type": "disabled"}} if word == "off" else {
+            "thinking": {"type": "enabled"}, **({"reasoning_effort": word} if word != "on" else {})}
+    if word == "off":
+        return {"reasoning_effort": "none"}
+    if word != "on":
+        return {"reasoning_effort": word}
+    if "off" not in levels:
+        return {}  # it always thinks
+    return {"reasoning_effort": nearest("medium", levels) if len(levels) > 2 else "default" if "groq" in u else "medium"} if (
+        "groq" in u or "cerebras" in u or len(levels) > 2 or "mistral" in u) else {}
 
 
 def off_switch(prof: dict) -> dict:
@@ -430,10 +527,10 @@ def resolve(model: str, routed: str | None = None) -> dict:
     name, prof = family(routed or model)
     if not prof and routed:
         name, prof = family(model)
-    return {"family": name, "native": prof.get("native"), "native_pref": bool(prof.get("native_pref")),
+    return {"family": name, "native": prof.get("native"),
             "dialect": prof.get("dialect") or "", "args_stream": prof.get("args_stream"),
             "think_key": prof.get("think_key"), "think_effort": prof.get("think_effort"),
-            "off": off_switch(prof), "on": dict(prof.get("on") or {}), "run_effort": prof.get("run_effort"),
+            "off": off_switch(prof), "on": dict(prof.get("on") or {}), "run_effort": prof.get("run_effort"), "part_think": prof.get("part_think", True),
             "no_reasoning": no_reasoning(prof),
             "think_line": prof.get("think_line"), "tools_think_off": bool(prof.get("tools_think_off")),
             "always_thinks": bool(prof.get("always_thinks")), "reasoning_back": prof.get("reasoning_back"),
@@ -447,7 +544,6 @@ def resolve(model: str, routed: str | None = None) -> dict:
 
 # The call form a local model was trained on, read from its own chat template (Ollama /api/show). A local model's name
 # says nothing sure: "cyber-coder-uncensored" matched no family above, and its template writes Qwen3-Coder XML.
-_TEMPLATE_DIALECTS = (("<arg_key>", "glm"), ("<|tool_call>call:", "gemma4"), ("<function=", "qwen_xml"))
 _LEARNED: dict[str, str] | None = None
 
 
@@ -488,7 +584,7 @@ def learn_model(model_id: str, template: str, details: dict | None = None, info:
     template_facts.learn_local(model_id, template, info or {})
     known, new = _learned(), {}
     if template:
-        new[model_id] = next((d for mark, d in _TEMPLATE_DIALECTS if mark in template), "")
+        new[model_id] = new["#form " + template_facts.bare(model_id)] = template_facts.form_of(template)
     if base := _base_name(details or {}, info or {}):
         new["#family " + model_id.split(":", 1)[-1].lower().rsplit("/", 1)[-1]] = base
     if all(known.get(k) == v for k, v in new.items()):
@@ -504,8 +600,22 @@ def learn_model(model_id: str, template: str, details: dict | None = None, info:
 
 def own_form(model_id: str) -> str:
     """The call form of a local model: from its template, else (template not seen yet) from its family's record."""
-    known = _learned().get(model_id)
-    return known if known is not None else resolve_id(model_id)["dialect"]
+    return _learned().get(model_id) or resolve_id(model_id)["dialect"]
+
+
+def learn_own_calls(model_id: str) -> None:
+    """A model on this computer was told our call form and answered with its own function calls: it gets its tools that way
+    from now on, whatever its name or its file say."""
+    from . import template_facts
+    known, key = _learned(), "#calls " + template_facts.bare(model_id)
+    if known.get(key) == "own":
+        return
+    known[key] = "own"
+    import json
+    try:
+        _template_file().write_text(json.dumps(known, indent=1), "utf-8")
+    except OSError:
+        pass
 
 
 def resolve_id(model_id: str) -> dict:
@@ -520,9 +630,9 @@ def native_ok(model: str) -> bool | None:
     return family(model)[1].get("native")
 
 
-def prefers_native(model: str) -> bool:
-    """Native calls even on a provider that sends a call's arguments only at the end (see native_pref)."""
-    return bool(family(model)[1].get("native_pref"))
+# Call forms made of a model's own control marks: they are no text to it, it writes them whatever the prompt asks for, and
+# a server without the tools' schemas swallows or garbles them. Such a family gets its function calling everywhere.
+CONTROL_FORMS = {"harmony", "glm", "kimi", "minimax", "dsml", "gemma4", "mistral", "inkling"}
 
 
 def think_key(model: str) -> str | None:
@@ -544,6 +654,15 @@ def frontier(model: str) -> bool:
     """Claude, GPT, Gemini, Grok: they judge for themselves when a request needs tools. A keyword guess that took the
     work tools away ("this looks like a question") made them answer "I cannot change files; approve and I will"."""
     return family(model)[0] in CLOSED
+
+
+def native_local(model: str) -> bool:
+    from . import template_facts
+    return bool(family(model)[1].get("native_local")) or _learned().get("#calls " + template_facts.bare(model or "")) == "own"
+
+
+def think_fixed(model: str) -> bool:
+    return bool(family(model)[1].get("think_fixed"))
 
 
 def always_thinks(model: str) -> bool:

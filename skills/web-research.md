@@ -1,28 +1,42 @@
 ---
 name: web-research
-title: Web research
-title_tr: Web araştırması
-title_en: Web research
-description: Fast sourced answer from the web for a current or factual question.
-description_tr: Güncel veya olgusal bir soruya web'den hızlı ve kaynaklı cevap verir.
-description_en: Fast sourced answer from the web for a current or factual question.
-tools: research, web_search, fetch_url, web_screenshot
-title_de: Webrecherche
-description_de: Schnelle Antwort mit Quellen aus dem Web auf eine aktuelle oder sachliche Frage.
-title_fr: Recherche web
-description_fr: Réponse rapide et sourcée depuis le web à une question d'actualité ou factuelle.
-title_pt: Pesquisa na web
-description_pt: Resposta rápida e com fontes da web para uma pergunta atual ou factual.
-title_ar: البحث على الويب
-description_ar: إجابة سريعة موثقة بالمصادر من الويب على سؤال حالي أو واقعي.
-title_ja: ウェブ調査
-description_ja: 最新の質問や事実に関する質問に、ウェブから出典付きですばやく答えます。
-title_zh: 网络调研
-description_zh: 针对时事或事实性问题,快速给出带来源的网络答案。
+title: Web research and reports
+title_tr: Web araştırması ve rapor
+title_en: Web research and reports
+description: Researches a question, a topic or given pages on the web: a short sourced answer, a summary, a report (Word, PDF, Markdown) or a section in an existing document.
+description_tr: Güncel bir soruyu, konuyu ya da verilen sayfaları web'den araştırır: kaynaklı kısa cevap, özet, rapor (Word, PDF, Markdown) veya var olan belgeye bölüm.
+description_en: Researches a question, a topic or given pages on the web: a short sourced answer, a summary, a report (Word, PDF, Markdown) or a section in an existing document.
+tools: research, web_search, fetch_url, web_screenshot, read_file, read_document, list_dir, make_doc, write_file, edit_file, run
+aliases: web-summary, web-report, web-to-doc
+title_de: Webrecherche und Berichte
+description_de: Recherchiert eine Frage, ein Thema oder genannte Seiten im Web: kurze Antwort mit Quellen, Zusammenfassung, Bericht (Word, PDF, Markdown) oder Abschnitt in einem bestehenden Dokument.
+title_fr: Recherche web et rapports
+description_fr: Recherche sur le web une question, un sujet ou des pages données : réponse courte sourcée, résumé, rapport (Word, PDF, Markdown) ou section dans un document existant.
+title_pt: Pesquisa na web e relatórios
+description_pt: Pesquisa na web uma pergunta, um tema ou páginas indicadas: resposta curta com fontes, resumo, relatório (Word, PDF, Markdown) ou secção num documento existente.
+title_ar: البحث على الويب والتقارير
+description_ar: يبحث على الويب في سؤال أو موضوع أو صفحات معطاة: إجابة قصيرة بمصادر أو ملخص أو تقرير (Word وPDF وMarkdown) أو قسم في مستند موجود.
+title_ja: ウェブ調査とレポート
+description_ja: 質問、テーマ、指定ページをウェブで調べます：出典付きの短い回答、要約、レポート（Word、PDF、Markdown）、既存文書への節の追加。
+title_zh: 网络调研与报告
+description_zh: 在网上调研问题、主题或指定页面：带来源的简短回答、摘要、报告（Word、PDF、Markdown）或在现有文档中加入一节。
 ---
-Answer the question from the web with sources, using as few calls as possible.
+Answer from sources, with as few calls as the question needs.
 
-1. Call `research` with the user's own topic words (do not add years or terms they did not ask for). One call is usually enough; make a second, differently worded call only if the first left the main point open.
-2. Use `fetch_url` only for one specific page the user named or that the results point to; never repeat a call.
-3. Confirm key numbers and dates in two sources when possible; otherwise say "single source".
-4. Answer: the direct answer first (1-3 sentences), then up to 6 supporting bullets, each with its URL. End with "Sources". State plainly what you could not verify. If a site is blocked, say so and use others.
+## Rules
+- `research` with the user's own topic words; one call per sub-question, 3 sub-questions at most, all in the same reply. A second, differently worded call only when the first left the main point open. `fetch_url` for a page the user named or one you still need; never the same address twice.
+- A number, date or claim is confirmed when two independent sources agree; otherwise say "single source". Sources that disagree: show both. Official pages, documentation, papers and statistics offices before blogs. Say how old a fact is when that matters.
+- Nothing from memory is presented as sourced; a blocked page is said to be blocked. Cite each fact with its URL and end with "Sources" (title - URL).
+- A file only when the user wants one.
+
+## Answer
+The direct answer first (1-3 sentences), then up to 6 supporting points, then what could not be verified.
+
+## Summary of pages or a topic
+Read each given URL once; for a topic the 3-5 best sources. Only what they say: 2-3 sentences, then 5-8 points with exact numbers, then where they agree and differ. Never over 300 words unless asked.
+
+## Report as a file
+2-4 pages unless asked otherwise. Plan 3-6 sections and research each one. Title and date; summary of the findings (5-7 lines); sections with exact figures and their source; a table when there are options or figures; risks and open questions; conclusion with a recommendation; numbered sources. `make_doc` (docx, or the type asked for) under reports/ with a short name. It reads the file back itself: do not read it again. Reply with the path and three lines.
+
+## Into an existing document
+Find it (`list_dir`), read it (`read_file`, or `read_document` for docx / xlsx / pdf / pptx) and match its structure, tone and language. Text files: `edit_file` at the right place. docx: python-docx, open, add after the right heading, save. xlsx: openpyxl, a new sheet with a bold head row and a source column. What was there stays. Reply with the path, what was added where, and the sources.

@@ -71,16 +71,12 @@ def test_two_report_outputs_share_a_source_but_keep_separate_proofs(tmp_path, mo
     assert ctx.doc_results["docs/report.pdf"]["status"] == "PASS"
 
 
-def test_a_document_missing_what_the_request_names_says_so(tmp_path):
+def test_a_document_is_not_measured_by_the_words_of_the_request(tmp_path):
     short = f"<h1>Python Report</h1><h2>Strengths</h2><p>{PARA}</p>"
     res = _make(_ctx(tmp_path), {"path": "docs/report.docx"}, short)
     assert res.ok  # the file was written
-    # Sorun 1 (2026-12-09): what is read out of the request is never an order to rebuild; the missing sections are
-    # warnings in the step's data, and only a count missed by far is one line for the answer.
-    assert "NOT AS ASKED" not in res.output
-    assert res.data["verification"]["status"] == "PARTIAL"
-    assert {"HEADING_MISSING"} <= set(res.data["verification"]["codes"])
-    assert "note for the answer" in res.output and "at least 150 words" in res.output
+    # nothing is read out of the request's words: "a one-page Word invitation" became "exactly 1 words" (2026-12-26)
+    assert "NOT AS ASKED" not in res.output and "the request asks for" not in res.output
     assert res.data["problems"] == [] and res.data["words"] < 150
 
 
@@ -126,15 +122,11 @@ def test_the_checks_on_their_own():
 
 # EVREN rerun 2026-12-06: make_doc got plain lines ("Introduction Python is ...") and made a .docx with no heading at
 # all; every quoted name was somewhere in the text, so the read-back said nothing was wrong.
-def test_named_sections_written_as_plain_text_are_reported(tmp_path):
+def test_named_sections_written_as_plain_text_are_accepted(tmp_path):
     flat = (f"Python Report\n\nIntroduction {PARA * 3}\n\nStrengths\n\n{PARA * 3}\n\nConclusion {PARA * 2}")
     res = _make(_ctx(tmp_path), {"path": "docs/report.docx"}, flat)
     # Sorun 1 (2026-12-09): still found, but as a warning in the step's data - the model is not sent to rebuild
     assert res.ok and "NOT AS ASKED" not in res.output, res.output
-    assert "HEADING_NOT_STYLED" in res.data["verification"]["codes"]
-    assert res.data["verification"]["status"] == "PARTIAL"
-    f = next(f for f in res.data["verification"]["findings"] if f["code"] == "HEADING_NOT_STYLED")
-    assert f["severity"] == "warning" and "not as a heading" in f["message"]
 
 
 def test_headings_are_not_demanded_when_the_request_names_no_sections(tmp_path):

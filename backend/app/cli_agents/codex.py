@@ -20,6 +20,31 @@ from pathlib import Path
 from .base import CliAgent, _remove, quiet_exit
 
 
+_SHELL = re.compile(r"""^"?[^"']*?\b(?:powershell|pwsh|bash|zsh|sh)(?:\.exe)?"?\s+(?:-\w+\s+)*?-(?:Command|c|lc)\s+(.+)$""", re.I | re.S)
+
+
+def plain_command(cmd: str) -> str:
+    """The command itself, without the shell Codex starts it with: "C:\\...\\powershell.exe" -Command 'npm test' -> npm test
+    (2026-12-24, finding 471: the shell's path filled the line on the card and in the office)."""
+    if not (m := _SHELL.match(cmd.strip())):
+        return cmd
+    inner = m.group(1).strip()
+    if len(inner) > 1 and inner[0] == inner[-1] and inner[0] in "'\"":
+        inner = inner[1:-1].replace("''", "'") if inner[0] == "'" else inner[1:-1].replace('\\"', '"')
+    return inner or cmd
+
+
+def _told(args) -> str:
+    """What a tool call works on: the file, address, search or command of its arguments."""
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except ValueError:
+            return ""
+    args = args if isinstance(args, dict) else {}
+    return " ".join(str(next((args[k] for k in ("path", "file_path", "url", "query", "command", "pattern") if args.get(k)), "")).split())
+
+
 def _not_ourselves() -> list[str]:
     """AI IQ 300 added to the user's Codex (Settings > MCP > AI IQ 300 MCP) is switched off when this app starts Codex:
     the app's own tools reach it through the task's bridge, and a second copy would call back into the app."""
@@ -145,7 +170,7 @@ class Codex(CliAgent):
             acc["error"] = str(ev.get("message") or (ev.get("error") or {}).get("message") or "error")
             return "[error] " + acc["error"]
         elif typ == "item.started" and kind == "command_execution":
-            return "$ " + str(item.get("command") or "")[:400]
+            return "$ " + plain_command(str(item.get("command") or ""))[:400]
         elif typ == "item.completed" and kind == "agent_message":
             acc["text"] = item.get("text") or acc.get("text", "")
             self.muse(acc, item.get("text"))
@@ -158,7 +183,13 @@ class Codex(CliAgent):
         elif typ == "item.completed" and kind == "web_search":
             return "search: " + str(item.get("query") or "")[:200]
         elif typ == "item.completed" and kind == "mcp_tool_call":
-            return f"tool: {item.get('server', '')}/{item.get('tool', '')}"
+            return f"tool: {item.get('server', '')}/{item.get('tool', '')} {_told(item.get('arguments'))}"[:400].rstrip()
+        elif kind == "tool_call" and item.get("tool") in ("exec", None):
+            # 2026-12-24 (finding 470): the wrapper newer versions put around a command or a file change. What is in it comes
+            # as an item of its own; the wrapper's end took that step's place on the card and counted as a second one.
+            return ""
+        elif typ == "item.completed" and kind == "tool_call":
+            return f"tool: {item['tool']} {_told(item.get('arguments'))}"[:400].rstrip()
         elif typ == "item.completed" and kind and kind not in ("reasoning", "agent_message", "command_execution",
                                                                "todo_list", "error"):
             return f"tool: {kind}"  # a newer item kind (code mode, patches): still one step of the member
@@ -222,7 +253,7 @@ class Codex(CliAgent):
                                                                  and it.get("status") != "failed") else "error")
                 if status == "error" and quiet_exit(it.get("exit_code"), str(it.get("aggregated_output") or "")):
                     status = "done"  # PowerShell's $? after a silenced "not found": the output is the answer
-                turn.step(key, TOOL_TITLES["run"], cmd, status, str(it.get("aggregated_output") or ""),
+                turn.step(key, TOOL_TITLES["run"], plain_command(cmd), status, str(it.get("aggregated_output") or ""),
                           {"tool": "run", "args": {"command": cmd[:2000]}, "command": cmd,
                            "output": str(it.get("aggregated_output") or "")[:4000],
                            "exit_code": it.get("exit_code")})

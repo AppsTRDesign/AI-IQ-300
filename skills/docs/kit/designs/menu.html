@@ -1,0 +1,40 @@
+<!-- Menu or price list, one A4 page: name and a line, up to three sections of dishes with price and a short description, a note at the foot. Fill with fill.py; items as "Name | Price | Description; ...". -->
+<!doctype html>
+<html lang="{{lang|tr}}">
+<head>
+<meta charset="utf-8">
+<style>
+  @page { size: A4; margin: 0; }
+  body { margin: 0; background: {{ground|#FAF6EF}}; font-family: "Segoe UI", Arial, sans-serif; color: {{ink|#2B2118}}; }
+  table.page { width: 170mm; margin: 16mm auto 0 auto; border-collapse: collapse; }
+  td.top { padding: 0 0 6mm 0; text-align: center; }
+  img.logo { width: 24mm; height: 24mm; }
+  h1 { font-family: Georgia, "Times New Roman", serif; font-size: 36pt; color: {{colour|#7A3E12}}; margin: 3mm 0 1mm 0; text-align: center; }
+  p.sub { font-size: 12pt; letter-spacing: 2pt; text-transform: uppercase; color: {{muted|#7C6F64}}; margin: 0; text-align: center; }
+  h2 { font-family: Georgia, "Times New Roman", serif; font-size: 18pt; color: {{colour|#7A3E12}}; margin: 7mm 0 2mm 0; padding-bottom: 1mm; border-bottom: 0.4mm solid {{accent|#D9A066}}; text-align: left; }
+  table.items { width: 100%; border-collapse: collapse; }
+  td.dish { padding: 2mm 0; vertical-align: top; }
+  td.price { width: 30mm; padding: 2mm 0; text-align: right; vertical-align: top; }
+  p.dish { font-size: 13pt; font-weight: bold; margin: 0; }
+  p.desc { font-size: 10.5pt; color: {{muted|#7C6F64}}; margin: 0.5mm 0 0 0; }
+  p.price { font-size: 13pt; font-weight: bold; color: {{colour|#7A3E12}}; margin: 0; text-align: right; }
+  p.foot { font-size: 10pt; color: {{muted|#7C6F64}}; margin: 8mm 0 0 0; text-align: center; }
+</style>
+</head>
+<body>
+<table class="page"><tr><td class="top">
+  <img class="logo" src="{{logo}}" alt="{{name}}">
+  <h1>{{name}}</h1>
+  <p class="sub">{{sub}}</p>
+</td></tr></table>
+<table class="page"><tr><td>
+  <h2>{{section1}}</h2>
+  <table class="items">{{items1}}</table>
+  <h2>{{section2}}</h2>
+  <table class="items">{{items2}}</table>
+  <h2>{{section3}}</h2>
+  <table class="items">{{items3}}</table>
+  <p class="foot">{{foot}}</p>
+</td></tr></table>
+</body>
+</html>

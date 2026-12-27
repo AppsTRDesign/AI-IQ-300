@@ -18,15 +18,11 @@ import re
 LAYOUT_OF = {"analytics_dashboard": "dashboard", "financial_budget": "budget", "personal_budget": "budget",
              "operating_calendar": "calendar", "project_tracker": "tracker", "sales_pipeline": "pipeline",
              "kpi_scorecard": "scorecard", "inventory": "inventory"}
-MONTHS = {"tr": ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"],
-          "en": list(calendar.month_name)[1:]}
-DAYS = {"tr": ["Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pz"], "en": ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]}
-LABEL = {"total": {"tr": "Toplam", "en": "Total"}, "avg": {"tr": "Ortalama", "en": "Average"},
-         "calendar": {"tr": "Takvim", "en": "Calendar"}, "gantt": {"tr": "Haftalık plan", "en": "Weekly plan"}}
 
 
 def _lbl(k: str, lang: str) -> str:
-    return LABEL[k].get(lang) or LABEL[k]["en"]
+    from ..i18n import text
+    return text(lang, "ai_sheet_" + k)
 
 
 def _num_cols(ws, header_row: int, last_row: int) -> list[int]:
@@ -223,12 +219,12 @@ def apply(wb, spec: dict, title: str, colors: tuple[str, str, str], lang: str = 
             r0 = 3 + ((m - 1) // 3) * 9
             c0 = 1 + ((m - 1) % 3) * 8
             cs.merge_cells(start_row=r0, start_column=c0, end_row=r0, end_column=c0 + 6)
-            mh = cs.cell(row=r0, column=c0, value=MONTHS.get(lang, MONTHS["en"])[m - 1])
+            mh = cs.cell(row=r0, column=c0, value=_lbl("months", lang).split(",")[m - 1])
             mh.font = Font(name=font_name, bold=True, color="FFFFFF")
             mh.alignment = Alignment(horizontal="center")
             for k in range(7):
                 cs.cell(row=r0, column=c0 + k).fill = PatternFill("solid", fgColor=dark)
-                d = cs.cell(row=r0 + 1, column=c0 + k, value=DAYS.get(lang, DAYS["en"])[k])
+                d = cs.cell(row=r0 + 1, column=c0 + k, value=_lbl("days", lang).split(",")[k])
                 d.font = Font(name=font_name, size=8, bold=True, color=accent)
                 d.alignment = Alignment(horizontal="center")
             for w, week in enumerate(calendar.monthcalendar(year, m)):

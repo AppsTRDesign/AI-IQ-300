@@ -57,8 +57,10 @@ It is also an MCP server. Codex, Claude Desktop, Cursor and your other AI progra
 | 🛠️ **Real work, verified** | Files written and edited in place, commands and long jobs, a real browser that checks pages, and no "done" while the asked-for file is missing |
 | 🏠 **Local first** | Ollama, LM Studio, llama.cpp and Colibri on your own hardware, no telemetry, keys encrypted on disk; 29 cloud providers when you want them |
 | 🤝 **A team, not a chatbot** | Parts of a job run in parallel on different models, an independent model reviews them when one is free, staged teams pass results on, and Multi-agent mode mixes cloud models with your coding agents |
+| 🏢 **An office you can walk into** | Put your team together and give it a job; see who does what in 3D, write to somebody at work, plan a job for a day and an hour |
+| 👀 **It looks at what it made** | Every page is photographed on a computer, a tablet and a phone, every app screen on the emulator; faults are found with their file and line and repaired before the work ends |
 | 📡 **You see the work** | A live card in the chat shows each step, model, page and file while it happens, and finished files open right there |
-| 🔌 **One MCP server for every AI program** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI and Antigravity get 66 tools, the model pool and the coding agents with one click |
+| 🔌 **One MCP server for every AI program** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI and Antigravity get 69 tools, the model pool and the coding agents with one click |
 | 🧠 **Remembers why** | Each chat and project has its own memory of decisions, reasons and your corrections, shared by every model, team member and coding agent |
 | 🖥️ **Works where your code is** | Commands, files and servers on this computer, in WSL, over SSH, in a Codespace or on a remote Windows machine |
 | 🌐 **Your computer from anywhere** | Claude, Claude Duet, Codex or Cursor on another computer reach the same tools through one secret https address, at the access level you choose |
@@ -111,7 +113,7 @@ flowchart LR
   You -- "MCP · one address · one token" --> S["AI IQ 300"]
   U --> S
   D["Claude · Claude Duet<br/>programs on other computers"] -- "secret https address" --> S
-  S --> T["66 tools<br/>files · commands · web · browser<br/>documents · media · memory"]
+  S --> T["69 tools<br/>files · commands · web · browser<br/>documents · media · memory"]
   S --> P["Cloud model pool<br/>parallel parts · review · quota"]
   S --> L["Local models<br/>Ollama · LM Studio · llama.cpp · Colibri"]
   S --> A["Coding agents<br/>Codex · Claude Code · Antigravity"]
@@ -119,16 +121,23 @@ flowchart LR
   S --> M["Your MCP connectors<br/>GitHub · Google · Notion · 70 more"]
 ```
 
-## 🆕 What's new in v1.7.5
+## 🆕 What's new in v1.7.7
 
-**Switches that work, wide settings and a live card with thoughts.** 80 findings of a full check are closed.
+**A virtual office, a team you can talk to while it works, and documents with their own design.** In the last factory run with real models the team started after 57 seconds and the site was packed after 19 minutes.
+
+<p align="center"><img src="screenshots/media/office-en.gif" alt="The virtual office: a job is given, the team meets, the manager hands out the parts, members ask each other, the work is tested and delivered; then the calendar and the team page" width="100%"></p>
+
+<p align="center"><sub>The recording of a real job that comes with the app, waits shortened. Calendar and team: sample data.</sub></p>
 
 | | |
 |---|---|
-| 🔌 | **Modules:** the switches really start and stop Docker, SearXNG and the local model programs; updates show their progress |
-| 🖥️ | **Settings** use the whole screen, in two columns |
-| 👁️ | **Live card over MCP:** back in the chat, and it shows what each model thinks |
-| 🛟 | **Nothing gets lost:** files keep their encoding, unsaved tabs ask, Stop really stops |
+| 🏢 | **The office:** your own team, an opening meeting, a calendar, voices; the manager hands out the work, tests the result and repairs what it finds |
+| 💬 | **Write while the work goes on:** the message reaches the manager at its next step and the team is not cut off |
+| 🎧 | **Voice conversation:** speak, the answer is read aloud and the app listens again |
+| 📄 | **Documents with their own design:** your colours, your layout, the number of pages you asked for |
+| 🧠 | **Nothing forgotten:** a model sees every file it wrote whole until its window is full |
+| 🐞 | **Errors with their line** in PHP, Python, JavaScript, TypeScript, Java, Kotlin, C# and Dart; forms and pages are tried too |
+| 🖥️ | **Editor or browser beside the chat,** ready tools in the skills, HyperFrames, Remotion and OpenMontage for video |
 
 Every version: [CHANGELOG.md](CHANGELOG.md)
 

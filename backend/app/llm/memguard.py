@@ -92,7 +92,7 @@ def machine() -> dict:
             "vram_free_gb": gb(v.get("free")) if v and v.get("free") is not None else None,
             "vram_source": v.get("source") if v else None,
             "reserve_gb": gb(reserve(vm.total)), "reserve_auto_gb": gb(auto_reserve(vm.total)),
-            "threads": num_thread() or psutil.cpu_count(logical=False), "cores": psutil.cpu_count(logical=False),
+            "threads": num_thread() or _cpu_threads() or psutil.cpu_count(logical=False), "cores": psutil.cpu_count(logical=False),
             "logical": psutil.cpu_count(), "guard_on": active()}
 
 
@@ -231,6 +231,11 @@ def free_memory() -> int:
     free = psutil.virtual_memory().available
     c = commit_free()
     return min(free, c) if c is not None else free
+
+
+def _cpu_threads() -> int | None:
+    from .local_runtime import cpu_threads
+    return cpu_threads()
 
 
 def threads() -> int:

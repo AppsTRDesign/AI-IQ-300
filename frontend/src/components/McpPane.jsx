@@ -1,7 +1,10 @@
+import { dec } from "../lib/num";
+import { ago } from "../lib/ago";
+import { Paged, Pager } from "./Pager";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle, Check, CheckCircle2, ChevronDown, Cpu, ExternalLink, FileArchive, FolderOpen, Globe, Info, KeyRound,
-  Link2, Loader2, LogIn, LogOut, MessageSquarePlus, Pencil, Play, Plus, Plug, Radar, RefreshCw, Search, Sparkles, Trash2,
+  Link2, Loader2, LogIn, LogOut, MessageSquarePlus, MoreHorizontal, Pencil, Play, Plus, Plug, Radar, RefreshCw, Search, Sparkles, Trash2,
   Upload, X,
 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
@@ -22,8 +25,6 @@ import { Advanced, Segmented } from "./settings/parts";
 // (McpServerPanel). Google, Microsoft and GitHub sign in and out in Settings > Connections; only their switch is here.
 
 const MCP_EMPTY = { id: "", name: "", transport: "stdio", command: "", args: "", url: "", env: "", headers: "", enabled: true };
-const parseLines = (text) => Object.fromEntries(text.split("\n").map((l) => l.trim()).filter((l) => l.includes("="))
-  .map((l) => [l.slice(0, l.indexOf("=")).trim(), l.slice(l.indexOf("=") + 1).trim()]));
 const splitArgs = (s) => (s.match(/"[^"]*"|\S+/g) || []).map((a) => a.replace(/^"|"$/g, ""));
 const slug = (s) => String(s || "").toLowerCase().split("/").pop().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "mcp";
 const lang = () => useStore.getState().prefs?.lang || "tr";
@@ -89,7 +90,7 @@ function McpTry({ sid, server, init, onClose }) {
         <McpArgFields schema={schema} vals={vals} onChange={setVals} />
         {res && (
           <div className={`rounded-xl border px-3 py-2 ${res.ok ? "border-line" : "border-danger/40 bg-danger/5"}`}>
-            <div className={`mb-1 text-[11.5px] ${res.ok ? "text-ok" : "text-danger"}`}>{res.ok ? t("mcp_result_ok") : t("mcp_result_err")}{res.ms != null ? ` · ${(res.ms / 1000).toFixed(1)} ${t("unit_s")}` : ""}</div>
+            <div className={`mb-1 text-[11.5px] ${res.ok ? "text-ok" : "text-danger"}`}>{res.ok ? t("mcp_result_ok") : t("mcp_result_err")}{res.ms != null ? ` · ${dec(res.ms / 1000, 1)} ${t("unit_s")}` : ""}</div>
             <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words font-mono text-[12px] leading-relaxed">{pretty(res.text)}</pre>
           </div>
         )}
@@ -99,69 +100,323 @@ function McpTry({ sid, server, init, onClose }) {
 }
 
 // ------------------------------------------------------------------------------------------------- custom server form
-function McpForm({ init, taken, onClose, onSaved }) {
+// How an API key travels: the header and what goes before the key (Authorization: Bearer is the common one)
+const KEY_FORMATS = [
+  { id: "bearer", header: "Authorization", prefix: "Bearer " },
+  { id: "auth", header: "Authorization", prefix: "" },
+  { id: "x-api-key", header: "x-api-key", prefix: "" },
+  { id: "api-key", header: "api-key", prefix: "" },
+  { id: "x-api-token", header: "x-api-token", prefix: "" },
+  { id: "x-auth-token", header: "x-auth-token", prefix: "" },
+  { id: "custom", header: "", prefix: "" },
+];
+const OAUTH_CLIENTS = ["cimd", "dcr", "own"];
+const HEADER_NAMES = ["Authorization", "x-api-key", "api-key", "x-api-token", "x-auth-token", "X-Workspace-Id", "X-Org-Id", "User-Agent"];
+const quoteArg = (a) => (/\s/.test(a) ? `"${a}"` : a);
+const toRows = (o) => Object.entries(o || {}).map(([k, v]) => ({ k, v: String(v ?? "") }));
+// rows -> what the server keeps: a saved row left empty keeps its stored value (sent as ""); an empty new row is dropped
+const fromRows = (rows) => Object.fromEntries(rows.filter((r) => r.k.trim() && (r.v !== "" || r.saved)).map((r) => [r.k.trim(), r.v]));
+// "A=1\nB=2" or "A: 1" pasted into a name box: one row each
+const pastedPairs = (text) => text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => l.match(/^([^=:\s]+)\s*[=:]\s*(.*)$/)).filter(Boolean).map((m) => ({ k: m[1], v: m[2] }));
+// A pasted server from another program's settings (mcpServers / servers / one entry): the form fills itself
+function fromJson(text) {
+  try {
+    let o = JSON.parse(text.trim());
+    let name = "";
+    const box = o?.mcpServers || o?.servers || o?.mcp_servers;
+    if (box && typeof box === "object") [name, o] = Object.entries(box)[0] || ["", {}];
+    else if (o && !o.command && !o.url && !o.serverUrl && Object.keys(o).length === 1) [name, o] = Object.entries(o)[0];
+    if (!o || typeof o !== "object" || !(o.command || o.url || o.serverUrl || o.httpUrl)) return null;
+    const url = o.url || o.serverUrl || o.httpUrl || "";
+    return { name, transport: url ? "http" : "stdio", command: o.command || "", args: (o.args || []).map(quoteArg).join(" "), url,
+      env: toRows(o.env), headers: toRows(o.headers) };
+  } catch { return null; }
+}
+// "api.elevenlabs.io/v1/mcp" -> "elevenlabs": the name the form offers for an address
+const nameOfUrl = (u) => {
+  try { const parts = new URL(u).hostname.split(".").filter((p) => !["api", "mcp", "www", "server", "app"].includes(p)); return parts.length > 1 ? parts[parts.length - 2] : parts[0] || ""; }
+  catch { return ""; }
+};
+// "uvx elevenlabs-mcp" -> its program name, the name a command offers
+const nameOfCommand = (cmd, args) => {
+  const last = [...splitArgs(args)].reverse().find((a) => !a.startsWith("-")) || cmd;
+  return slug(String(last).replace(/@[\d.^~]+$/, "").replace(/^@[^/]+\//, "").replace(/^(mcp-server-|server-)|(-mcp-server|-mcp|-server)$/g, ""));
+};
+
+// the filled, borderless fields of the dialog
+const fieldCls = "w-full rounded-lg border border-transparent bg-hover px-3 py-1.5 text-[13px] outline-none transition placeholder:text-subtle focus:border-accent focus:bg-bg focus:ring-2 focus:ring-accent/20 disabled:opacity-60";
+const selectCls = "!rounded-lg !border-transparent !bg-hover !py-1.5";
+
+// One line of the dialog: label on the left, the control, and its explanation behind the i on the right
+function FormRow({ label, info, top, children }) {
+  return (
+    <div className={`grid grid-cols-[minmax(0,1fr)_20px] gap-x-2 gap-y-1 sm:grid-cols-[136px_minmax(0,1fr)_20px] sm:gap-x-3 ${top ? "items-start" : "items-center"}`}>
+      <span className={`col-span-2 text-[13px] leading-tight text-muted sm:col-span-1 ${top ? "sm:pt-2" : ""}`}>{label}</span>
+      <div className="min-w-0">{children}</div>
+      <span className={`grid h-5 w-5 place-items-center text-subtle ${top ? "mt-1.5" : ""}`}>{info && <span title={info} className="cursor-help"><Info size={14} /></span>}</span>
+    </div>
+  );
+}
+
+// Name / value rows (headers, environment variables): add, remove, paste "A=1" lines; a saved value is never shown
+function KvRows({ rows, onChange, names, namePh, valuePh }) {
   const t = useT();
-  const [f, setF] = useState(init);
+  const set = (i, k, v) => onChange(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const listId = useMemo(() => `kv-${Math.random().toString(36).slice(2, 8)}`, []);
+  return (
+    <div className="space-y-1.5">
+      {names && <datalist id={listId}>{names.map((n) => <option key={n} value={n} />)}</datalist>}
+      {rows.map((r, i) => (
+        <div key={i} className="flex items-center gap-1.5">
+          <input className={`${fieldCls} min-w-0 flex-1 font-mono text-[12.5px]`} value={r.k} list={names ? listId : undefined} placeholder={namePh}
+            aria-label={namePh} disabled={r.saved}
+            onChange={(e) => set(i, "k", e.target.value)}
+            onPaste={(e) => {
+              const text = e.clipboardData.getData("text");
+              const pairs = /[=:\n]/.test(text) ? pastedPairs(text) : [];
+              if (pairs.length) { e.preventDefault(); onChange([...rows.slice(0, i), ...pairs, ...rows.slice(i + 1)]); }
+            }} />
+          <input type="password" autoComplete="off" className={`${fieldCls} min-w-0 flex-1 font-mono text-[12.5px]`} value={r.v}
+            placeholder={r.saved ? t("mcpa_kv_saved") : valuePh} aria-label={valuePh} onChange={(e) => set(i, "v", e.target.value)} />
+          <button type="button" title={t("remove")} aria-label={t("remove")} onClick={() => onChange(rows.filter((_, j) => j !== i))}
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-muted hover:bg-hover hover:text-fg"><X size={15} /></button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Add or edit a server in two steps like a connector: 1) its address (or command), 2) how it signs in and the rest
+function McpForm({ init, taken, onClose, onSaved, onEditExisting }) {
+  const t = useT();
+  const isNew = !init.id;
+  // a server from the gallery or the registry: its address or command is known, its keys are asked here, before Add (2026-12-27)
+  const asked = typeof init.env === "string" ? pastedPairs(init.env).map((r) => ({ ...r, v: "", need: true })) : [];
+  const hinted = typeof init.headers === "string" ? pastedPairs(init.headers) : [];
+  const bearer = hinted.find((r) => r.k.toLowerCase() === "authorization");
+  const [step, setStep] = useState(isNew && !(init.url || init.command) ? 1 : 2);
+  const [where, setWhere] = useState(""); // step 1: an address, a command or a pasted settings block
+  const [f, setF] = useState({ ...init, env: undefined, headers: undefined });
+  const [env, setEnv] = useState(() => [...(init.env_keys || []).map((k) => ({ k, v: "", saved: true })), ...asked.filter((r) => !(init.env_keys || []).includes(r.k))]);
   const [busy, setBusy] = useState(false);
   const [repo, setRepo] = useState("");
-  const isNew = !init.id;
+  const [nameSet, setNameSet] = useState(!isNew || !!init.name);
+  const [det, setDet] = useState(null); // what the address answered
+  const [auth, setAuth] = useState(init.oauth_client ? "oauth" : (init.header_keys || []).length || hinted.length ? "key" : "");
+  const [client, setClient] = useState(OAUTH_CLIENTS.includes(init.oauth_client) ? init.oauth_client : "");
+  const [own, setOwn] = useState({ client_id: "", client_secret: "" });
+  const [back, setBack] = useState("");
+  const [key, setKey] = useState(() => { // editing: the saved header picks its format (the key itself is never sent back)
+    const hk = (init.header_keys || []).map((h) => h.toLowerCase());
+    const known = KEY_FORMATS.find((x) => x.id !== "bearer" && x.id !== "auth" && x.header && hk.includes(x.header.toLowerCase()));
+    const other = !known && !hk.includes("authorization") && init.header_keys?.[0];
+    if (!hk.length && hinted.length && !bearer) return { value: "", format: "custom", header: hinted[0].k, hint: hinted[0].v };
+    return { value: "", format: known ? known.id : other ? "custom" : bearer && !/^bearer\b/i.test(bearer.v) ? "auth" : "bearer", header: other || "",
+      hint: bearer ? bearer.v.replace(/^bearer\s+/i, "") : "" };
+  });
+  const fmt = KEY_FORMATS.find((x) => x.id === key.format) || KEY_FORMATS[0];
+  const keyHeader = (fmt.id === "custom" ? key.header : fmt.header).trim();
+  const [headers, setHeaders] = useState(() => {
+    const kept = (init.header_keys || []).filter((h) => !(auth === "key" && h.toLowerCase() === keyHeader.toLowerCase())).map((k) => ({ k, v: "", saved: true }));
+    return kept.length ? kept : [{ k: "", v: "" }];
+  });
+  const [later, setLater] = useState(false);
+  const [more, setMore] = useState(false);
+  const id = slug(f.id || f.name);
   const used = isNew && !!f.name && taken(slug(f.name)); // saving would replace the server that has this name
   const skillsCmd = f.transport === "stdio" && SKILLS_CMD.test(`${f.command} ${f.args}`) ? `${f.command} ${f.args}`.trim() : "";
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const http = f.transport === "http";
+  const urlOk = /^https?:\/\/\S+$/.test(f.url.trim());
+
+  // step 1 -> the fields: an address is a remote server, anything else a command (its first word the program)
+  const take = (text) => {
+    const s = text.trim();
+    if (/^https?:\/\/\S+$/.test(s)) {
+      setF((x) => ({ ...x, transport: "http", url: s, name: nameSet ? x.name : nameOfUrl(s) }));
+      return;
+    }
+    const [cmd, ...rest] = s.match(/"[^"]*"|\S+/g) || [];
+    const args = rest.join(" ");
+    setF((x) => ({ ...x, transport: "stdio", url: "", command: (cmd || "").replace(/^"|"$/g, ""), args, name: nameSet ? x.name : nameOfCommand(cmd || "", args) }));
+  };
+  const onWherePaste = (e) => {
+    const j = fromJson(e.clipboardData.getData("text"));
+    if (!j) return;
+    e.preventDefault();
+    setWhere(j.url || [j.command, j.args].filter(Boolean).join(" "));
+    setF((x) => ({ ...x, transport: j.transport, command: j.command, args: j.args, url: j.url, name: j.name || x.name }));
+    if (j.name) setNameSet(true);
+    if (j.env.length) setEnv(j.env);
+    if (j.headers.length) { setHeaders(j.headers); setAuth("none"); }
+  };
+
+  // the address is asked as soon as it is known: sign-in, ways in, the server's own name
+  useEffect(() => {
+    if (!http || !urlOk) { setDet(null); return undefined; }
+    setDet({ busy: true });
+    let live = true;
+    const timer = setTimeout(() => {
+      api.post("/api/mcp-probe", { url: f.url.trim() }).then((r) => {
+        if (!live) return;
+        setDet(r);
+        if (r.reachable && !auth) setAuth(r.auth === "oauth" ? "oauth" : r.auth === "key" ? "key" : r.auth === "none" ? "none" : "");
+        if (r.auth === "oauth" && !client) setClient(r.cimd ? "cimd" : r.dcr ? "dcr" : "own");
+      }).catch(() => live && setDet({ failed: true })); // this app could not ask (not the server's fault): nothing is claimed
+    }, 500);
+    return () => { live = false; clearTimeout(timer); };
+  }, [f.url, f.transport]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { // the return address to enter at the service for one's own client
+    if (auth === "oauth" && client === "own") api.get(`/api/mcp/${id}/credentials`).then((r) => setBack(r.redirect_uri)).catch(() => {});
+  }, [auth, client, id]);
+
   const save = async () => {
-    const id = slug(f.id || f.name);
     setBusy(true);
     try {
       const body = { name: f.label || f.name || id, transport: f.transport, command: f.command, args: splitArgs(f.args), url: f.url.trim(), enabled: f.enabled };
-      if (f.env.trim() || isNew || f.envTouched) body.env = parseLines(f.env);
-      if (f.headers.trim() || isNew || f.headersTouched) body.headers = parseLines(f.headers);
+      if (http) {
+        if (auth === "oauth") body.oauth_client = client || "auto";
+        const keyRow = auth === "key" && keyHeader ? (key.value.trim() ? { [keyHeader]: fmt.prefix + key.value.trim() }
+          : (init.header_keys || []).some((h) => h.toLowerCase() === keyHeader.toLowerCase()) ? { [keyHeader]: "" } : {}) : {};
+        body.headers = { ...fromRows(headers), ...keyRow };
+      } else body.env = fromRows(env);
       const r = await api.put(`/api/mcp/${id}`, body);
-      onSaved(id, r);
+      if (http && auth === "oauth" && client === "own" && own.client_id.trim())
+        await api.put(`/api/mcp/${id}/credentials`, { client_id: own.client_id.trim(), client_secret: own.client_secret.trim() });
+      onSaved(id, r, { later: http && later });
     } catch (e) {
       notify(t("mcp_save_failed"), "error", e.message);
     } finally { setBusy(false); }
   };
-  const local = f.transport === "http" && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])/i.test(f.url.trim());
+  const savedKey = (init.header_keys || []).some((h) => h.toLowerCase() === keyHeader.toLowerCase());
+  const whereOk = /^https?:\/\/\S+$/.test(where.trim()) || /^\S+/.test(where.trim());
+  const ready = !!(f.id || f.name) && (http ? urlOk : !!f.command.trim())
+    && !(http && auth === "key" && !((key.value.trim() || savedKey) && keyHeader))
+    && !(http && auth === "oauth" && client === "own" && isNew && !own.client_id.trim())
+    && !(!http && env.some((r) => r.need && !r.v.trim()));
+  const anyway = http && det && !det.busy && !det.failed && (!det.reachable || (det.auth === "key" && auth === "none"));
+  const offered = (c) => !det?.reachable || det.auth !== "oauth" || c === "own" || det[c] !== false;
+  const badge = (on) => (on ? t("mcpa_detected") : undefined);
+  const next = () => { take(where); setStep(2); };
+
   return (
-    <Modal title={t(isNew ? "mcp_add" : "mcp_edit")} onClose={onClose} width="max-w-xl"
-      footer={<><Button variant="ghost" onClick={onClose}>{t("cancel")}</Button>
-        <Button variant="primary" disabled={busy || used || !!skillsCmd || !(f.id || f.name) || (f.transport === "stdio" ? !f.command.trim() : !/^https?:\/\/\S+/.test(f.url.trim()))} onClick={save}>
-          {busy ? <Loader2 size={14} className="animate-spin" /> : null}{t(isNew ? "mcp_connect" : "save")}</Button></>}>
-      <div className="space-y-3 text-[13px]">
-        <label className="block"><span className="mb-1 block font-medium">{t("name")}</span>
-          <input className={inputCls} value={f.name} onChange={set("name")} placeholder="postgres" disabled={!isNew} />
-          {used && <span className="mt-1 block text-xs text-danger">{t("mcpx_name_taken")}</span>}</label>
-        <Segmented value={f.transport} onChange={(v) => setF({ ...f, transport: v })}
-          options={[{ id: "stdio", label: t("mcp_stdio") }, { id: "http", label: t("mcp_http") }]} />
-        {f.transport === "stdio" ? (
-          <>
-            <label className="block"><span className="mb-1 block font-medium">{t("mcp_command")}</span>
-              <input className={`${inputCls} font-mono`} value={f.command} onChange={set("command")} placeholder="npx" /></label>
-            <label className="block"><span className="mb-1 block font-medium">{t("mcp_args")}</span>
-              <input className={`${inputCls} font-mono`} value={f.args} onChange={set("args")} placeholder="-y @modelcontextprotocol/server-github" /></label>
-            <label className="block"><span className="mb-1 block font-medium">{t("mcp_env")}</span>
-              <textarea className={`${inputCls} h-20 font-mono`} value={f.env} onChange={(e) => setF({ ...f, env: e.target.value, envTouched: true })}
-                placeholder={isNew ? "GITHUB_PERSONAL_ACCESS_TOKEN=..." : t("mcp_secret_keep", { keys: (init.env_keys || []).join(", ") || "—" })} /></label>
-          </>
-        ) : (
-          <>
-            <label className="block"><span className="mb-1 block font-medium">URL</span>
-              <input className={`${inputCls} font-mono`} value={f.url} onChange={set("url")} placeholder="https://example.com/mcp  ·  http://127.0.0.1:8000/mcp" /></label>
-            {local && <p className="flex items-start gap-1.5 text-xs leading-snug text-ok"><Cpu size={13} className="mt-0.5 shrink-0" />{t("mcpx_local_url")}</p>}
-            <label className="block"><span className="mb-1 block font-medium">{t("mcp_headers")}</span>
-              <textarea className={`${inputCls} h-20 font-mono`} value={f.headers} onChange={(e) => setF({ ...f, headers: e.target.value, headersTouched: true })}
-                placeholder={isNew ? "Authorization=Bearer ..." : t("mcp_secret_keep", { keys: (init.header_keys || []).join(", ") || "—" })} /></label>
-          </>
-        )}
-        {skillsCmd && (
-          <div className="rounded-xl border border-accent/40 bg-accent-soft px-3 py-2.5 text-xs leading-snug">
-            <p>{t("mcp_is_skills")}</p>
-            <Button className="mt-2" variant="primary" onClick={() => setRepo(skillsCmd)}><Sparkles size={14} /> {t("mcp_import_skills")}</Button>
+    <Modal title={t(isNew ? "mcp_add" : "mcp_edit")} onClose={onClose} width="max-w-[640px]"
+      footer={step === 1
+        ? <><Button variant="ghost" onClick={onClose}>{t("cancel")}</Button>
+          <Button variant="primary" disabled={!whereOk} onClick={next}>{t("mcpa_next")}</Button></>
+        : <><Button onClick={isNew ? () => setStep(1) : onClose}>{t(isNew ? "back" : "cancel")}</Button>
+          <Button variant="primary" disabled={busy || used || !!skillsCmd || !ready} onClick={save}>
+            {busy ? <Loader2 size={14} className="animate-spin" /> : anyway ? <AlertTriangle size={14} /> : null}
+            {t(anyway ? "mcpa_add_anyway" : isNew ? "add" : "save")}</Button></>}>
+      {step === 1 ? (
+        <form className="space-y-2.5 text-[13px]" onSubmit={(e) => { e.preventDefault(); if (whereOk) next(); }}>
+          <FormRow label={t("mcpa_where")} info={t("mcpa_where_info")}>
+            <input autoFocus className={`${fieldCls} font-mono`} value={where} onChange={(e) => setWhere(e.target.value)} onPaste={onWherePaste}
+              placeholder="https://example.com/mcp" />
+          </FormRow>
+          <p className="text-xs leading-snug text-subtle sm:ps-[148px]">{t("mcpa_where_hint")}</p>
+        </form>
+      ) : (
+        <div className="space-y-2.5 text-[13px]">
+          {http ? (
+            <FormRow label={t("mcpa_url")}>
+              {isNew ? <div className="truncate px-0.5 font-mono text-[12.5px] text-muted" title={f.url}>{f.url}</div>
+                : <input className={`${fieldCls} font-mono`} value={f.url} onChange={set("url")} />}
+            </FormRow>
+          ) : (
+            <>
+              <FormRow label={t("mcp_command")} info={t("mcp_cmd_note")}>
+                <input className={`${fieldCls} font-mono`} value={f.command} onChange={set("command")} placeholder="npx" />
+              </FormRow>
+              <FormRow label={t("mcp_args")}>
+                <input className={`${fieldCls} font-mono`} value={f.args} onChange={set("args")} placeholder="-y @modelcontextprotocol/server-github" />
+              </FormRow>
+            </>
+          )}
+          <FormRow label={t("name")} info={t("mcpa_name_info")}>
+            <input className={fieldCls} value={f.name} onChange={(e) => { setNameSet(true); set("name")(e); }} placeholder="postgres" disabled={!isNew} />
+          </FormRow>
+          {used && <p className="flex flex-wrap items-center gap-2 text-xs text-danger sm:ps-[148px]">{t("mcpx_name_taken")}
+            {onEditExisting && <button type="button" className="rounded-md px-1.5 py-0.5 font-medium text-accent hover:bg-accent-soft" onClick={() => onEditExisting(slug(f.name))}>
+              <Pencil size={11} className="me-1 inline" />{t("mcpa_edit_existing")}</button>}</p>}
+          {http && (
+            <>
+              <div className="h-2" />
+              <FormRow label={t("mcpa_auth")} info={t("mcpa_auth_info")}>
+                <Select value={auth || "none"} onChange={setAuth} className={selectCls} inline
+                  options={["oauth", "key", "none"].map((a) => ({ value: a, label: t(`mcpa_auth_${a}`), hint: t(`mcpa_auth_${a}_d`), badge: badge(det?.reachable && det.auth === a) }))} />
+              </FormRow>
+              {det && (det.busy || det.failed || !det.reachable || det.auth === "key" || det.auth === "unknown") && (
+                <p className={`flex items-start gap-1.5 text-xs leading-snug sm:ps-[148px] ${det.busy || det.failed ? "text-muted" : !det.reachable ? "text-danger" : "text-warn"}`}>
+                  {det.busy ? <Loader2 size={13} className="mt-0.5 shrink-0 animate-spin" /> : <Info size={13} className="mt-0.5 shrink-0" />}
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{det.busy ? t("mcpa_detecting") : det.failed ? t("mcpa_det_app")
+                    : !det.reachable ? t("mcpa_det_fail", { error: det.error || "" }) : det.auth === "key" ? t("mcpa_det_key") : t("mcpa_det_status", { status: det.status })}</span>
+                </p>
+              )}
+              {auth === "oauth" && (
+                <FormRow label={t("mcpa_client")} info={t("mcpa_client_info")}>
+                  <Select value={client || "dcr"} onChange={setClient} className={selectCls} inline options={OAUTH_CLIENTS.map((c) => ({
+                    value: c, label: t(`mcpa_client_${c}`), hint: offered(c) ? t(`mcpa_client_${c}_d`) : t("mcpa_unsupported"), disabled: !offered(c),
+                    badge: badge(det?.reachable && det.auth === "oauth" && det[c]) }))} />
+                </FormRow>
+              )}
+              {auth === "oauth" && client === "own" && (
+                <>
+                  {back && <FormRow label={t("mcpx_client_redirect")} info={t("mcpa_redirect_info")}>
+                    <div className="select-all truncate px-0.5 font-mono text-[12px] text-muted" title={back}>{back}</div></FormRow>}
+                  <FormRow label={t("mcpx_client_id")}>
+                    <input autoComplete="off" className={`${fieldCls} font-mono`} value={own.client_id} onChange={(e) => setOwn({ ...own, client_id: e.target.value })} /></FormRow>
+                  <FormRow label={t("mcpx_client_secret")}>
+                    <input type="password" autoComplete="off" className={`${fieldCls} font-mono`} value={own.client_secret} onChange={(e) => setOwn({ ...own, client_secret: e.target.value })} /></FormRow>
+                </>
+              )}
+              {auth === "key" && (
+                <>
+                  <FormRow label={t("mcpa_key")} info={t("mcpa_key_info")}>
+                    <input type="password" autoComplete="off" className={`${fieldCls} font-mono`} value={key.value}
+                      onChange={(e) => setKey({ ...key, value: e.target.value })} placeholder={savedKey ? t("mcpa_kv_saved") : key.hint || ""} />
+                  </FormRow>
+                  <FormRow label={t("mcpa_key_format")} info={t("mcpa_key_format_info")}>
+                    <Select value={key.format} onChange={(v) => setKey({ ...key, format: v })} className={selectCls} inline ariaLabel={t("mcpa_key_format")}
+                      options={KEY_FORMATS.map((x) => ({ value: x.id, label: x.id === "custom" ? t("mcpa_fmt_custom") : `${x.header}${x.prefix ? `: ${x.prefix.trim()} …` : ""}` }))} />
+                  </FormRow>
+                  {fmt.id === "custom" && <FormRow label={t("mcpx_key_header")}>
+                    <input className={`${fieldCls} font-mono`} value={key.header} onChange={(e) => setKey({ ...key, header: e.target.value })} placeholder="X-My-Key" /></FormRow>}
+                </>
+              )}
+            </>
+          )}
+          <div className="h-2" />
+          <FormRow label={t(http ? "mcpa_other" : "mcpa_env")} top>
+            {http ? <KvRows rows={headers} onChange={setHeaders} names={HEADER_NAMES} namePh={t("mcpa_header_name")} valuePh={t("mcpa_kv_value")} />
+              : <KvRows rows={env} onChange={setEnv} namePh="API_KEY" valuePh={t("mcpa_kv_value")} />}
+          </FormRow>
+          <div className="flex items-center gap-1 sm:ps-[148px]">
+            <button type="button" onClick={() => (http ? setHeaders([...headers, { k: "", v: "" }]) : setEnv([...env, { k: "", v: "" }]))}
+              className="inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-[13px] font-medium hover:bg-hover"><Plus size={15} />{t(http ? "mcpa_add_header" : "mcpa_add_env")}</button>
+            <span className="flex-1" />
+            <span title={t(http ? "mcpa_headers_info" : "mcpa_env_info")} className="grid h-7 w-7 cursor-help place-items-center text-subtle"><Info size={14} /></span>
+            {http && <div className="relative">
+              <button type="button" aria-label={t("mcpa_more")} title={t("mcpa_more")} onClick={() => setMore(!more)}
+                className="grid h-7 w-7 place-items-center rounded-lg bg-hover text-muted hover:text-fg"><MoreHorizontal size={15} /></button>
+              {more && <Popover onClose={() => setMore(false)} className="bottom-full end-0 mb-1 w-72 p-2">
+                <label className="flex cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 text-[13px] hover:bg-hover">
+                  <input type="checkbox" className="mt-0.5" checked={later} onChange={(e) => setLater(e.target.checked)} />
+                  <span><span className="block font-medium">{t("mcpa_signin_later")}</span>
+                    <span className="block text-xs leading-snug text-muted">{t("mcpa_signin_later_d")}</span></span>
+                </label>
+              </Popover>}
+            </div>}
           </div>
-        )}
-        <p className="text-xs leading-snug text-muted">{t(f.transport === "stdio" ? "mcp_cmd_note" : "mcpx_http_note")}</p>
-        <p className="text-xs leading-snug text-muted">{t("mcp_secret_note")}</p>
-      </div>
+          {anyway && <p className="flex items-start gap-1.5 rounded-xl bg-warn/10 px-3 py-2 text-xs leading-snug text-warn"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{t(det.reachable ? "mcpa_key_needed_note" : "mcpa_unreachable_note")}</p>}
+          {skillsCmd && (
+            <div className="rounded-xl border border-accent/40 bg-accent-soft px-3 py-2.5 text-xs leading-snug">
+              <p>{t("mcp_is_skills")}</p>
+              <Button className="mt-2" variant="primary" onClick={() => setRepo(skillsCmd)}><Sparkles size={14} /> {t("mcp_import_skills")}</Button>
+            </div>
+          )}
+        </div>
+      )}
       {repo && <RepoSkillsModal spec={repo} onClose={() => setRepo("")} onDone={onClose} />}
     </Modal>
   );
@@ -568,34 +823,48 @@ function ConnectorRow({ item, state, waiting, authUrl, flash, onOpen, onConnect,
 }
 
 // A group of connectors as one block with hairline dividers (one column, two on a wide pane)
-function ConnectorGrid({ children, count, short }) {
-  const t = useT();
-  const [all, setAll] = useState(false);
-  const cut = short && !all && count > 6;
-  const n = cut ? 4 : count;
+function ConnectorGrid({ items, size, row }) {
+  const [page, setPage] = useState(0);
+  const pages = Math.max(1, Math.ceil(items.length / size)), p = Math.min(page, pages - 1), shown = items.slice(p * size, (p + 1) * size);
   return (
     <>
       <div className="grid gap-px overflow-hidden rounded-xl border border-line bg-line @3xl:grid-cols-2">
-        {cut ? children.slice(0, n) : children}
-        {n % 2 === 1 && <div className="hidden bg-elev @3xl:block" />}
+        {shown.map(row)}
+        {shown.length % 2 === 1 && <div className="hidden bg-elev @3xl:block" />}
       </div>
-      {cut && <button type="button" onClick={() => setAll(true)} className="mt-1.5 rounded-lg px-2 py-1 text-xs text-accent hover:bg-hover">{t("mcpf_show_all")} ({count})</button>}
+      {pages > 1 && <Pager page={p} pages={pages} total={items.length} size={size} onPage={setPage} className="!px-1" />}
     </>
   );
 }
 
 // ------------------------------------------------------------------------------------------------- registry search
 // Under the ready services: a closed line that opens with what was typed in the search above
+// what a found row is (the registry sends two kinds), how the list is ordered, and the short counts beside a row
+const FIND_KINDS = ["all", "registry", "hosted", "npm", "github"];
+const kindOf = (r) => (r.source === "registry (hosted)" ? "hosted" : r.source);
+const FIND_SORTS = {
+  best: (a, b) => (a.rank ?? 0) - (b.rank ?? 0),
+  stars: (a, b) => (b.stars || 0) - (a.stars || 0),
+  downloads: (a, b) => (b.downloads || 0) - (a.downloads || 0),
+  updated: (a, b) => String(b.updated || "").localeCompare(String(a.updated || "")),
+  name: (a, b) => a.name.localeCompare(b.name),
+};
+const compact = (n) => new Intl.NumberFormat(`${lang()}-u-nu-latn`, { notation: "compact", maximumFractionDigits: 1 }).format(n || 0);
+
 function McpFind({ query, servers, onAdd, adding, flash, onOpen }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [rows, setRows] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [kind, setKind] = useState("all");
+  const [sort, setSort] = useState("best");
+  const shown = useMemo(() => (rows || []).filter((r) => kind === "all" || kindOf(r) === kind).sort(FIND_SORTS[sort] || FIND_SORTS.best), [rows, kind, sort]);
+  const counts = useMemo(() => Object.fromEntries(FIND_KINDS.map((k) => [k, (rows || []).filter((r) => k === "all" || kindOf(r) === k).length])), [rows]);
   const search = async (text) => {
     if (!text.trim()) return;
     setBusy(true);
-    try { setRows((await api.get(`/api/mcp-registry?q=${encodeURIComponent(text.trim())}`)).results || []); }
+    try { setRows((await api.get(`/api/mcp-registry?q=${encodeURIComponent(text.trim())}&limit=60`)).results || []); setKind("all"); }
     catch (err) { setRows([]); notify(t("mcp_find_failed"), "error", err.message); }
     finally { setBusy(false); }
   };
@@ -618,7 +887,13 @@ function McpFind({ query, servers, onAdd, adding, flash, onOpen }) {
       </form>}
       {open && rows && <div className="space-y-2 px-4 pb-4 @md:px-5">
         {rows.length === 0 && <div className="py-4 text-center text-[13px] text-muted">{t("mcp_find_none")}</div>}
-        {rows.map((r, i) => {
+        {rows.length > 0 && <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-0 flex-1"><Segmented value={kind} onChange={setKind}
+            options={FIND_KINDS.filter((k) => k === "all" || counts[k]).map((k) => ({ id: k, label: `${t(`mcpr_kind_${k}`)} ${counts[k]}` }))} /></div>
+          <div className="w-48 shrink-0"><Select value={sort} onChange={setSort} ariaLabel={t("mcpr_sort")}
+            options={Object.keys(FIND_SORTS).map((k) => ({ value: k, label: t(`mcpr_sort_${k}`) }))} /></div>
+        </div>}
+        <Paged key={`${kind}-${sort}`} items={shown} size={10}>{(r, i) => {
           const runnable = !!(r.command || r.url);
           const sid = byName.get(r.name.slice(0, 60)) || byName.get(r.name);
           const s = sid ? servers[sid] : null;
@@ -630,7 +905,9 @@ function McpFind({ query, servers, onAdd, adding, flash, onOpen }) {
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-1.5 text-[13px] font-medium"><span className="break-all">{r.name}</span>
                   <span className="rounded bg-hover px-1 font-mono text-[10px] font-normal text-muted">{r.source}</span>
-                  {r.stars ? <span className="text-[10.5px] font-normal text-subtle">★ {r.stars}</span> : null}</span>
+                  {r.stars ? <span title={t("mcpr_stars")} className="text-[10.5px] font-normal text-subtle">★ {compact(r.stars)}</span> : null}
+                  {r.downloads ? <span title={t("mcpr_downloads")} className="text-[10.5px] font-normal text-subtle">↓ {t("mcpr_per_week", { n: compact(r.downloads) })}</span> : null}
+                  {r.updated && !Number.isNaN(Date.parse(r.updated)) ? <span title={t("mcpr_updated")} className="text-[10.5px] font-normal text-subtle">· {ago(Date.parse(r.updated) / 1000, lang())}</span> : null}</span>
                 {r.description && <span className="mt-0.5 block text-xs leading-snug text-muted">{r.description}</span>}
                 <span className="mt-0.5 block truncate font-mono text-[11px] text-subtle">{r.url || [r.command, ...(r.args || [])].join(" ") || r.homepage}</span>
                 {(r.env?.length > 0 || r.auth) && <span className="mt-0.5 block text-[11px] text-warn">{[r.env?.length ? `env: ${r.env.join(", ")}` : "", r.auth].filter(Boolean).join(" · ")}</span>}
@@ -647,7 +924,7 @@ function McpFind({ query, servers, onAdd, adding, flash, onOpen }) {
               )}
             </div>
           );
-        })}
+        }}</Paged>
       </div>}
     </section>
   );
@@ -708,6 +985,7 @@ export default function McpPane() {
   const [conns, setConns] = useState(null);
   const [picked, setPicked] = useState(() => useStore.getState().mcpView || ""); // asked for by another page, else by what is there
   const [q, setQ] = useState("");
+  const [mq, setMq] = useState(""); // the search in "my servers"
   const [catSel, setCatSel] = useState("");
   const [busy, setBusy] = useState({}); // id -> true while adding / restarting
   const [waiting, setWaiting] = useState({}); // id -> cancel() while a sign-in tab is open
@@ -893,6 +1171,8 @@ export default function McpPane() {
     ? [{ id: "featured", items: featured }, ...cats.map((c) => ({ id: c, items: shown.filter((p) => p.category === c && !top.has(p.id)) }))]
     : [{ id: "results", items: shown }];
   const all = Object.entries(servers || {}).sort(([, a], [, b]) => !!b.managed - !!a.managed); // the accounts' servers together, first
+  const ml = mq.trim().toLowerCase(); // by the server's name or one of its tools
+  const mine = all.filter(([id, s]) => !ml || `${id} ${s.name || ""} ${(s.tools || []).map((x) => x.name || x).join(" ")}`.toLowerCase().includes(ml));
   const view = picked || (!servers || all.length ? "mine" : "store");
   const actionsFor = (id) => ({
     authUrl: authUrls[id], connect: () => byId[id] && connect(byId[id]), signIn: () => signIn(id), keyIn: () => { setDetail(null); setModal({ key: id }); }, cancelSignIn: () => cancelSignIn(id), signOut: () => signOut(id),
@@ -927,11 +1207,16 @@ export default function McpPane() {
           {servers == null && <div className="grid h-20 place-items-center"><Loader2 size={16} className="animate-spin text-accent" /></div>}
           {servers && !all.length && <div className="space-y-3 px-4 py-8 text-center text-[13px] text-muted"><p>{t("mcpx_none_connected")}</p>
             <Button variant="primary" onClick={() => setPicked("store")}><Plus size={14} />{t("mcpx_tab_add")}</Button></div>}
-          {all.length > 0 && <ul className="divide-y divide-line">
-            {all.map(([id, s]) => (
+          {all.length > 0 && <div className="border-b border-line px-4 py-3 @md:px-5"><div className="relative">
+              <Search size={14} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-subtle" />
+              <input className={`${inputCls} ps-9`} value={mq} onChange={(e) => setMq(e.target.value)} placeholder={t("mcp_cat_search")} aria-label={t("mcp_cat_search")} />
+            </div></div>}
+          {all.length > 0 && !mine.length && <div className="py-6 text-center text-[13px] text-subtle">{t("no_results")}</div>}
+          {mine.length > 0 && <ul className="divide-y divide-line">
+            <Paged items={mine} size={10} reset={mq}>{([id, s]) => (
               <ServerRow key={id} id={id} s={s} item={byId[id]} state={stateOf(id, s)} waiting={!!waiting[id]} flash={flash[id]}
                 onOpen={() => setDetail(id)} onToggle={(v) => toggle(id, v)} onSignIn={() => signIn(id)} onCancel={() => cancelSignIn(id)} />
-            ))}
+            )}</Paged>
           </ul>}
         </section>
       )}
@@ -969,13 +1254,13 @@ export default function McpPane() {
             <div className="space-y-6 px-4 py-4 @md:px-5 @md:py-5">
               {shown.length + accShown.length === 0 && <div className="py-8 text-center text-[13px] text-muted">{t("mcp_find_none")}</div>}
               {accShown.length > 0 && <div>{!ql && head("mcpx_accounts", "mcpx_accounts_desc")}
-                <ConnectorGrid count={accShown.length}>{accShown.map(rowFor)}</ConnectorGrid></div>}
+                <ConnectorGrid items={accShown} size={8} row={rowFor} /></div>}
               {groups.filter((g) => g.items.length).map((g) => (
                 <div key={g.id}>
                   {g.id !== "results" && head(g.id === "featured" ? "mcpx_featured" : `mcp_cat_${g.id}`, `mcpx_catdesc_${g.id}`, g.id === "featured" ? null : g.items.length)}
                   {g.id === "featured"
                     ? <div className="grid gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">{g.items.map((p) => <FeaturedTile key={p.id} {...propsFor(p)} />)}</div>
-                    : <ConnectorGrid count={g.items.length} short={g.id !== "results"}>{g.items.map(rowFor)}</ConnectorGrid>}
+                    : <ConnectorGrid key={g.id === "results" ? `r${g.items.length}` : g.id} items={g.items} size={g.id === "results" ? 12 : 6} row={rowFor} />}
                 </div>
               ))}
             </div>
@@ -991,9 +1276,10 @@ export default function McpPane() {
         <McpDetail id={detail} item={byId[detail]} s={servers?.[detail]} waiting={!!waiting[detail]}
           busy={!!busy[detail]} actions={actionsFor(detail)} onClose={() => setDetail(null)} />
       )}
-      {form && <McpForm init={form} taken={(id) => !!servers?.[id]} onClose={() => setForm(null)} onSaved={async (id, r) => {
+      {form && <McpForm key={form.id || "new"} init={form} taken={(id) => !!servers?.[id]} onClose={() => setForm(null)} onEditExisting={edit} onSaved={async (id, r, opts) => {
         setForm(null); const now = await load(); if (view === "store" && !byId[id]) setPicked("mine");
-        if (r?.needs_auth || now?.[id]?.needs_auth) signIn(id);
+        if (opts?.later && (r?.needs_auth || now?.[id]?.needs_auth)) setPicked("mine");
+        else if (r?.needs_auth || now?.[id]?.needs_auth) signIn(id);
         else if (r?.error) setDetail(id); else added(id, r);
       }} />}
       {modal === "file" && <McpBundle onClose={() => setModal(null)} onScan={() => setModal("scan")} onInstalled={(id, r) => {

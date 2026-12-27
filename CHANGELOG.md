@@ -4,6 +4,173 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](docs/PROJECT_STATE.md).
 
+## New in v1.7.7 (messages while the work goes on, documents with their own design, talking to the app)
+
+v1.7.6 was not published on its own: this release brings both, the section below included. Findings 809–1442 of the check: three are left, one needs an emulator and two a signed-in ElevenLabs account. 1,060 tests pass. Factories and the office were tried with real models; the last changes to messages and to Stop were tried end to end with a stand-in for the Claude Code program.
+
+### Messages and Stop
+
+- **A message reaches the manager while it works:** also when Claude Code leads. It arrives at the next step; with Codex and Antigravity when they next use one of the app's tools.
+- **"Read now" no longer cuts the team:** while members work, the manager answers beside them and the work you asked for goes on with the team's result. Without a team the turn is cut only when no step comes within 20 seconds, and the work goes on from where it was.
+- **Answered messages leave the queue,** in the chat and in the office.
+- **Stopped means stopped:** members of a stopped task no longer look as if they were working, in old chats too.
+- **Closed in the middle:** when the app ends during a turn of Codex, Claude Code or Antigravity, their session is kept and "continue" goes on in it.
+
+### Android tools that are already there
+
+- **Android Studio is found by itself, on any drive:** the app and the setup wizard read Studio's own settings and find its SDK, virtual devices, JDK, Gradle, Flutter, Kotlin compiler and Maestro. What is there is used, only what is missing gets installed.
+- **The right Java:** new Android Studio versions bring Java 25, which Gradle 8.13 cannot run on. A JDK 21 or 17 is preferred, and JDK 21 is installed when there is none.
+- **The AIQ_ variables mend themselves:** a path that is gone is replaced at the next start, a valid one you set yourself stays.
+
+### Teams, office and factories
+
+- **The manager hands out, tests and repairs:** in a factory it writes only a short plan, the shared files belong to the members. In a real run the team started after 57 seconds instead of three minutes. At the end the manager tries the result on computer and phone and puts right what it finds itself; parts no longer travel back and forth.
+- **Nobody waits for a report:** a waiting member starts as soon as the file it needs exists.
+- **A busy or silent provider** no longer holds the team up: the member goes on with another model and its card says so. A coding agent that thinks for long is no longer cut off.
+- **Tokens told apart:** every card shows cached, new and output tokens.
+- **One job at a time:** jobs planned in the office wait for the running one, also after a restart or while a plan's quota is used up.
+- **Office cards redesigned:** the cards over the heads, a person's page, the lead's file plan and the results.
+
+### Documents
+
+- **A design of its own:** Word, PDF and PowerPoint take the brand's colours and a layout without a cover, so an invitation no longer looks like a report. Alignment, boxes, nested tables and SVG drawings arrive in Word as they were written.
+- **Length as you asked:** say how many pages you want; the model is told how many are there and adds only the missing part.
+- **You see the text while it is written,** and the model can look at the slides it made.
+
+### Talking, video and ready tools
+
+- **Voice conversation:** the headphone button in the message box. Speak; the answer is read aloud and then the app listens again.
+- **Video programs:** HyperFrames, Remotion and OpenMontage install completely in Settings > Modules and work together with the app's own video editor through one guide.
+- **Ready tools:** skills and roles bring small tested programs: page skeletons, icons, fonts, page checks, project checks. Every model, team and coding agent gets them.
+
+### Editor, browser and MCP
+
+- **Editor or browser on the left, chat on the right:** the open file is a chip in the message box; command output, recent chats and bookmarks are in the chat.
+- **Built-in browser:** signing in to sites works, with computer, tablet and phone sizes; Jinja templates open as a page.
+- **Adding an MCP server:** the window finds out by itself what an address needs (sign-in, key, OAuth client). Search results can be sorted and filtered.
+- **Search boxes** in the cloud API list and in your MCP servers.
+- **Antigravity sign-in:** when Google asks for a verification the page opens with one button.
+- **Task records** are cards: files, errors with their reason and what is left.
+
+### Checks
+
+- **Only certain faults are reported:** syntax errors, missing files, measured overflow and contrast, 404s and script errors. Opinions about the look no longer start by themselves; the model looks with `look_over` when it wants to.
+- **Each error on the step that made it:** C# and Dart joined PHP, Python, JavaScript, TypeScript, Java and Kotlin. Columns that do not exist, files that are never loaded and calls to removed functions are found at once.
+- **Pages behind a sign-in are opened too,** and forms are sent on a copy.
+- **About 30 refusals and wrong hints are gone:** correct commands, searches, edits and Git steps are no longer turned away or called failed.
+- **Faster:** a screenshot takes under a second, files are searched beside the chat instead of stopping it, and code is read again only when it changed.
+- **Security:** a link inside a model's thoughts could run code in the app's window; closed. The axios package is updated.
+
+## New in v1.7.6 (the virtual office, pages checked by picture, nothing forgotten)
+
+Findings 460–808 of the check are closed. Tried with real models: the last team built a three-page site in 710 seconds without a failed tool call.
+
+### The virtual office
+
+- **Office page:** the running team works in a 3D office below Automations. Every person is a real agent; work, finished parts and faults that go back fly from desk to desk as paper planes (its colour says what it carries), screens show the real steps.
+- **Your own team:** people with a name, a face, a role, a model and a note. Roles have duties you write yourself; choosing the kind of job puts the right team together.
+- **Opening meeting:** when you give a job, the team goes to the meeting room. The manager plans it and hands out the parts there, then everybody returns to their desk. The meeting does not hold the job up.
+- **The opening meeting is alive:** the manager explains at the table, the screen and the whiteboard; the team speaks, takes notes and nods.
+- **Meetings and questions:** the manager calls the team into the meeting room, they answer each other, the decision goes into the team's memory. Members ask each other while they work and wait for the answer.
+- **Calendar:** the board is a real calendar (month and week). Press a day for its jobs, people, times, files and results. Give a new job a date and an hour and it starts by itself; without one it is saved with the present moment. Nothing can be planned into the past.
+- **Regular follow-up belongs to a job:** on duty, morning meeting, evening summary and weekly report work for the job you choose only (off by default). Automations have the step "Give the team a task".
+- **Changes on a person's card count at once:** name, model, thinking level, role and note also apply to work that is running, the whole team learns of them, and the voice says the new name.
+- **New team chat:** talk, meetings, handed-over files and results in one readable thread, with a recording of a real job to watch.
+- **Answers at once:** write to the manager, one member or everybody; they answer within seconds and the work goes on. A change you ask for joins the next step, and your message says so. Something separate asked of a member (research, for example) is done beside its part.
+- **After the end too:** "Go on with the task" continues in the same chat with the same team; the earlier talk stays, also after the app was started again.
+- **Every step open:** press a person for all steps; each one opens: what it thought, did and got. They stay after the task is over.
+- **The manager checks the work:** it looks at the report and the files of every part that ends and writes the finding into the chat. What is missing goes back to its maker, and the next person starts after that. Whoever is stuck is asked why. The to-do list is ticked as the parts end.
+- **A fault goes back to its maker:** whoever tests does not repair the work of others. It goes back with a report, the maker puts it right and the tester looks again. After three rounds the manager decides.
+- **Everybody asks everybody:** members ask each other and the manager, the manager asks the working team; answers take seconds and the work goes on. Say "ask the team" and the manager asks and sums up for you.
+- **Reports in full:** a long report of a member keeps its end; you and the manager see all of it. The report window is new: who wrote it, clean tables, the files and a copy button.
+- **Live thoughts:** what a thinking model thinks runs along as it is written, in the person's work flow and on the task board.
+- **The look of the main chat:** texts, thoughts and steps in the office show Markdown, formulas and coloured code blocks.
+- **The manager's model:** chosen on the Team page; it is the main chat's model, so changing one changes the other.
+- **Team memory grouped by task:** the jobs on the left, the decisions and lessons of the chosen one on the right, or by kind, with a search. The team's project is chosen from a list you can search.
+- **New task board card:** the team's messages are a readable chat, members open to their steps and reports.
+- **Run the team from there:** new task, team, message to one member, approval, stop one member or all. Every window and the phone stay in step.
+- **Members:** every active cloud model, coding agent and single model of a coding agent (Claude Haiku, for example) can be chosen. When your choice cannot be used, the office says which model works instead. A model of this computer only leads.
+- **Short job names:** a job given without a name gets a short, clear one.
+- **Jobs in the office:** the newest stand at the top, the full list opens from the chat's title, on the phone too. Older jobs are in the History window: search them and bring any back to the office.
+- **Sounds in the office:** short sounds for a job that starts, the meeting, paper planes, a finished part, a question, an approval and the end. They can be turned off and set louder or softer.
+- **Voices in the office:** choose a voice for every person and the manager. When you switch it on, they say a short sentence when work starts, is handed over and ends.
+- **Office camera:** after focusing on somebody, "Show the whole office" brings the view back. Every finished part goes to the lead by paper plane.
+- **One name and one face:** a team member looks the same in the chat and in the office. New faces and figures, and people without work read, talk, drink coffee or take a walk.
+- **New office:** new people and movements, centred on every screen; the person's card shows what the model can do and only the thinking levels it has.
+- **Light:** draws only when something changes, nothing when the page is closed. List view, dark theme, eight languages.
+
+### Checked by picture
+
+- **Every page and screen is checked by picture:** before the work ends each page is opened on a computer, a tablet and a phone, and each screen of an app on the emulator; a model that sees names the faults with the fix. Works with a single model, several agents, a team, the office, the factories and the coding agents; over MCP the tool is `look_over`.
+- **Every fault reaches whoever made it:** the picture check's list goes to the maker of the page whole and in your language. The browser shows a PHP error as its full sentence; sending an empty form and style names that do not match are checked too.
+- **Pictures are checked:** a model that sees looks at every generated picture and every screenshot, on its own, and says what is wrong and how to put it right. In the chat, in teams, with coding agents, local and cloud models.
+- **Pictures:** a model that cannot see gets a full description from one that can, in the chat, in the middle of a task and for screenshots.
+
+### Code and faults
+
+- **Every written file is checked, in every language:** PHP, Java, Kotlin, JavaScript, TypeScript and Python, also what Codex or Claude Code wrote. 31 of 31 planted faults are found (14 before), with no false alarm in three large open-source projects.
+- **The site is opened before the task ends:** the app follows every link in a real browser on a copy of the project and gives the model each error with file, line and code: server errors behind a 200 page, script errors, missing pictures, pages without a style sheet.
+- **Forms are tried too:** before a task ends the app sends every form of the site once, on a copy, and gives the model each error with its line.
+- **A database that fills itself is found:** when opening a page adds the same rows again, the model is told which tables grew. A PHP query that is prepared but never run is reported with its line.
+- **Errors with their place:** the failing line and its code come with every failed command, build or page, in all languages, also for Gradle and PowerShell.
+- **Servers and devices are known at every moment:** the model sees which server and emulator is up. A server the app closed starts again by itself when it is needed. An Android app that crashes when it opens is reported with its cause and line.
+
+### Models, memory and speed
+
+- **Long projects without forgetting:** a model keeps every file it wrote whole in view until its window is really full; a changed model in the same chat sees them too. Holds for the chat, the team, the office, coding agents and local models.
+- **A thinking level everywhere:** chosen for the manager, each member and an automation's AI step, or switched off. What you choose in the chat holds wherever that model works: team, automation, MCP, coding agents.
+- **Shorter thinking:** when you chose no level, Nemotron models work at medium and GLM 5.3 at high (both used their highest before). Nemotron wrote the same file in half the time, GLM in a sixth.
+- **A model's family decides everywhere:** the call form comes from the model's own template, whatever its name is, in the chat, the team, the office and over MCP.
+- **Models of this computer are faster:** on processors whose cores all run two threads, every thread works now (measured on a 6-core i5 with gpt-oss 20B: reading 52 to 65, writing 15.8 to 18.1 tokens per second). A model that cannot stop thinking keeps one level for the whole chat, so its prompt is not read again.
+- **gpt-oss on this computer works in its own format:** the app writes and reads it itself. Files appear while they are written, a call with one odd character is no longer lost, and earlier files take less than half the room.
+- **Local models remember the last task's files:** they answer about them without opening them again.
+- **No second model before the first one's memory is back:** the next one waits until the memory is free.
+- **Everybody knows the computer:** team and office members are told the system, the shell and the installed programs too.
+- **Teams outside the office:** the models you tick really get work, the part everybody builds on runs first, and a small slip in the manager's call no longer costs the team. A ten-page site took 315 instead of 930 seconds.
+- **Skills reach the team:** the manager picks the skill with the part, and its steps go to the member at once.
+- **Pictures, voices and videos by the team:** members open these tools by themselves.
+- **Up-to-date searches:** years and product names a model remembers from its training no longer steer a search, and every result carries its date.
+- **Browser steps in one go:** the model plans first; opening a page, filling its form and sending it is one step.
+- **The browser no longer waits for nothing:** when nothing on the page loads or changes, waiting for a text ends after 5 seconds instead of 15. A batch no longer sends the model the same page twice.
+- **Long tasks:** no sleep while a task runs, a longer wait for approvals (2 hours, a setting), and a task cut off by a restart can go on by itself (off by default).
+
+### Skills, video and Android
+
+- **Skill packs:** eight collections by others, added, updated and removed in the setup manager and on Settings > Modules: Modern Web Guidance, Strix, Marketing Skills, AIQ Claude SEO, GEO SEO, Context7 Skill, AIQ Claude-Mem and AIQ Claude Code Setup. Every model uses them, in the chat, in teams, in coding agents and over MCP; only the part that is needed is read.
+- **Video programs:** HyperFrames, Remotion and OpenMontage as modules; ffmpeg comes with them. The video skill picks the right way for the job.
+- **Our own skills renewed:** those that did the same work were joined (31 to 22, agents 12 to 10); old names still work. The design skill for websites, admin panels, member pages and apps was written anew.
+- **Tests first, the answer last:** pages, screens and design are checked and repaired before the closing text.
+- **The factory list moves by itself:** a stage is ticked when its work is really there: files written, tests passed, app file made, app on the device, flow passed. It stood at 1/8 until the end before.
+- **Android tools are found:** the installed SDK, JDK, Gradle and Flutter are on every command's path and have names of their own (`AIQ_ANDROID_HOME`, `AIQ_JAVA_HOME` and others). Flutter's NDK comes with the Flutter module, so the first build no longer waits for it.
+- **The file plan:** when work is split, the lead first writes whose each file is, what it gives to the others and what it uses. The app names what is missing, nobody can write somebody else's file, and nobody waits for common files: all start at once. A single model and MCP programs use the same plan.
+- **The lead works while the team works:** it checks a finished part at once and gives a fault back to whoever made that file. An account and password named in the request are tried before the work counts as done.
+- **No message stays unanswered:** members and the lead answer within seconds without leaving their work; under each message stands sent, read or answered.
+- **Pages behind a sign-in are checked too:** the app signs in on a copy of the site and opens and photographs pages such as the profile and the panel.
+- **One model can do several parts:** the lead chooses the number of parts by the work, not by the number of models.
+- **The lead's rule:** a fault goes back to its maker once; what is still wrong the lead repairs. A new request is handed out again.
+
+### The app
+
+- **Steady clocks:** the seconds no longer jump and the speed badge no longer vanishes; decimals are written as your language does.
+- **Links and pictures in the chat:** a link shows the site's icon and a short name, a pasted picture is a small picture; right-click to copy or save it.
+- **Chats and projects in two tabs,** and long lists everywhere come a page at a time.
+- **Settings redesigned:** one clear column on every page; model performance, context, several models and connections are new.
+- **New About page:** what the app does, what this version brings and the links, in the app's eight languages.
+- **SQLite window:** tables and columns can be added, renamed and removed; new look on the phone.
+- **Clear errors in eight languages:** 55 error codes had no translation. Selected and hovered rows no longer touch each other.
+- **Deleted means deleted everywhere:** a job removed in the chat list, the office, the calendar or an automation goes from all of them at once.
+- **Free photos and pictures:** the photo search works again without a key, and pictures from the free service are made one after the other instead of failing.
+- **Android builds:** Expo 58 projects build in ordinary folders (the C++ files had paths Windows cannot open), and a long build shows its output while it runs.
+
+### Fixes
+
+- **Fix:** when the app ended in the middle of a team, finished parts were run again. Now only the open ones run.
+- **Fix:** messages between team members written by some cloud models were lost as "empty message". They arrive now.
+- **Fix:** "thinking off" and some levels never reached Z.ai, Kimi, DeepSeek, Mistral, xAI, Groq and OpenAI, and Gemini 3 and Claude Opus/Sonnet 5.6 got a request they do not accept. Each provider now gets its own field, and a level a model lacks becomes its nearest one.
+- **Fix:** no model could choose who joins a meeting or when a job runs; the call was refused. It works now.
+- **Fix:** PHP variables in a message were shown as formulas, and a typo in a one-line command made a finished task start with "Not finished".
+- **Model performance:** faults of the app itself no longer count against a model.
+
 ## New in v1.7.5 (switches that work, wide settings, a live card with thoughts)
 
 - **Modules tell the truth:** Settings > Modules shows what really runs. The switches for Docker, SearXNG and the local model programs now start and stop the program itself; automatic updates are a choice of their own.

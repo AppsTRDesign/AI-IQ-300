@@ -1,3 +1,5 @@
+import { dec } from "../../lib/num";
+import { Paged } from "../Pager";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, ChevronDown, FlaskConical, Gauge, HardDrive, Info, Loader2, Play, Plus, Power, RefreshCw, Save, X } from "lucide-react";
 import { useStore, useT } from "../../lib/store";
@@ -399,7 +401,7 @@ export function ModelPool({ status }) {
   useEffect(() => { load(); if (!open) return; const i = setInterval(() => !document.hidden && load(), 8000); return () => clearInterval(i); }, [open, JSON.stringify(conf)]);
   if (!d) return null;
   if (d.error) return <Row tight label={t("pool_title")} desc={t("pw_unknown")}><Button onClick={load}>{t("rc_retry")}</Button></Row>;
-  const gb = (n) => `${(n / 2 ** 30).toFixed(1)} GB`;
+  const gb = (n) => `${dec(n / 2 ** 30, 1)} GB`;
   const save = async (patch) => {
     setBusy("save");
     try { setD(await saved(() => api.put("/api/local/pool", patch))); setDir(""); st.loadModels(true); } catch { /* said */ }
@@ -421,7 +423,7 @@ export function ModelPool({ status }) {
       <p className="text-xs leading-snug text-muted">{t("pool_desc")}</p>
       {d.models.length > 0 && (
         <div className="divide-y divide-line rounded-xl border border-line">
-          {d.models.map((m) => {
+          <Paged items={d.models} size={10}>{(m) => {
             const ok = programs.filter(([k]) => !m[k]);
             return (
               <div key={m.id} className="px-3 py-2">
@@ -439,7 +441,7 @@ export function ModelPool({ status }) {
                 </div>
               </div>
             );
-          })}
+          }}</Paged>
         </div>
       )}
       {!d.models.length && <div className="text-xs text-subtle">{t("pool_empty")}</div>}
@@ -487,7 +489,7 @@ export function MemoryGuard() {
       {m.ram_total_gb != null && (
         <div className="grid grid-cols-2 gap-1.5 @2xl:grid-cols-4">
           <Stat label={t("guard_ram")} value={`${m.ram_free_gb} / ${m.ram_total_gb} GB`} />
-          <Stat label={t("guard_usable")} value={m.usable_gb == null ? "?" : `${Math.max(0, m.usable_gb - (on ? m.reserve_gb || 0 : 0)).toFixed(1)} GB`} hint={m.commit_free_gb != null ? t("guard_commit", { v: m.commit_free_gb }) : undefined} />
+          <Stat label={t("guard_usable")} value={m.usable_gb == null ? "?" : `${dec(Math.max(0, m.usable_gb - (on ? m.reserve_gb || 0 : 0)), 1)} GB`} hint={m.commit_free_gb != null ? t("guard_commit", { v: m.commit_free_gb }) : undefined} />
           <Stat label={t("guard_vram")} value={m.vram_total_gb ? `${m.vram_free_gb ?? "?"} / ${m.vram_total_gb} GB` : t("guard_no_vram")} hint={m.vram_total_gb ? undefined : t("guard_no_vram_sub")} />
           <Stat label={t("guard_cpu")} value={`${m.cores} / ${m.logical}`} hint={t("guard_cores", { c: m.cores, l: m.logical })} />
         </div>

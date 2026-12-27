@@ -75,7 +75,7 @@ async def render(code: str, out: Path, dark: bool = False, scale: float = 2.0) -
        "path": S("Output file: .png (default diagrams/diagram.png) or .svg"),
        "theme": S("light (default) or dark", enum=["light", "dark"]),
        "scale": {"type": "number", "description": "PNG pixel density 1-4 (default 2)"}},
-      main="code", required=())
+      main="code", required=(), asks=("code",))
 async def render_diagram(ctx, args, body):
     code = str(body or args.get("code") or "").strip()
     if src := str(args.get("source") or "").strip():
@@ -109,4 +109,4 @@ async def render_diagram(ctx, args, body):
     out = _rel(ctx, target)
     ctx.files_changed.append(out)
     return ToolResult(True, f"saved {out} ({w}x{h} px{'' if out.endswith('.svg') else f' at {scale:g}x'}). It is shown "
-                            "to the user; mention the path.", {"path": out, "images": [out] if out.endswith(".png") else []})
+                            f"to the user; mention the path.", {"path": out, "images": [out] if out.endswith(".png") else []})

@@ -142,7 +142,7 @@ def test_watchdogs_follow_settings(monkeypatch):
     monkeypatch.setattr(config, "load_settings", lambda: {**real(), "agent": {"midcall_stall": 240, "probe_after": 1}})
     assert streaming.wd("midcall_stall") == 240
     assert streaming.wd("probe_after") == 5  # floor: a too small value never cuts healthy streams
-    assert streaming.wd("silent_tool_limit") == streaming.SILENT_TOOL_LIMIT
+    assert streaming.wd("probe_cut") == streaming.PROBE_CUT
     from app.llm import router
     monkeypatch.setattr(router, "load_settings", lambda: {"agent": {"stall_floor": 200}})
     assert router.stall_floor() == 200

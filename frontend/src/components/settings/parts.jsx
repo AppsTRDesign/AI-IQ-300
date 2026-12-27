@@ -21,11 +21,8 @@ export const Card = ({ title, desc, children, action }) => (
   </section>
 );
 
-// A page of settings. On a wide screen its cards stand in two columns (Cols > Col), each with its own height; below that
-// they follow one another. A column alone takes the whole width.
-export const Page = ({ children }) => <div className="flex flex-col gap-4 @[1240px]:gap-5">{children}</div>;
-export const Cols = ({ children }) => <div className="flex flex-col gap-4 @[1240px]:grid @[1240px]:grid-cols-2 @[1240px]:items-start @[1240px]:gap-5">{children}</div>;
-export const Col = ({ children }) => <div className="@container min-w-0 only:col-span-2"><div className="flex flex-col gap-4 @[1240px]:gap-5">{children}</div></div>;
+// A page of settings: its cards follow one another in one column, all of one width (SettingsView sets it).
+export const Page = ({ children }) => <div className="flex flex-col gap-4 @xl:gap-5">{children}</div>;
 
 // tight: a small control (switch) on the right, the text takes the rest of the row at every width.
 // Layout follows the width of the settings column (container query), not the window: a narrow app window

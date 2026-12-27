@@ -226,6 +226,7 @@ class Facts:
     groups: int = 0
     pages: int | None = None
     pages_source: str = ""  # reader (PDF) | file (app.xml of Word / LibreOffice) | word | libreoffice | estimate
+    pages_fill: float = 0.0  # an estimate's own number: 1.2 = one page and a fifth
     pages_min: int | None = None  # pages the document has for certain (explicit page / section breaks + 1)
     slides: int | None = None
     sheets: list = field(default_factory=list)
@@ -351,7 +352,8 @@ def _docx(path: Path) -> Facts:
     f.images = len(body.findall(".//" + qn("a:blip"))) + len(body.findall(".//{urn:schemas-microsoft-com:vml}imagedata"))
     f.charts = len([r for r in d.part.rels.values() if r.reltype.endswith("/chart")])
     f.title = f.title or (d.core_properties.title or "").strip()
-    f.pages, f.pages_source, f.pages_min = docx_pages(path, d, words("\n".join(texts)))
+    f.pages, f.pages_source, f.pages_min, *fill = docx_pages(path, d, words("\n".join(texts)))
+    f.pages_fill = fill[0] if fill else 0.0
     f.text = "\n".join(texts)  # every paragraph: two sections may hold the same sentence
     f.words = words(f.text)
     return f
@@ -494,7 +496,7 @@ def docx_pages(path: Path, d, n_words: int) -> tuple:
                 add(lines * base * 1.25 + base * 0.5)
         elif tag == "sectPr":
             continue
-    return max(pages, sure), "estimate", sure
+    return max(pages, sure), "estimate", sure, round(max(pages, sure) - 1 + y / usable_h, 1)
 
 
 def _laid_out_pages(path: Path) -> tuple | None:

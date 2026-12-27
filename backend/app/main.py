@@ -1,6 +1,7 @@
 """AI IQ 300 FastAPI backend: REST control API, event WebSocket, static frontend."""
 from __future__ import annotations
 
+import contextlib
 import asyncio
 import hashlib
 import json
@@ -17,7 +18,7 @@ from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 
-from fastapi import FastAPI, Form, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from typing import Any
@@ -26,7 +27,7 @@ from pydantic import BaseModel
 
 from . import approvals, aside, db, i18n, policy, sessions, workspace
 from .errors import fail, to_http
-from .agents import catalog, orchestrator, steering
+from .agents import catalog, orchestrator, runstate, steering
 from .config import DATA_DIR, FRONTEND_DIST, LANG_DIR, load_settings, save_settings, secret_status, set_secret
 from .config import ui_lang
 from .events import bus
@@ -73,6 +74,8 @@ async def lifespan(app: FastAPI):
     _a, _b = (_s.get("providers", {}).get("cloudflare") or {}).get("account_id"), (_s.get("media") or {}).get("cloudflare_account")
     if bool(_a) != bool(_b) and "cloudflare" in _s.get("providers", {}):
         save_settings({"providers": {"cloudflare": {"account_id": _a or _b}}, "media": {"cloudflare_account": _a or _b}})
+    from . import skillpacks
+    _bg(asyncio.to_thread(skillpacks.place_all))  # installed packs stand in the skill folder
     await asyncio.to_thread(_stop_orphans)
     from .llm import llamacpp as _llamacpp
     await asyncio.to_thread(_llamacpp.stop_orphan)  # a llama-server left by a hard exit gives its RAM back
@@ -81,6 +84,11 @@ async def lifespan(app: FastAPI):
     await asyncio.to_thread(orchestrator.recover_interrupted)
     from .agents import quota_resume
     quota_resume.restore()  # CLI tasks stopped by a plan limit go on when it resets
+    from .agents import auto_resume
+    from . import office, office_team
+    await asyncio.to_thread(office_team.recover)  # the office's board: what was running when the app ended
+    _bg(auto_resume.go())  # tasks the app's end cut off, when the user wants that (off by default)
+    _bg(office.watch())  # the virtual office's state, from the events of tasks, automations and MCP programs
     from .config import hf_env
     hf_env()  # Hugging Face downloads (speech model, voice packs and their workers): no console warnings
     from . import venvlock
@@ -317,6 +325,8 @@ from .workflows.inbox import router as _hooks_router  # noqa: E402  message web 
 app.include_router(_hooks_router)
 from .notify_api import router as _notify_router  # noqa: E402  notification channels + keep-awake (/api/notify)
 app.include_router(_notify_router)
+from .office_api import router as _office_router  # noqa: E402
+app.include_router(_office_router)
 _BG: set[asyncio.Task] = set()
 
 
@@ -364,6 +374,7 @@ def _foreign(request: Request) -> bool:
 from . import config as app_config  # noqa: E402
 
 # A setting or key changed here, on the phone, by the model or by an MCP program: every open window reads it again
+app_config.ON_CHANGE.append(runstate.settings_changed)  # tasks at work take the new values over at once
 app_config.ON_CHANGE.append(lambda: bus.publish("lists", "changed", {"what": "settings"}))
 from . import mcp_client as _mcp_client  # noqa: E402
 
@@ -492,6 +503,10 @@ async def remove_project(pid: str, files: bool = False):
     from . import leftovers
     proj = workspace.get_project(pid)
     folder = Path(proj["path"]) if proj else None
+    from . import gone
+    # chats that are tasks of the office go with their place on the board, their habits and their runs
+    if tids := gone.collect(sids=[r["id"] for r in db.query("SELECT id FROM sessions WHERE project_id=?", (pid,))])["tids"]:
+        await gone.wipe(tids=tids)
     chats = db.query("SELECT id FROM sessions WHERE project_id=?", (pid,))
     # its running tasks stop first (a task kept writing into a deleted chat), and every window drops the chats
     await asyncio.gather(*(orchestrator.cancel_session(r["id"], wait=3.0) for r in chats), return_exceptions=True)
@@ -618,7 +633,11 @@ def modules_status(fresh: bool = False):
         if (p := _MODULES["proc"]) and p.poll() is not None:  # the module manager was closed: read what it changed
             _MODULES.update(proc=None, url="", at=0.0)
         age = 10 if _MODULES["proc"] else 120
-        if _MODULES["data"] and not fresh and time.time() - _MODULES["at"] < age:
+        newest = 0.0  # a pack or voice that came or went since then, whoever did it: read again
+        for d in ("skill_packs", "tts"):
+            with contextlib.suppress(OSError):
+                newest = max(newest, (DATA_DIR / d).stat().st_mtime)
+        if _MODULES["data"] and not fresh and newest < _MODULES["at"] and time.time() - _MODULES["at"] < age:
             return _MODULES["data"]
     try:
         out = subprocess.run([sys.executable, "-X", "utf8", str(_installer_py()), "--status-json"], capture_output=True,
@@ -630,6 +649,11 @@ def modules_status(fresh: bool = False):
         raise HTTPException(503, f"installer.py --status-json: {e}") from e
     with _MODULES_LOCK:
         _MODULES.update(at=time.time(), data=data)
+    from . import skillpacks
+    if (packs := skillpacks.installed()) != _MODULES.get("packs"):  # the / list of every open window
+        if _MODULES.get("packs") is not None:
+            bus.publish("lists", "changed", {"what": "skills"})
+        _MODULES["packs"] = packs
     return data
 
 
@@ -644,7 +668,7 @@ def app_quit(request: Request):
     token = os.environ.get("AIIQ_CONTROL_TOKEN", "")
     if host not in ("127.0.0.1", "::1", "localhost") or not token \
             or not secrets.compare_digest(request.headers.get("x-aiiq-control", ""), token):
-        raise HTTPException(403, "local launcher only")
+        raise HTTPException(403, {"code": "this_pc_only", "message": "local launcher only"})
     background.end()
     return {"ok": True, "pid": os.getpid()}
 
@@ -754,7 +778,7 @@ def modules_manager(request: Request):
     _local_only(request)  # a request through the tunnel also comes from 127.0.0.1
     host = request.client.host if request.client else ""
     if host not in ("127.0.0.1", "::1", "localhost"):
-        raise HTTPException(403, "local only")
+        raise HTTPException(403, {"code": "this_pc_only", "message": "local only"})
     with _MANAGER_LOCK:
         with _MODULES_LOCK:
             p = _MODULES["proc"]
@@ -1209,8 +1233,10 @@ def list_memory(project_id: str | None = None, sid: str | None = None):
     from .agents import experience
     if not (proj or sid):
         return {"notes": memory.all_notes()}
-    return {"notes": memory.notes_for(proj["id"] if proj else None, sid),
-            "lessons": experience.listing(memory.own_scope(proj["id"] if proj else None, sid))}
+    notes, lessons = memory.notes_for(proj["id"] if proj else None, sid), experience.listing(memory.own_scope(proj["id"] if proj else None, sid))
+    ids = sorted({x["chat"] for x in [*notes, *lessons] if x.get("chat")})
+    names = db.query(f"SELECT id,title FROM sessions WHERE id IN ({','.join('?' * len(ids))})", tuple(ids)) if ids else []
+    return {"notes": notes, "lessons": lessons, "chats": {r["id"]: r["title"] for r in names}}  # where each was learned
 
 
 @app.delete("/api/memory/lessons/{role}/{lesson_id}")
@@ -1380,7 +1406,7 @@ def list_sessions(project_id: str | None = None):
     if project_id:
         return db.query(f"SELECT {cols} FROM sessions WHERE project_id=? AND archived=0 "
                         "ORDER BY pinned DESC, updated DESC", (project_id,))
-    return db.query(f"SELECT {cols} FROM sessions WHERE archived=0 ORDER BY pinned DESC, updated DESC LIMIT 200")
+    return db.query(f"SELECT {cols} FROM sessions WHERE archived=0 ORDER BY pinned DESC, updated DESC LIMIT 1000")
 
 
 @app.post("/api/sessions")
@@ -1647,6 +1673,10 @@ async def session_context(sid: str, model: str):
         for steps in (*running, stored):
             for st in steps:
                 d = st.get("data") or {}
+                if d.get("made"):  # what an answer handed over: files of commands, of members, of Codex / Claude Code
+                    for p in d["made"]:
+                        outputs.setdefault(p, {"path": p, "ts": st.get("ts")})
+                    continue
                 if st.get("status") != "done" or not d.get("path"):
                     continue
                 if d.get("tool") == "delete_file" and d["path"] not in outputs:
@@ -1657,6 +1687,11 @@ async def session_context(sid: str, model: str):
         root = workspace.session_root(sess)
         outputs = {p: o for p, o in outputs.items()
                    if (Path(p) if Path(p).is_absolute() else root / p).exists()} if root else outputs
+        if root and outputs:  # the package a build left in dist/ is what the chat was about: first in the list
+            from .agents import factory
+            if (pack := await asyncio.to_thread(factory.app_file, root)):
+                rel = Path(pack).resolve().relative_to(root.resolve()).as_posix()
+                outputs = {rel: {"path": rel, "ts": int(Path(pack).stat().st_mtime)}, **{p: o for p, o in outputs.items() if p != rel}}
     tasks = [p for p in manager.list() if str(p.get("owner", "")).startswith(f"{sid}:")]
     try:  # plan 6: where trimming starts, in the meter's units (the panel's buffer)
         from .agents.history import FIXED_PARTS
@@ -1683,11 +1718,16 @@ def _stored_file_steps(sid: str) -> list[dict]:
     if hit and hit[0] == key:
         return hit[1]
     out = []
-    for r in db.query("SELECT meta FROM messages WHERE session_id=? AND role='assistant' ORDER BY id DESC", (sid,)):
+    for r in db.query("SELECT meta, created FROM messages WHERE session_id=? AND role='assistant' ORDER BY id DESC", (sid,)):
         try:
-            steps = json.loads(r["meta"] or "{}").get("steps", [])
+            meta = json.loads(r["meta"] or "{}")
         except ValueError:
             continue
+        steps = meta.get("steps") or []
+        made = [*(meta.get("outputs") or []), *(f["path"] for f in (meta.get("changes") or {}).get("files") or []
+                                                if f.get("path") and f.get("status") != "deleted")]
+        if made:
+            out.append({"status": "done", "ts": r["created"], "data": {"made": made[:200]}})
         out += [st for st in steps if (st.get("data") or {}).get("tool") in
                 ("write_file", "edit_file", "make_doc", "delete_file")]
     if len(_FILE_STEPS) > 200:
@@ -1731,15 +1771,9 @@ async def delete_sessions(body: IdsIn):
     sids = [str(x) for x in body.ids][:500]
     # All of them stop at once (not one after another, each waiting up to 8 s for its task), and the folders go in
     # the background: the chats disappear right away instead of after minutes of node_modules being deleted.
+    from . import gone
     await asyncio.gather(*(orchestrator.cancel_session(s, wait=3.0) for s in sids), return_exceptions=True)
-    done = 0
-    for sid in sids:
-        try:
-            await delete_session(sid, cancelled=True)
-            done += 1
-        except Exception:  # a chat already gone
-            continue
-    return {"ok": True, "deleted": done}
+    return {"ok": True, "deleted": len(sids), "gone": await gone.wipe(sids=sids, stopped=True)}
 
 
 @app.post("/api/sessions/{sid}/messages/delete")
@@ -1841,12 +1875,15 @@ async def delete_leftover(body: LeftoverIn):
 
 
 @app.delete("/api/sessions/{sid}")
-async def delete_session(sid: str, cancelled: bool = False):
-    """Deletes the chat, its messages and its whole chat/<id>/ folder (files and record). The chat is gone at once
+async def delete_session(sid: str):
+    from . import gone
+    return {"ok": True, "gone": await gone.wipe(sids=[sid])}
+
+
+async def drop_chat(sid: str) -> None:
+    """Deletes the chat (already stopped), its messages and its whole chat/<id>/ folder (files and record). The chat is gone at once
     (database rows, event to every window); its folder is moved aside and removed in a worker thread, so a chat with
     an Expo / node_modules tree (tens of thousands of files) no longer freezes the whole app while it is deleted."""
-    if not cancelled:
-        await orchestrator.cancel_session(sid, wait=3.0)
     # Dev servers this chat started hold its files open (Windows cannot delete them): stopped first.
     owned = [p["id"] for p in manager.list()
              if str(p.get("owner", "")).startswith(f"{sid}:") and p.get("state") in ("queued", "running")]
@@ -1872,7 +1909,6 @@ async def delete_session(sid: str, cancelled: bool = False):
                                   float(rows[0]["created"] or 0) if own_root else 0.0)
         await asyncio.to_thread(chat_data.pack)
     _bg(remove_files())
-    return {"ok": True}
 
 
 # ---------- chat runs ----------
@@ -1888,10 +1924,12 @@ class ChatIn(BaseModel):
     factory_mode: str | bool = ""  # "web" / "app" factory: eight stages from design to the package (true = web)
     team_mode: bool = False  # Multi-agent mode (+ menu): the work is split over the chosen members
     team_members: list[str] = []  # pool model ids, "codex", "claude"
+    team_people: list[str] = []  # the office's people by id (office_team.py): their names, jobs and ways of working go along
     attachments: list[dict] = []
     images: list[str] = []
     ui_lang: str | None = None
     chips: list[dict] = []  # composer mode / template chips: shown as chips in the sent message
+    voice: bool = False  # live voice talk (composer): the user spoke this, the answer is read aloud to them
 
 
 def _guide(sid: str, body: ChatIn, text: str, root: Path) -> dict:
@@ -1949,9 +1987,15 @@ async def steer_now(sid: str, hid: str):
     if not run or not steering.hurry(run, hid):
         raise fail(409, "steer_gone", "The message has already been read")
     from . import external_agents
-    if external_agents.main_agent(run.model):  # a coding agent reads nothing while it works: its turn ends here and the
-        run.__dict__["steer_restart"] = True  # next one, in the same session, starts with the message
-        await orchestrator.cancel_run(run.id, "steer")
+    if external_agents.main_agent(run.model) and not run.__dict__.get("steer_reach"):  # a coding agent hears it with its next step
+        async def reach() -> None:
+            try:
+                if await steering.reach(run, hid):  # none came: its turn ends here, the next one in the same session starts with the message
+                    run.__dict__["steer_restart"] = True
+                    await orchestrator.cancel_run(run.id, "steer")
+            finally:
+                run.__dict__.pop("steer_reach", None)
+        run.__dict__["steer_reach"] = asyncio.create_task(reach())
     return {"ok": True}
 
 
@@ -2010,7 +2054,12 @@ def _with_attachments(text: str, attachments: list, root: Path, saved: list[str]
     saved = [] if saved is None else saved
     seen: dict[str, str] = {}
     inline_left = 32000
+    shown = [str(a.get("path") or "") for a in attachments if a.get("kind") == "ref" and a.get("path")]
+    if shown:  # the file the user has open in the editor beside the chat (a path in the working folder, not copied)
+        text += "\n\n[Open in the user's editor: " + ", ".join(shown) + "]"
     for a in attachments:  # inline small text attachments as context
+        if a.get("kind") == "ref":
+            continue
         p = Path(a.get("path", ""))
         if p.is_file() and a.get("kind") == "text" and p.stat().st_size < 200_000:
             content = p.read_text(encoding="utf-8", errors="replace")
@@ -2632,7 +2681,8 @@ async def video_ai(sid: str, body: StudioAIIn):
         raise fail(400, "empty", "Say what to change")
     media = (await video_media(sid, body.project_id)).get("media", [])[:80]
     lang = (body.lang or ui_lang() or "tr").lower()
-    lang_name = {"tr": "Turkish", "en": "English"}.get(lang, lang)
+    from .agents.checks import LANG_NAMES
+    lang_name = LANG_NAMES.get(lang, lang)
     tl = video_edit.numbered_view({k: v for k, v in body.timeline.items() if k != "output"})
     user = json.dumps({"project": tl, "media": [{"path": m["path"], "kind": m["kind"], "seconds": m["duration"]}
                                                 for m in media], "request": body.request.strip()}, ensure_ascii=False)
@@ -2908,7 +2958,8 @@ class LogoSuggestIn(BaseModel):
 async def logo_suggest(body: LogoSuggestIn):
     """Three brand directions from the selected model: fonts, colours, layout, symbol prompt (the maker draws them)."""
     from .tools import logo
-    lang = {"tr": "Turkish", "en": "English"}.get((body.lang or "tr").lower(), "English")
+    from .agents.checks import LANG_NAMES
+    lang = LANG_NAMES.get((body.lang or "tr").lower(), "English")
     messages = [{"role": "system", "content": logo.SUGGEST.replace("LANG", lang)},
                 {"role": "user", "content": json.dumps({"brand": body.brand, "slogan": body.slogan, "industry": body.industry},
                                                        ensure_ascii=False)}]
@@ -2930,9 +2981,16 @@ def fs_preview(sid: str, path: str, request: Request, project_id: str | None = N
     from . import gateway, preview_server
     root = _root(sid, project_id).resolve()
     url = preview_server.url_for(root, p.resolve().relative_to(root).as_posix())
+    template = False
+    if p.suffix.lower() in (".html", ".htm") and p.stat().st_size < 400_000:
+        # a page a program fills in (Jinja, Twig, EJS...): as a plain file it showed its tags; the chat's running server shows the page (2026-12-27)
+        from .tools import pagewalk, servers
+        if template := bool(pagewalk._TEMPLATE.search(p.read_text("utf-8", "replace"))):
+            if up := next((x for x in reversed(servers.of_chat(sid)) if servers.state(x) == "running"), None):
+                url, template = f"http://127.0.0.1:{up.port}/", False
     if request.scope.get("aiiq_remote"):
         url = gateway.remote_url(url) or url
-    return {"url": url}
+    return {"url": url, "template": template}
 
 
 @app.get("/api/sessions/{sid}/fs/slides")
@@ -3012,7 +3070,8 @@ class ProcIn(BaseModel):
 
 @app.get("/api/processes")
 def processes():
-    return manager.list()
+    """With the last lines of each: a page that was opened again showed a running command with no output (2026-12-26)."""
+    return [{**p.public(), "tail": [str(ln) for ln in list(p.tail)[-200:]]} for p in manager.procs.values()]
 
 
 @app.post("/api/processes")
@@ -3031,7 +3090,7 @@ async def start_process(body: ProcIn):
 
 @app.post("/api/processes/{pid}/stop")
 async def stop_process(pid: str):
-    return {"ok": await manager.stop(pid)}
+    return {"ok": await manager.stop(pid, by="user")}
 
 
 # ---------- servers (Environment panel > Servers) ----------
@@ -3039,7 +3098,7 @@ _URL_IN_LOG = re.compile(r"https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\
 
 
 @app.get("/api/servers")
-async def servers():
+async def servers(sid: str = ""):
     """What serves pages right now: the servers tasks started (start tool, kept running until stopped) and the WSL
     PHP sites, with their address and whether the port answers."""
     from .tools import wsl
@@ -3056,7 +3115,7 @@ async def servers():
             gone_procs.append(p.id)  # its chat was deleted (or deleted while the app was closed): stopped, not listed
             continue
         m = next((m for ln in reversed(list(p.tail)) if (m := _URL_IN_LOG.search(ln))), None)
-        port = int(m.group(1)) if m else _port_of(p.label or " ".join(p.argv))
+        port = None if p.__dict__.get("coding_agent") else int(m.group(1)) if m else _port_of(p.label or " ".join(p.argv))
         procs.append({"id": p.id, "label": p.label or Path(p.argv[-1]).name, "owner": p.owner, "started": p.started,
                       "expires_at": p.expires_at, "job": p.job, "port": port, "url": f"http://localhost:{port}/" if port else ""})
     if gone_procs:
@@ -3073,10 +3132,21 @@ async def servers():
                   "path": s.get("windows_path") or s.get("src") or "", "up": up,
                   "stopped": bool(s.get("stopped"))}
                  for (n, s), up in zip(rows, ups)]
+        if sid and (own := db.query("SELECT * FROM sessions WHERE id=?", (sid,))):  # which of them serve this chat's folder
+            home = Path(workspace.session_root(own[0])).resolve()
+            for s in sites:
+                s["here"] = bool(s["path"]) and Path(s["path"]).resolve().is_relative_to(home)
         stopped = bool(st.get("stopped"))
     else:
         stopped = False
-    return {"processes": procs, "sites": sites, "wsl_stopped": stopped}
+    again = None  # this chat's project has no server running: how it is started (the factory board's Live preview too)
+    if sid and not any(str(p["owner"] or "").startswith(f"{sid}:") for p in procs) and (rows := db.query("SELECT * FROM sessions WHERE id=?", (sid,))):
+        from .agents import relaunch
+        root = await asyncio.to_thread(workspace.session_root, rows[0])
+        here = [s for s in sites if s["path"] and root and Path(s["path"]).resolve().is_relative_to(Path(root).resolve())]
+        if not here and (c := await asyncio.to_thread(relaunch.candidates, sid, Path(root))):
+            again = {"command": c[0].get("shown") or c[0]["command"], "cwd": c[0]["cwd"]}
+    return {"processes": procs, "sites": sites, "wsl_stopped": stopped, "again": again}
 
 
 class WakeIn(BaseModel):
@@ -3105,7 +3175,7 @@ async def wake_server(body: WakeIn, request: Request):
         # address (gateway.py strips frame-blocking headers too)
         from . import gateway
         return {"ok": ok, "frame_url": gateway.remote_url(body.url) or body.url}
-    return {"ok": ok, "frame_url": frame_proxy.frame_url(body.url, own)}
+    return {"ok": ok, "frame_url": frame_proxy.frame_url(body.url, own, request.url.hostname or "")}
 
 
 @app.post("/api/servers/sites/{name}/{action}")
@@ -3406,6 +3476,8 @@ def put_model_profile(body: ProfileIn):
         raise fail(400, "bad_profile", f"effort must be one of {', '.join(router.EFFORT_LEVELS)}")
     if body.max_tokens is not None and not 1 <= body.max_tokens <= 1_000_000:
         raise fail(400, "bad_profile", "max_tokens must be between 1 and 1000000")
+    if data["effort"] == "off":  # one way to say it: off is the switch, a level is a level
+        data.update(thinking="off", effort=None)
     prof = {k: v for k, v in data.items() if k != "model" and v not in ("auto", None)}
     save_settings({"model_profiles": {body.model: None}})  # replace, do not merge with the old profile
     if prof:
@@ -4452,7 +4524,7 @@ class ExternalTest(BaseModel):
 async def external_agents_test(body: ExternalTest):
     from . import external_agents
     if body.agent not in external_agents.AGENTS:
-        raise HTTPException(404, "unknown agent")
+        raise HTTPException(404, {"code": "unknown_item", "message": "unknown agent"})
     return await external_agents.test(body.agent, body.model, body.effort)
 
 
@@ -4467,7 +4539,7 @@ async def external_agents_login(body: ExternalLogin, request: Request):
     """Starts the program's own sign-in: a link (and a one-time code) to finish on OpenAI's / Anthropic's page."""
     from . import external_agents
     if body.agent not in external_agents.AGENTS:
-        raise HTTPException(404, "unknown agent")
+        raise HTTPException(404, {"code": "unknown_item", "message": "unknown agent"})
     return await external_agents.login_start(body.agent, body.remote or bool(request.scope.get("aiiq_remote")),
                                              manual=body.manual)
 
@@ -4498,7 +4570,7 @@ async def external_agents_login_cancel(lid: str):
 async def external_agents_logout(agent: str):
     from . import external_agents
     if agent not in external_agents.AGENTS:
-        raise HTTPException(404, "unknown agent")
+        raise HTTPException(404, {"code": "unknown_item", "message": "unknown agent"})
     return await external_agents.logout(agent)
 
 
@@ -4592,6 +4664,22 @@ class McpIn(BaseModel):
     enabled: bool = True
     env: dict[str, str] | None = None  # None: keep the saved values
     headers: dict[str, str] | None = None
+    oauth_client: str = ""  # how the browser sign-in names this app: auto, cimd, dcr or own (mcp_client.OAUTH_CLIENTS)
+
+
+class McpProbeIn(BaseModel):
+    url: str
+    headers: dict[str, str] | None = None
+
+
+@app.post("/api/mcp-probe")
+async def mcp_probe(body: McpProbeIn):
+    """The add form's detection: what the address answers before it is saved (sign-in, ways in, the server's name)."""
+    import re
+    from . import mcp_client
+    if not re.match(r"https?://\S+$", body.url.strip()):
+        raise fail(400, "invalid_mcp", "An http(s) URL is required")
+    return await mcp_client.probe(body.url.strip(), {k.strip(): v for k, v in (body.headers or {}).items() if k.strip()})
 
 
 def _mcp_view() -> dict:
@@ -4632,18 +4720,25 @@ async def mcp_put(sid: str, body: McpIn):
     if body.transport == "http" and not re.match(r"https?://", body.url):
         raise fail(400, "invalid_mcp", "An http(s) URL is required")
     cfg = body.model_dump(exclude={"env", "headers"})
+    if cfg.get("oauth_client") not in mcp_client.OAUTH_CLIENTS or body.transport != "http":
+        cfg.pop("oauth_client", None)
     # keys the form does not send stay ("managed" of a Connections server, "bundle" of one installed from a file):
     # switching such a server off and on again made it an ordinary entry
     old = (load_settings().get("mcp_servers") or {}).get(sid) or {}
-    cfg.update({k: v for k, v in old.items() if k in ("managed", "bundle") and k not in cfg})
+    cfg.update({k: v for k, v in old.items() if k in ("managed", "bundle", "oauth_client") and k not in cfg})
     save_settings({"mcp_servers": {sid: None}})
     save_settings({"mcp_servers": {sid: cfg}})
     if body.env is not None or body.headers is not None:
         sec = mcp_client.secret_parts(sid)
+
+        def kept(new: dict, old: dict) -> dict:
+            # the form never gets a stored value back: a saved name sent empty keeps it, a name not sent is removed
+            return {k.strip(): (v if v != "" else old[k.strip()]) for k, v in new.items()
+                    if k.strip() and (v != "" or k.strip() in old)}
         if body.env is not None:
-            sec["env"] = {k.strip(): v for k, v in body.env.items() if k.strip()}
+            sec["env"] = kept(body.env, sec.get("env") or {})
         if body.headers is not None:
-            sec["headers"] = {k.strip(): v for k, v in body.headers.items() if k.strip()}
+            sec["headers"] = kept(body.headers, sec.get("headers") or {})
         set_secret(f"mcp_{sid}", _json.dumps(sec) if (sec.get("env") or sec.get("headers")) else None)
     await mcp_client.restart(sid) if body.enabled else await mcp_client.drop(sid)
     return _mcp_view().get(sid)
@@ -4877,7 +4972,7 @@ async def mcp_oauth_start(sid: str, request: Request):
     from . import mcp_client
     redirect = _callback_base(request) + "/api/mcp/oauth/callback"
     try:
-        return {"url": await mcp_client.oauth_start(sid, redirect)}
+        return {"url": await mcp_client.oauth_start(sid, redirect, _loopback_base(request) + "/api/mcp/oauth/callback")}
     except mcp_client.NoBrowserSignIn as e:
         raise fail(400, "mcp_oauth_key", str(e)) from None
     except mcp_client.MCPError as e:
@@ -4925,11 +5020,12 @@ def mcp_oauth_cancel(sid: str):
 
 
 @app.get("/api/mcp-icon")
-async def mcp_icon(key: str = "", domain: str = "", gh: str = "", src: str = "", sid: str = ""):
-    """A connector's logo (cached in data/icons); 404 when it has none (the UI shows its initial instead)."""
+async def mcp_icon(key: str = "", domain: str = "", gh: str = "", src: str = "", sid: str = "", link: str = ""):
+    """A connector's logo (cached in data/icons); 404 when it has none (the UI shows its initial instead). link: the icon beside
+    a link in a chat, "own" for one the user wrote, "seen" for a model's (only what is stored, nothing is asked)."""
     from . import mcp_extras
     try:
-        img = await mcp_extras.icon(key=key, domain=domain, gh=gh, src=src, sid=sid)
+        img = await (mcp_extras.icon(link=link, domain=domain) if link else mcp_extras.icon(key=key, domain=domain, gh=gh, src=src, sid=sid))
     except Exception:  # noqa: BLE001  offline, odd site
         img = None
     if not img:
@@ -5281,11 +5377,12 @@ async def mcp_catalog_list():
 
 
 @app.get("/api/mcp-registry")
-async def mcp_registry(q: str = ""):
-    """Search the official MCP registry (+ npm, GitHub) for a need: the same search the model's mcp_search uses."""
+async def mcp_registry(q: str = "", limit: int = 40):
+    """Search the official MCP registry (+ npm, GitHub) for a need: the same search the model's mcp_search uses, with
+    every row found and its GitHub stars, weekly downloads and last update (the page sorts and filters them)."""
     from . import mcp_client
     try:
-        return {"results": await mcp_client.search_servers(q, 12)}
+        return {"results": await mcp_client.search_servers(q, max(1, min(limit, 80)), full=True)}
     except Exception as e:  # noqa: BLE001  offline, registry down
         raise fail(502, "mcp_registry", f"{type(e).__name__}: {str(e)[:200]}") from None
 
@@ -5404,8 +5501,17 @@ def agents():
 
 
 @app.get("/api/skills")
-def skills():
-    return catalog.public(catalog.skills(), "skills")
+def skills(packs: bool = False):
+    """packs: the installed skill packs too, as the / list of the message box shows them (/seo)."""
+    rows = catalog.public(catalog.skills(), "skills")
+    if packs:
+        from . import skillpacks
+        from .agents.checks import ui_text
+        rows += [{"name": p, "title": skillpacks.PACKS[p]["name"], "description": skillpacks.PACKS[p]["what"], "pack": len(skillpacks.parts(p)),
+                  **{f"description_{f.stem}": ui_text(f.stem, f"mod_pack_{p}_d") for f in sorted(LANG_DIR.glob("*.json"))}} for p in skillpacks.installed()
+                 if p not in catalog.skills() and not skillpacks.is_video(p)]
+        rows = [{**r, "pack": len(skillpacks.parts(r["name"]))} if r.get("pack") else r for r in rows]
+    return rows
 
 
 @app.get("/api/catalog/{kind}/{name}")
@@ -5660,17 +5766,22 @@ async def factory_info(sid: str, kind: str = "web"):
 async def _run_on_device(sid: str, root: Path, info: dict) -> dict:
     from .tools.media_tools import mobile_env
     from .tools.registry import ToolContext
+    from .tools import mobile
     if not info["apk"].endswith(".apk"):
         raise fail(404, "no_apk", "No APK built yet")
+    if not mobile._which("adb") or not mobile._which("emulator"):
+        raise fail(409, "no_emulator", "The Android emulator is not installed")
     ctx = ToolContext("device", root, "full", asyncio.Event(), owner=f"{sid}:device", lang=ui_lang(), session_dir=root / ".session")
+    await mobile.close_hidden()  # one a task started without a window: the app ran in it and nobody saw it (2026-12-24)
     steps = [{"action": "start"}, {"action": "install", "path": info["apk"]}]
     if info["app_id"]:
         steps.append({"action": "launch", "package": info["app_id"]})
     for args in steps:
         res = await mobile_env(ctx, args, "")
         if not res.ok:
-            raise fail(500, "start_failed", (res.output or args["action"])[-800:])
-    return {"device": True}
+            raise fail(500, f"device_{args['action']}", (res.output or args["action"])[-800:])
+    seen = await asyncio.to_thread(mobile.show_window)
+    return {"device": True, "window": seen, "serial": ctx.mobile_target[0]}
 
 
 @app.post("/api/sessions/{sid}/factory/start")
@@ -5678,30 +5789,23 @@ async def factory_start(sid: str, kind: str = "web"):
     """App Factory: the newest APK is installed and opened on the emulator (started when none runs). Web Factory: live
     preview with no server running (the task's temporary server stopped, or the app restarted): the built app
     is started with its own run command, kept for the session (Processes panel), and its address returned."""
-    from .agents import factory
+    from .agents import factory, relaunch
     from .tools.registry import ToolContext
-    from .tools.shell_tools import start as start_tool
     session = _session(sid)
     root = workspace.session_root(session)
     if kind == "app":
         return await _run_on_device(sid, root, factory.app_info(root))
-    info = factory.info(sid, root)
+    info = await asyncio.to_thread(factory.info, sid, root)
     if info.get("preview"):
         return {"url": info["preview"]}
-    cmd = info.get("start") or ""
-    if not cmd:
+    if not info.get("start"):
         raise fail(404, "no_start_command", "No run command found for this project")
     ctx = ToolContext("preview", root, "full", asyncio.Event(), owner=f"{sid}:preview",
                       lang=ui_lang(), session_dir=root / ".session")
-    shell = "powershell" if os.name == "nt" else "bash"
-    res = await start_tool(ctx, {"lifetime": "session", "shell": shell}, cmd)
-    url = factory._answered_url(sid) if not res.ok else ""
-    if res.ok:
-        m = factory.URL_RX.search(res.output or "")
-        url = m.group(0).rstrip(".,;:") if m else factory.info(sid, root).get("preview", "")
-    if not url:
-        raise fail(500, "start_failed", (res.output or "the app did not start")[-800:])
-    return {"url": url, "command": cmd}
+    out = await relaunch.start(ctx, sid, root)
+    if not out.get("url"):
+        raise fail(500, "start_failed", out.get("error") or "the app did not start")
+    return out
 
 
 # ---------- SQLite editor (any .db / .sqlite file of a chat or project; 2026-12-17 user request: a .db opened as text
@@ -5765,6 +5869,7 @@ def sqlite_view(sid: str, path: str, table: str = "", limit: int = 100, offset: 
     """Tables and views with row counts; one table's columns, structure and a page of rows (sorted, searched), each
     row with its rowid so a cell can be edited."""
     import sqlite3
+    from .sqlite_structure import can_undo
     p = _sqlite_path(sid, path, project_id)
     con = _sqlite_open(p)
     try:
@@ -5793,18 +5898,39 @@ def sqlite_view(sid: str, path: str, table: str = "", limit: int = 100, offset: 
             cur = con.execute(f"SELECT NULL AS __rowid__, * FROM {_q(pick)}{where}{sort} LIMIT ? OFFSET ?", (*args, lim, max(0, offset)))
         rows = [[_sql_cell(v) for v in r] for r in cur]
         total = con.execute(f"SELECT COUNT(*) FROM {_q(pick)}{where}", args).fetchone()[0]
-        idx = [{"name": r[1], "unique": bool(r[2])} for r in con.execute(f"PRAGMA index_list({_q(pick)})").fetchall()]
+        idx = [{"name": r[1], "unique": bool(r[2]), "own": r[3] == "c"} for r in con.execute(f"PRAGMA index_list({_q(pick)})").fetchall()]
         for i in idx:
             i["columns"] = [r[2] for r in con.execute(f"PRAGMA index_info({_q(i['name'])})").fetchall()]
         fks = [{"column": r[3], "table": r[2], "to": r[4]} for r in con.execute(f"PRAGMA foreign_key_list({_q(pick)})").fetchall()]
         ddl = (con.execute("SELECT sql FROM sqlite_master WHERE name=?", (pick,)).fetchone() or [""])[0]
         out.update(table=pick, kind=names[pick], columns=names_c, cols=cols, rows=rows, total=total, offset=max(0, offset),
-                   limit=lim, editable=editable, indexes=idx, foreign_keys=fks, sql=ddl or "")
+                   limit=lim, editable=editable, can_undo=can_undo(p), indexes=idx, foreign_keys=fks, sql=ddl or "")
         return out
     except sqlite3.Error as e:
         raise fail(400, "not_sqlite", str(e)) from None
     finally:
         con.close()
+
+
+@app.get("/api/sessions/{sid}/sqlite/export")
+def sqlite_export_file(sid: str, path: str, format: str = "sql", table: str = "", project_id: str | None = None):
+    """The database or one table as SQL, CSV, JSON or a copy of the database (sqlite_export.py)."""
+    import sqlite3
+    import tempfile
+    from starlette.background import BackgroundTask
+    from . import sqlite_export
+    p = _sqlite_path(sid, path, project_id)
+    con = _sqlite_open(p)
+    fd, tmp = tempfile.mkstemp(suffix=".export")
+    os.close(fd)
+    try:
+        name = sqlite_export.export(con, p.stem, format, table, Path(tmp))
+    except (sqlite3.Error, ValueError, OSError) as e:
+        con.close()
+        os.unlink(tmp)
+        raise fail(400, "sqlite_error", str(e)) from None
+    con.close()
+    return FileResponse(tmp, filename=name, background=BackgroundTask(os.unlink, tmp))
 
 
 class SqliteEdit(BaseModel):
@@ -5855,6 +5981,35 @@ def sqlite_edit(sid: str, body: SqliteEdit):
         raise fail(400, "sqlite_error", str(e)) from None
     finally:
         con.close()
+
+
+class SqliteChange(BaseModel):
+    path: str
+    op: str  # create_table | rename_table | drop_table | add_column | edit_column | drop_column | create_index | drop_index | undo
+    table: str = ""
+    name: str = ""
+    column: str = ""
+    spec: dict[str, Any] = {}
+    columns: list[Any] = []
+    unique: bool = False
+    project_id: str | None = None
+
+
+@app.post("/api/sessions/{sid}/sqlite/structure")
+def sqlite_structure_change(sid: str, body: SqliteChange):
+    """One change of a database's structure (sqlite_structure.py): copied first, checked, the last one can be undone."""
+    import sqlite3
+    from . import sqlite_structure as structure
+    from .config import DATA_DIR
+    p = _sqlite_path(sid, body.path, body.project_id)
+    try:
+        if body.op == "undo":
+            return structure.undo(p)
+        return structure.change(p, DATA_DIR / "sqlite_copies", body.op, body.table, body.name, body.column, body.spec, body.columns, body.unique)
+    except structure.StructureError as e:
+        raise fail(400, e.code, str(e)) from None
+    except sqlite3.Error as e:
+        raise fail(400, "sqlite_error", str(e)) from None
 
 
 SQL_SECONDS = 60
@@ -6058,10 +6213,35 @@ def remote_whoami(request: Request):
             "ask_mode": bool(remote.conf().get("ask_mode"))}
 
 
+# ---------- the app's own browser (live_browser.py) ----------
+@app.websocket("/ws/browser")
+async def browser_ws(ws: WebSocket):
+    from . import gateway, live_browser, preview_server
+    if not _origin_ok(ws.headers.get("origin"), ws.headers.get("host"), bool(ws.scope.get("aiiq_remote"))):
+        await ws.close(code=4403)
+        return
+    await ws.accept()
+    try:
+        own = await asyncio.to_thread(gateway._own_ports)
+        if preview_server._SERVER is not None:  # pages of the working folder may be opened, the app itself not
+            own.discard(preview_server._SERVER.server_address[1])
+        app_config.REQUEST_LANG.set((ws.query_params.get("lang") or "")[:5])
+        await live_browser.serve(ws, ws.query_params.get("url") or "", own)
+    except (WebSocketDisconnect, RuntimeError, asyncio.CancelledError):
+        pass
+
+
+@app.post("/api/browser/files")
+async def browser_files(files: list[UploadFile] = File(...)):
+    """Files the user picked for a page's file field."""
+    from . import live_browser
+    return {"ids": [await asyncio.to_thread(live_browser.keep_file, f.filename or "file", await f.read()) for f in files[:20]]}
+
+
 # ---------- events websocket ----------
 @app.websocket("/ws/events")
 async def events_ws(ws: WebSocket):
-    from . import background, notifier
+    from . import background, notifier, office
     if not _origin_ok(ws.headers.get("origin"), ws.headers.get("host"), bool(ws.scope.get("aiiq_remote"))):
         await ws.close(code=4403)
         return
@@ -6085,6 +6265,7 @@ async def events_ws(ws: WebSocket):
     if fresh:
         first += [{"seq": bus.last_seq, "ts": now, "topic": "run", "type": "snapshot", "payload": r.snapshot()}
                   for r in orchestrator.RUNS.values()]
+        first.append({"seq": bus.last_seq, "ts": now, "topic": "office", "type": "snapshot", "payload": office.snapshot()})
         first += bus.recent("process")  # the process panel keeps its output after a reload
     else:
         first += replay
@@ -6219,12 +6400,12 @@ def perf(last: int = 100):
 def model_stats():
     """Per model: tasks, failures (also tasks that had to move to another model), first-token wait, turn time and
     prompt reading speed - Settings > Models; the pool prefers the fast, reliable ones."""
-    from .llm import modelstats
+    from .llm import modelstats, usage
     orchestrator._speed_file()
     stats = modelstats.all_stats()
     for m, v in orchestrator.SPEED.items():
         stats.setdefault(m, {"tasks": 0, "ok": 0, "failed": 0, "fail_pct": 0})["read_ms_per_1k"] = v[0]
-    return {"models": stats}
+    return {"models": stats, "cooling": usage.cooling()}
 
 
 @app.delete("/api/models/stats")

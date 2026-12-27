@@ -189,11 +189,19 @@ ollama pull qwen3-coder:30b
 
 ya da Ayarlar > Sağlayıcılar'dan bir bulut sağlayıcı ekleyip **Test**'e basın.
 
+### Araçların yeri: AIQ_ değişkenleri
+
+Uygulamanın kurduğu ya da kullandığı araçlar bütün bilgisayarda kendi adlarıyla tanınır; böylece sizin `ANDROID_HOME`, `JAVA_HOME` veya `PATH` değerlerinizle karışmaz:
+
+`AIQ_HOME` · `AIQ_DATA` · `AIQ_PYTHON` · `AIQ_ANDROID_HOME` · `AIQ_ADB` · `AIQ_EMULATOR` · `AIQ_SDKMANAGER` · `AIQ_AVDMANAGER` · `AIQ_JAVA_HOME` · `AIQ_GRADLE_HOME` · `AIQ_FLUTTER_HOME` · `AIQ_MAESTRO_HOME` · `AIQ_KOTLIN_HOME` · `AIQ_NODE` · `AIQ_NPM` · `AIQ_PHP` · `AIQ_COMPOSER` · `AIQ_GIT` · `AIQ_FFMPEG` · `AIQ_FFPROBE`
+
+Yalnızca gerçekten var olanlar yazılır. Windows: kullanıcı ortam değişkenleri. Linux: `~/.config/aiiq/tools.sh`, kabuğunuz okur. macOS: aynı dosya ve pencereli programlar için `launchctl`. Uygulama bunları açılışta ve her kurulumdan ya da güncellemeden sonra yeniler; Windows'ta kaldırma işlemi siler. Elle: `python -m app.tool_homes` yazar, `python -m app.tool_homes --remove` siler (`backend/` içinde çalıştırın). Kendi değişkenleriniz ve `PATH` bunun için değiştirilmez.
+
 ## 🧭 Kullanım
 
 1. Sol menüde **+** ile proje oluşturun ve bir klasör seçin; ajanın çıktıları oraya yazılır.
 2. Mesaj kutusunun altından modeli ve izin modunu seçin; bağlam boyutunu model seçicideki etiketten ayarlayın.
-3. İsteğinizi yazın. Ajan için `@coder`, `@tester`; yetenek için `/webapp`, `/docs` kullanabilirsiniz ya da modelin kendisinin seçmesine bırakın.
+3. İsteğinizi yazın. Ajan için `@coder`, `@tester`; yetenek için `/web-design`, `/docs` kullanabilirsiniz ya da modelin kendisinin seçmesine bırakın.
 4. **+** menüsünden dosya/klasör ekleyin, çizim yapın, Hedef veya Plan modunu açın.
 5. Görev sürerken adım grubuna tıklayıp ayrıntıları görün; yapılacaklar listesinden ilerlemeyi izleyin. Bağlam halkasından kullanım, çıktılar ve arka plan görevleri görünür.
 6. Üretilen belgelerin kartına tıklayarak uygulama içinde önizleyin.

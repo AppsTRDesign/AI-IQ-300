@@ -1,3 +1,4 @@
+import { Paged } from "./Pager";
 import { thumbProps } from "../lib/thumb";
 import { useState } from "react";
 import { Clapperboard, Download, Film, Loader2, Mic2, Music2, RefreshCw, SlidersHorizontal, SquareArrowOutUpRight } from "lucide-react";
@@ -113,13 +114,13 @@ export default function OutputGallery({ paths, steps }) {
       {media.length > 0 && <div className="flex flex-col gap-2">{media.map((p) => <MediaCard key={p} path={p} tts={ttsOf(p)} />)}</div>}
       {images.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          {images.map((p, i) => (
+          <Paged items={images} size={24}>{(p, i) => (
             <button type="button" key={p} onClick={() => st.viewImages(images, i)} title={p}
               className="group relative h-36 w-36 overflow-hidden rounded-2xl border border-line bg-[conic-gradient(#8881_25%,transparent_0_50%,#8881_0_75%,transparent_0)] bg-[length:16px_16px] shadow-sm transition hover:shadow-md sm:h-44 sm:w-44">
               <img {...thumbProps(rawUrl(p))} alt={nameOf(p)} loading="lazy" className="h-full w-full object-contain transition group-hover:scale-[1.03]" />
               <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-2 pb-1.5 pt-4 text-start text-[11px] font-medium text-white">{nameOf(p)}</span>
             </button>
-          ))}
+          )}</Paged>
         </div>
       )}
       {pages.length > 0 && (

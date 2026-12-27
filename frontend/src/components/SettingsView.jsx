@@ -70,12 +70,13 @@ export default function SettingsView() {
   const go = (id) => (id === "about" ? useStore.getState().setView("about") : useStore.setState({ settingsTab: id }));
   const item = "flex w-full items-center gap-2.5 rounded-xl px-3 py-[7px] text-start text-[13px] transition";
   return (
-    <div className="@container/set flex min-h-0 flex-1 flex-col">
+    <div className="@container/set relative flex min-h-0 flex-1 flex-col">
+      <span aria-hidden="true" className="pointer-events-none absolute -top-12 start-0 hidden h-12 w-56 border-e border-line @[1700px]/set:w-64 @3xl/set:block" />
       <div className="flex min-h-0 flex-1 flex-row">
       <nav aria-label={t("settings")} className="hidden w-56 shrink-0 flex-col @[1700px]/set:w-64 overflow-y-auto border-e border-line px-3 py-5 @3xl/set:flex">
         <h1 className="px-3 pb-1 text-lg font-semibold">{t("settings")}</h1>
         {GROUPS.map((g) => (
-          <div key={g.key} className="pt-3">
+          <div key={g.key} className="space-y-1 pt-3">
             <div className="px-3 pb-1 text-[11px] font-semibold text-subtle">{t(g.key)}</div>
             {g.tabs.map((x) => (
               <button key={x.id} onClick={() => go(x.id)} aria-current={tab === x.id ? "page" : undefined}
@@ -91,7 +92,8 @@ export default function SettingsView() {
       </nav>
       {/* a page opened from another one starts at its top */}
       <div key={tab} className="@container min-h-0 min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[1720px] px-3 py-4 @xl:px-6 @xl:py-6 @[1500px]:px-9">
+        {/* one column over the whole width: cards of two columns ended at different heights and left holes */}
+        <div className="@container px-3 py-4 @xl:px-6 @xl:py-6 @5xl:px-8">
           <div className="sticky top-0 z-10 -mx-1 mb-5 flex flex-wrap items-center justify-between gap-2 bg-bg/90 px-1 py-2 backdrop-blur">
             <h2 className="hidden text-xl font-semibold tracking-tight @3xl/set:block">{t(cur.key)}</h2>
             {/* narrow window or phone: the same grouped list as one menu instead of a row that scrolls sideways */}

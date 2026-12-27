@@ -68,7 +68,8 @@ function QuietLine({ proc, now, compact }) {
   const log = useStore((s) => s.logs[proc.id]);
   const [busy, setBusy] = useState(false);
   const recent = (log || []).slice(-60);
-  const port = recent.map((l) => (l.line || "").match(/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d{2,5})/)?.[1]).filter(Boolean).pop();
+  // its own port; its log also names the ports of the browsers that connect ("127.0.0.1:37779 Accept")
+  const port = proc.port || recent.map((l) => (l.line || "").match(/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d{2,5})/)?.[1]).filter(Boolean).shift();
   const last = recent.length ? recent[recent.length - 1] : null;
   const quiet = last ? Math.floor((now / 1000 - last.ts) / 60) : 0;
   const stop = async (e) => {
@@ -80,8 +81,8 @@ function QuietLine({ proc, now, compact }) {
   const facts = [proc.started ? clock(now / 1000 - proc.started) : "", port ? `:${port}` : "", quiet >= 1 ? t("proc_quiet", { n: quiet }) : ""].filter(Boolean);
   return (
     <div className={`${compact ? "mt-1" : "ms-7 mt-0.5 mb-1"} flex items-center gap-2 text-[11px] text-subtle`}>
-      <span className={`h-2 w-2 shrink-0 rounded-full ${proc.stalled ? "bg-warn" : "bg-ok"}`} />
-      <span className="shrink-0">{t(proc.stalled ? "proc_stalled" : "proc_in_background")}</span>
+      <span className={`h-2 w-2 shrink-0 rounded-full ${proc.stalled && !port ? "bg-warn" : "bg-ok"}`} />
+      <span className="shrink-0">{t(port ? "proc_ready" : proc.stalled ? "proc_stalled" : "proc_in_background")}</span>
       {facts.length > 0 && <span className="shrink-0 tabular-nums">{facts.join(" · ")}</span>}
       {last && !port && !compact && <span className="min-w-0 flex-1 truncate font-mono text-[10.5px]" title={last.line}>{last.line}</span>}
       <button type="button" onClick={stop} disabled={busy} className="ms-auto flex shrink-0 items-center gap-1 rounded-md border border-line px-1.5 py-px hover:border-danger hover:text-danger disabled:opacity-50">

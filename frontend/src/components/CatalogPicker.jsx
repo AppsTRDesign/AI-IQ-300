@@ -71,7 +71,7 @@ export default function CatalogPicker({ trigger, query, typed, sel = 0, onSel, o
         )}
         <span className="ms-auto shrink-0 text-[11px] text-subtle">{items.length}</span>
       </div>
-      <div ref={listRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      <div ref={listRef} onScroll={onScroll} className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
         {items.length === 0 && <div className="px-3 py-6 text-center text-xs text-subtle">{t(trigger === "#" && !mcpTools.length ? "mcp_pick_none" : "no_results")}</div>}
         {items.slice(0, shown).map((x, n) => (
           <button key={x.name} data-i={n} onClick={() => onPick(x.name)} onMouseEnter={() => (typed ? onSel?.(n, items) : setI(n))}

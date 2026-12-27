@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Download, Loader2, X } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
@@ -7,7 +7,7 @@ import Markdown from "./Markdown";
 import RevealButton from "./Reveal";
 
 // Office/PDF documents produced by the agent (make_doc) or found in the file manager, previewed in place:
-// Excel via SheetJS, Word via docx-preview, PDF via the browser's own viewer, PowerPoint as slide cards.
+// Excel via SheetJS, Word via docx-preview, PDF via the browser's own viewer (pdf.js on a phone), PowerPoint as slide cards.
 
 const rawUrl = (path) => useStore.getState().fileApi(`/fs/raw?path=${encodeURIComponent(path)}`);
 const fetchBytes = async (path) => {
@@ -83,7 +83,7 @@ function SheetView({ path }) {
           <tbody>
             {sheet.cells.map((r, i) => (
               <tr key={i} className={i === 0 ? "sticky top-[27px] z-[5] bg-bg font-semibold" : ""}>
-                <td className={`sticky start-0 z-[4] border-b border-e border-line px-2 py-1 text-center text-[11px] ${i === sel.r ? "bg-[#217346]/15 text-[#217346]" : "bg-hover text-subtle"}`}>{i + sheet.r0 + 1}</td>
+                <td className={`sticky start-0 z-[4] whitespace-nowrap border-b border-e border-line px-2 py-1 text-center text-[11px] ${i === sel.r ? "bg-[#217346]/15 text-[#217346]" : "bg-hover text-subtle"}`}>{i + sheet.r0 + 1}</td>
                 {r.map((c, j) => {
                   if (sheet.hidden.has(`${i}:${j}`)) return null;
                   const m = sheet.merges[`${i}:${j}`];
@@ -126,8 +126,24 @@ function WordView({ path }) {
     }).catch((e) => alive && setState(e.message));
     return () => { alive = false; };
   }, [path]);
+  // docx-preview draws a 21 cm page centred in its box: on a phone the page ran out on the left, where nothing scrolls
+  // (2026-12-26). The pages are zoomed to the box's width, never above their own size.
+  const box = useRef(null);
+  useEffect(() => {
+    const wrap = host.current?.querySelector(".docx-wrapper");
+    const page = wrap?.querySelector("section");
+    if (state !== "ok" || !box.current || !page) return;
+    wrap.style.zoom = "1";
+    const pad = getComputedStyle(wrap);  // scrollWidth leaves out what runs out on the left
+    const natural = page.offsetWidth + parseFloat(pad.paddingLeft) + parseFloat(pad.paddingRight);
+    const fit = () => { wrap.style.zoom = String(Math.min(1, (box.current.clientWidth - 2) / natural)); };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(box.current);
+    return () => ro.disconnect();
+  }, [state]);
   return (
-    <div className="relative h-full min-h-0 overflow-auto rounded-xl border border-line bg-[#e9e9ec] dark:bg-[#2a2a2e]">
+    <div ref={box} className="relative h-full min-h-0 overflow-auto rounded-xl border border-line bg-[#e9e9ec] dark:bg-[#2a2a2e]">
       {state === "loading" && <Loading />}
       {state !== "loading" && state !== "ok" && <Failed msg={state} />}
       <div ref={host} className="docx-host" />
@@ -185,7 +201,7 @@ export function Slide({ s, ratio, widthPt }) {
             style={{ ...pos, background: x.fill || "transparent", borderRadius: x.radius || undefined, padding: "0.5cqw 0.8cqw", fontWeight: x.title ? 600 : undefined }}>
             {x.paras.map((p, i) => (p.empty ? <div key={i} style={{ height: fs(10) }} /> : (
               <div key={i} style={{ fontSize: fs(p.pt), textAlign: p.align || undefined, paddingLeft: p.level ? `${p.level * 2.2}cqw` : undefined,
-                marginTop: p.before ? fs(p.before) : p.bullet && i ? "0.6cqw" : undefined, marginBottom: p.after ? fs(p.after) : undefined, lineHeight: 1.25 }}>
+                marginTop: p.before ? fs(p.before) : p.bullet && i ? "0.6cqw" : undefined, marginBottom: p.after ? fs(p.after) : undefined, lineHeight: 1.25, whiteSpace: "pre-line" }}>
                 {p.bullet && <span className="me-[0.8cqw]" style={{ color: p.runs[0]?.c || "#d24726" }}>{p.bullet === "#" ? `${(x.paras.slice(0, i).filter((q) => q.bullet === "#").length) + 1}.` : p.bullet}</span>}
                 {p.runs.map((r, j) => <span key={j} style={{ fontWeight: r.b ? 700 : undefined, fontStyle: r.i ? "italic" : undefined, color: r.c || undefined, fontSize: r.pt ? fs(r.pt) : undefined }}>{p.bullet && j === 0 ? r.t.replace(/^•\s*/, "") : r.t}</span>)}
               </div>
@@ -251,11 +267,15 @@ function SlidesView({ path }) {
 }
 
 const Loading = () => <div className="grid h-40 place-items-center"><Loader2 size={20} className="animate-spin text-accent" /></div>;
+// a file could not be fetched because the app was away: said in the user's language, and read again once it is back
+const Again = createContext(null);
 function Failed({ msg }) {
-  const t = useT();
+  const t = useT(), again = useContext(Again), up = useStore((s) => s.connected), away = /failed to fetch|networkerror|load failed/i.test(msg || ""), was = useRef(up);
+  useEffect(() => { if (away && up && !was.current) again?.(); was.current = up; }, [up]); // eslint-disable-line
   return (
     <div className="flex flex-col items-center gap-2 p-8 text-center text-sm text-muted">
-      <AlertTriangle size={20} className="text-warn" />{t("preview_failed")}<span className="font-mono text-xs text-subtle">{msg}</span>
+      <AlertTriangle size={20} className="text-warn" />{t("preview_failed")}<span className={`max-w-md text-xs text-subtle ${away ? "" : "font-mono"}`}>{away ? t("err_app_down") : msg}</span>
+      {again && <button type="button" onClick={again} className="mt-1 rounded-xl border border-line bg-elev px-3.5 py-1.5 text-[13px] font-medium text-fg hover:bg-hover">{t("ofc_again")}</button>}
     </div>
   );
 }
@@ -279,12 +299,69 @@ function TextView({ path }) {
 }
 
 export function DocBody({ path }) {
+  const [n, setN] = useState(0);
+  return <Again.Provider value={() => setN((x) => x + 1)}><Body key={n} path={path} /></Again.Provider>;
+}
+
+function Body({ path }) {
   const kind = docKind(path);
   if (kind === "sheet") return <SheetView path={path} />;
   if (kind === "word") return <WordView path={path} />;
   if (kind === "slides") return <SlidesView path={path} />;
-  if (kind === "pdf") return <iframe title={path} src={rawUrl(path)} className="h-full w-full rounded-xl border border-line bg-white" />;
+  if (kind === "pdf") return narrowScreen() ? <PdfPages path={path} />
+    : <iframe title={path} src={rawUrl(path)} className="h-full w-full rounded-xl border border-line bg-white" />;
   return <TextView path={path} />;
+}
+
+// A phone: Android Chrome shows no PDF inside an iframe and iOS only its first page, so there the pages are drawn
+// with pdf.js; a computer keeps the browser's own viewer (search, zoom, print).
+const narrowScreen = () => window.matchMedia("(max-width: 640px), (pointer: coarse)").matches;
+
+function PdfPages({ path }) {
+  const box = useRef(null);
+  const [state, setState] = useState("loading");
+  useEffect(() => {
+    let alive = true, doc = null;
+    const seen = new IntersectionObserver((hits) => hits.forEach((h) => {
+      if (!h.isIntersecting || h.target.dataset.done) return;
+      h.target.dataset.done = "1";
+      seen.unobserve(h.target);
+      doc.getPage(Number(h.target.dataset.page)).then((page) => {
+        if (!alive) return;
+        const base = page.getViewport({ scale: 1 });
+        const view = page.getViewport({ scale: (h.target.clientWidth / base.width) * Math.min(window.devicePixelRatio || 1, 2) });
+        const canvas = document.createElement("canvas");
+        canvas.width = view.width;
+        canvas.height = view.height;
+        canvas.className = "block h-auto w-full";
+        h.target.replaceChildren(canvas);
+        return page.render({ canvasContext: canvas.getContext("2d"), viewport: view }).promise;
+      }).catch(() => {});
+    }), { root: box.current, rootMargin: "600px 0px" });
+    Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url"), fetchBytes(path)]).then(async ([pdfjs, worker, buf]) => {
+      pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+      doc = await pdfjs.getDocument({ data: buf }).promise;
+      if (!alive || !box.current) return;
+      const first = (await doc.getPage(1)).getViewport({ scale: 1 });
+      box.current.replaceChildren(...Array.from({ length: doc.numPages }, (_, i) => {  // every page holds its place until it is drawn
+        const slot = document.createElement("div");
+        slot.dataset.page = String(i + 1);
+        slot.className = "mx-auto mb-2 w-full overflow-hidden bg-white shadow-sm";
+        slot.style.aspectRatio = `${first.width} / ${first.height}`;
+        seen.observe(slot);
+        return slot;
+      }));
+      setState("ok");
+    }).catch((e) => alive && setState(e.message));
+    return () => { alive = false; seen.disconnect(); doc?.destroy(); };
+  }, [path]);
+  return (
+    <div className="relative h-full min-h-0 overflow-auto rounded-xl border border-line bg-[#e9e9ec] p-2 dark:bg-[#2a2a2e]">
+      {state === "loading" && <Loading />}
+      {state !== "loading" && state !== "ok" && <Failed msg={state} />}
+      <div ref={box} />
+    </div>
+  );
 }
 
 // Full-screen preview dialog: opened with useStore.getState().previewFile(path).

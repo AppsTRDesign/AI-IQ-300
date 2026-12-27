@@ -14,9 +14,23 @@ from pathlib import Path
 from contextvars import ContextVar
 from .. import places, policy
 from ..config import load_settings
-from ..process_manager import JOB_MAX_HOURS, manager, window_open
+from ..process_manager import JOB_MAX_HOURS, command_of, manager, window_open
 
-from .registry import S, SHELLS, ToolContext, ToolResult, _path, _rel, clip, gate, tool  # noqa: F401
+from . import syntax
+from .registry import MAX_RESULT, S, SHELLS, ToolContext, ToolResult, _path, _rel, clip, gate, tool  # noqa: F401
+
+
+def _quoted_folders(command: str, folders) -> str:
+    """A path of this task's own folders with a space in it, written without quotes as an argument: quoted. `python C:\\Users\\Ada PC\\...\\fix.py` ran
+    `C:\\Users\\Onur` (2026-12-26). Text inside quotes, here-texts and a program at the start of a command stay as they are."""
+    folders = [f for f in folders if " " in f]
+    if not folders or "<<" in command or "@'" in command or '@"' in command:
+        return command
+    any_of = "|".join(r"[\\/]".join(re.escape(x) for x in re.split(r"[\\/]", f)) for f in folders)
+    out = re.split(r"""('[^']*'|"[^"]*")""", command)
+    for i in range(0, len(out), 2):
+        out[i] = re.sub(rf"(?i)(?<=[^\s;|&(\n] )({any_of})((?:[\\/][^\s\"'`;|&<>()]*)?)(?=[\s;|&)<>]|$)", r'"\1\2"', out[i])
+    return "".join(out)
 
 
 def _did_you_mean(ctx, name: str) -> str:
@@ -129,7 +143,7 @@ PS_SHIM = r"""$ErrorActionPreference = 'Continue'
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch {}
 $OutputEncoding = New-Object System.Text.UTF8Encoding $false
 foreach ($__c in 'Get-Content','Import-Csv','Select-String') { $PSDefaultParameterValues["${__c}:Encoding"] = 'UTF8' }
-foreach ($__a in 'rm','rmdir','rd','del','erase','mkdir','md','ls','dir','touch') { Remove-Item "Alias:$__a" -Force -ErrorAction SilentlyContinue }
+foreach ($__a in 'rm','rmdir','rd','del','erase','mkdir','md','ls','dir','touch','cp','mv','cat') { Remove-Item "Alias:$__a" -Force -ErrorAction SilentlyContinue }
 $global:__aiiq_failed = $false; $global:__aiiq_err = $false
 $__aiiq_firstExit = 0
 function global:__aiiq_isflag($x) { "$x" -cmatch '^(--?[A-Za-z][A-Za-z0-9-]*|/[a-zA-Z])$' }
@@ -139,12 +153,43 @@ function global:__aiiq_paths($a) { @($a | Where-Object { -not (__aiiq_isflag $_)
 function global:__aiiq_rm($a) { $f = @($a | Where-Object { __aiiq_isflag $_ }) -join ' '; $quiet = $f -match '(^|\s)(-\w*f\w*|--force|/[qQ])'; foreach ($x in (__aiiq_paths $a)) { if (Test-Path -Path $x) { Remove-Item -Path $x -Recurse -Force } elseif (-not $quiet) { Write-Error "rm: not found: $x"; $global:__aiiq_err = $true } } }
 $global:__aiiq_rmnative = '^-(Path|LiteralPath|Filter|Include|Exclude|Recurse|Force|Confirm|WhatIf|ErrorAction|Stream|Credential|r|R|f)$'
 function rm { if (__aiiq_native $args $__aiiq_rmnative) { Microsoft.PowerShell.Management\Remove-Item @args; if (-not $?) { $global:__aiiq_err = $true } } else { __aiiq_rm $args } }
+# cp a b c dest, mv a b dest, cp -r src/. dest, cat a b: the way every model writes them; a named parameter goes to the real cmdlet
+function global:__aiiq_many($a, $how) {
+  $p = @(__aiiq_paths $a | ForEach-Object { $_ }); $f = @($a | Where-Object { __aiiq_isflag $_ }) -join ' '
+  if ($p.Count -lt 2) { Write-Error "${how}: a source and a target are needed"; $global:__aiiq_err = $true; return }
+  $to = "$($p[-1])"; $from = @($p[0..($p.Count - 2)]); $dir = Test-Path -LiteralPath $to -PathType Container
+  if (-not $dir -and ($from.Count -gt 1 -or $to -match '[\\/]$')) { Write-Error "${how}: target '$to' is not a folder"; $global:__aiiq_err = $true; return }
+  foreach ($x in $from) {
+    $x = "$x"; $all = $x -match '[\\/]\.$'; if ($all) { $x = $x -replace '\.$', '*' }
+    if (-not (Test-Path -Path $x) -and -not (Test-Path -LiteralPath $x)) { if ($all) { continue }; Write-Error "${how}: not found: $x"; $global:__aiiq_err = $true; continue }
+    if ($how -eq 'mv') { Microsoft.PowerShell.Management\Move-Item -Path $x -Destination $to -Force } else {
+      $deep = $f -cmatch '(^|\s)-\w*[raR]' -or $f -match 'recurs|archive'
+      if (-not $all -and -not $deep -and (Test-Path -Path $x -PathType Container)) { Write-Error "cp: -r not given, folder left out: $x"; $global:__aiiq_err = $true; continue }
+      if ($all) { Get-ChildItem -LiteralPath ($x -replace '\*$', '') -Force | Microsoft.PowerShell.Management\Copy-Item -Destination $to -Recurse:$deep -Force } else { Microsoft.PowerShell.Management\Copy-Item -Path $x -Destination $to -Recurse:$deep -Force }
+    }
+    if (-not $?) { $global:__aiiq_err = $true }
+  }
+}
+$global:__aiiq_cpnative = '^-(Path|LiteralPath|Destination|Container|Filter|Include|Exclude|Recurse|Force|PassThru|Confirm|WhatIf|ErrorAction)$'
+function cp { if ($MyInvocation.ExpectingInput) { $input | Microsoft.PowerShell.Management\Copy-Item @args; if (-not $?) { $global:__aiiq_err = $true } } elseif (($args | Where-Object { "$_" -match '^-(Path|LiteralPath|Destination|Recurse|Force|Filter|Include|Exclude|PassThru|ErrorAction)$' }) -and (__aiiq_native $args $__aiiq_cpnative)) { Microsoft.PowerShell.Management\Copy-Item @args; if (-not $?) { $global:__aiiq_err = $true } } else { __aiiq_many $args 'cp' } }
+function mv { if ($MyInvocation.ExpectingInput) { $input | Microsoft.PowerShell.Management\Move-Item @args; if (-not $?) { $global:__aiiq_err = $true } } elseif (($args | Where-Object { "$_" -match '^-(Path|LiteralPath|Destination|Force|Filter|Include|Exclude|PassThru|ErrorAction)$' }) -and (__aiiq_native $args $__aiiq_cpnative)) { Microsoft.PowerShell.Management\Move-Item @args; if (-not $?) { $global:__aiiq_err = $true } } else { __aiiq_many $args 'mv' } }
+function cat { if ($args.Count -eq 0) { foreach ($x in $input) { if ($x -is [IO.FileInfo]) { Microsoft.PowerShell.Management\Get-Content -LiteralPath $x.FullName } else { $x } } } elseif (__aiiq_native $args '^-(Path|LiteralPath|TotalCount|Head|First|Tail|Last|Raw|Encoding|Wait|Delimiter|ReadCount|Force|ErrorAction)$') { Microsoft.PowerShell.Management\Get-Content @args; if (-not $?) { $global:__aiiq_err = $true } } else { foreach ($x in (__aiiq_paths $args)) { Microsoft.PowerShell.Management\Get-Content -Path $x; if (-not $?) { $global:__aiiq_err = $true } } } }
 function rmdir { rm @args }
 function rd { rm @args }
 function del { rm @args }
 function erase { rm @args }
 function mkdir { $p = @(__aiiq_paths $args); if (-not ($args | Where-Object { __aiiq_isflag $_ }) -and $p.Count -eq 1 -and (Test-Path -LiteralPath $p[0] -PathType Container)) { return }; if (__aiiq_native $args '^-(Path|Name|Force|Value|Confirm|WhatIf|ErrorAction)$') { New-Item -ItemType Directory @args; if (-not $?) { $global:__aiiq_err = $true } } else { foreach ($x in $p) { New-Item -ItemType Directory -Force -Path $x | Out-Null } } }
 function md { mkdir @args }
+# -Encoding utf8 writes three hidden bytes (a BOM) first: a PHP script made that way stopped with "strict_types must be the very first
+# statement", JSON and shell files break the same way (2026-12-26). PowerShell 7 writes none. Windows PowerShell's own scripts and a
+# table for Excel need them for letters like ş and ğ.
+function global:__aiiq_nobom($p) { foreach ($x in @($p | Where-Object { $_ })) { $f = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath("$x"); if ([IO.File]::Exists($f) -and $f -notmatch '\.(ps1|psm1|psd1|csv)$') { $b = [IO.File]::ReadAllBytes($f); if ($b.Length -ge 3 -and $b[0] -eq 239 -and $b[1] -eq 187 -and $b[2] -eq 191) { $n = New-Object byte[] ($b.Length - 3); [Array]::Copy($b, 3, $n, 0, $n.Length); [IO.File]::WriteAllBytes($f, $n) } } } }
+function Set-Content { [CmdletBinding()] param([Parameter(Position=0)][string[]]$Path, [Alias('PSPath')][string[]]$LiteralPath, [Parameter(Position=1, ValueFromPipeline=$true)][AllowNull()][AllowEmptyCollection()][AllowEmptyString()][object]$Value, $Encoding, [switch]$NoNewline, [switch]$Force, [switch]$PassThru)
+  begin { $all = New-Object System.Collections.ArrayList } process { foreach ($v in @($Value)) { [void]$all.Add($v) } }
+  end { $PSBoundParameters['Value'] = $all.ToArray(); Microsoft.PowerShell.Management\Set-Content @PSBoundParameters; if (-not $?) { $global:__aiiq_err = $true } elseif ("$Encoding" -match '^utf-?8$') { __aiiq_nobom $(if ($LiteralPath) { $LiteralPath } else { $Path }) } } }
+function Out-File { [CmdletBinding()] param([Parameter(Position=0)][Alias('Path')][string]$FilePath, [Alias('PSPath')][string]$LiteralPath, [Parameter(Position=1)]$Encoding, [switch]$Append, [switch]$Force, [switch]$NoClobber, [int]$Width, [switch]$NoNewline, [Parameter(ValueFromPipeline=$true)]$InputObject)
+  begin { $all = New-Object System.Collections.ArrayList } process { [void]$all.Add($InputObject) }
+  end { [void]$PSBoundParameters.Remove('InputObject'); $all.ToArray() | Microsoft.PowerShell.Utility\Out-File @PSBoundParameters; if (-not $?) { $global:__aiiq_err = $true } elseif ("$Encoding" -match '^utf-?8$') { __aiiq_nobom $(if ($LiteralPath) { $LiteralPath } else { $FilePath }) } } }
 function touch { foreach ($x in (__aiiq_paths $args)) { if (Test-Path -LiteralPath $x) { (Get-Item -LiteralPath $x).LastWriteTime = Get-Date } else { New-Item -ItemType File -Path $x -Force | Out-Null } } }
 function ls { if (__aiiq_native $args '^-(Path|LiteralPath|Filter|Include|Exclude|Recurse|Depth|Force|Name|File|Directory|Hidden|ReadOnly|System|Attributes|ErrorAction)$') { Microsoft.PowerShell.Management\Get-ChildItem @args; if (-not $?) { $global:__aiiq_err = $true } } else { $f = @($args | Where-Object { __aiiq_isflag $_ }) -join ' '; $p = __aiiq_paths $args; $a = @{}; if ($f -match '(^|\s)(-\w*a\w*|/a)') { $a.Force = $true }; if ($f -cmatch '(^|\s)(-\w*R\w*|/s)') { $a.Recurse = $true }; if ($p.Count) { Microsoft.PowerShell.Management\Get-ChildItem -Path $p @a } else { Microsoft.PowerShell.Management\Get-ChildItem @a } } }
 function dir { ls @args }
@@ -241,33 +286,110 @@ def _logical_lines(command: str) -> list[str]:
     return out + [buf]
 
 
+_CALL = re.compile(r"(?<!&)&[ \t]*$")  # & php -r "...": the call sign would stand before the code
+
+
+def _py_here(command: str) -> tuple[str, str]:
+    """(here-string definitions, command) for python -c @'...'@: see _py_inline."""
+    pre, n = "", 0
+    # its own here-string as the argument (python -c @'...'@): PowerShell 5.1 takes the " out of it on the way (2026-12-26)
+    for m in reversed(list(re.finditer(r"""(?<![\w.-])((?:python3?|py|node|php)(?:\.exe)?)[ \t]+(-[cer])[ \t]+(@'[ \t]*\r?\n)(.*?)(\r?\n'@)""", command, re.S | re.I))):
+        prog = m.group(1).lower().removesuffix(".exe")
+        if m.group(2) == INLINE_FLAG.get(prog, "-c") and '"' in m.group(4):
+            n += 1
+            pre += f"$__pyh{n} = @'\n" + ("<?php\n" if prog == "php" else "") + m.group(4) + "\n'@\n"
+            command = _CALL.sub("", command[:m.start()]) + f"$__pyh{n} | {m.group(1)} " + {"php": "--", "node": "-"}.get(prog, "-X utf8 -") + command[m.end():]
+    return pre, command
+
+
 def _py_inline(command: str) -> tuple[str, str]:
     """(here-string definitions, command): each bash-quoted python -c / php -r / node -e "code" that PowerShell cannot
     parse (escaped quotes, several lines, or a `$` PowerShell would expand) becomes `$__pyN | python -X utf8 -`
     (`php --`, `node -`) with the code, bash escapes undone, in a literal here-string."""
     pre, out, pos, n = "", "", 0, 0
+    # the same in single quotes with " in it (node -e 'console.log("x y")'): 5.1 hands it over without them
+    for m in reversed(list(re.finditer(r"""(?<![\w.-])((?:python3?|py|node|php)(?:\.exe)?)[ \t]+(-[cer])[ \t]+'((?:[^']|'')*"(?:[^']|'')*)'(?=[ \t]*(?:$|[|;\n]))""", command, re.I))):
+        prog = m.group(1).lower().removesuffix(".exe")
+        if m.group(2) != INLINE_FLAG.get(prog, "-c") or re.search(r"(?m)^'@", m.group(3)):
+            continue
+        n += 1
+        pre += f"$__py{n} = @'\n" + ("<?php\n" if prog == "php" else "") + m.group(3).replace("''", "'") + "\n'@\n"
+        command = _CALL.sub("", command[:m.start()]) + f"$__py{n} | {m.group(1)} " + {"php": "--", "node": "-"}.get(prog, "-X utf8 -") + command[m.end():]
     for m in PY_C.finditer(command):
         prog = m.group(1).lower().removesuffix(".exe")
         if m.start() < pos or m.group(2) != INLINE_FLAG.get(prog, "-c"):
             continue
         i, code, raw = m.end(), "", False
-        while i < len(command) and command[i] != '"':
+        ends = r"\s;|&<>" + (")" if command.count("(", 0, m.start()) > command.count(")", 0, m.start()) else "")
+        while i < len(command):
+            if command[i] == '"':
+                # a quote in the middle of the code ("...='".date('Y')."'...") closed it there and the rest became
+                # PowerShell (2026-12-26): it ends where a word of the shell ends, as long as such a quote follows
+                if not (re.match(f"[^{ends}]", command[i + 1:i + 2]) and re.search(f'"(?=[{ends}]|$)', command[i + 1:])):
+                    break
+                raw, code, i = True, code + '"', i + 1
+                continue
             if command[i] == "\\" and i + 1 < len(command) and command[i + 1] in '"\\$`':
                 raw = raw or command[i + 1] == '"'
-                code += command[i + 1]
+                code += command[i + 1] if command[i + 1] != "$" else "\0"
                 i += 2
                 continue
             code += command[i]
             i += 1
-        if i >= len(command) or not (raw or "\n" in code or "$" in code) or re.search(r"(?m)^'@", code):
+        # \\$x is the code's own, a bare $dst that the command has set before is PowerShell's: it goes in with its value (2026-12-26)
+        # Python and JavaScript have no $dst of their own: there it is always PowerShell's (r'$base\\x.docx' reached Python unfilled)
+        fill = ("\0" in code or prog != "php") and [v for v in dict.fromkeys(re.findall(r"\$(\w+)", code))
+                                                    if re.search(rf"\${v}\s*=", command[:m.start()], re.I) or v == "env" and prog != "php" and "$env:" in code]
+        if fill and not re.search(r'(?m)^"@', code):
+            code = re.sub(r"\$(?!(?:" + "|".join(fill) + r")\b)", "`$", code.replace("`", "``")).replace("\0", "`$")
+        code = code.replace("\0", "$")
+        if i >= len(command) or not (raw or "\n" in code or "$" in code) or re.search(r"""(?m)^['"]@""" if fill else r"(?m)^'@", code):
             continue  # unclosed, simple enough for PowerShell as it is, or the code would close the here-string
         n += 1
         head = "<?php\n" if prog == "php" else ""  # PHP reads a script (with its tag) from standard input
+        if fill:  # its values exist only where the call stands
+            out += _CALL.sub("", command[pos:m.start()]) + f'(@"\n{head}{code}\n"@) | ' + {"php": f"{m.group(1)} --", "node": f"{m.group(1)} -"}.get(prog, f"{m.group(1)} -X utf8 -")
+            pos = i + 1
+            continue
         pre += f"$__py{n} = @'\n{head}{code}\n'@\n"
         run_it = {"php": f"{m.group(1)} --", "node": f"{m.group(1)} -"}.get(prog, f"{m.group(1)} -X utf8 -")
-        out += command[pos:m.start()] + f"$__py{n} | {run_it}"
+        out += _CALL.sub("", command[pos:m.start()]) + f"$__py{n} | {run_it}"
         pos = i + 1
     return pre, out + command[pos:]
+
+
+def _native_quotes(command: str) -> str:
+    """Windows PowerShell 5.1 hands 'text="x"' to a program without its double quotes: grep -o 'text="[^"]*"' failed with
+    "Unmatched [", and findstr, rg, git or node got another text than the one written. In the part of a pipeline that starts a
+    real program (an .exe on the PATH, not a cmdlet or alias) the double quotes inside '...' are written as \\" and the whole
+    stands in its own quotes (grep and the other Git tools read \\" only there)."""
+    if '"' not in command or "'" not in command:
+        return command
+    out, at = [], 0
+    for m in re.finditer(r"'(?:[^']|'')*'|\"(?:`.|[^\"`])*\"|\|\|?|&&|[;\n{(]", command):
+        if m.group()[0] not in "'\"":
+            at = m.end()  # a new command begins here
+            continue
+        word = re.match(r"\s*&?\s*([\w.-]+)", command[at:m.start()])
+        if m.group()[0] == "'" and '"' in m.group() and word and _program_word(word.group(1)):
+            inner = re.sub(r'(\\*)"', lambda q: q.group(0) if len(q.group(1)) % 2 else q.group(1) * 2 + '\\"', re.sub(r"\\+$", lambda q: q.group() * 2, m.group()[1:-1]))
+            # PowerShell puts its own quotes round a text with a space after an even number of quotes; two pairs would split it
+            whole = f'"{inner}"'
+            out.append((m.start(), m.end(), f"'{inner if any(c.isspace() and not whole[:i].count(chr(34)) % 2 for i, c in enumerate(whole)) else whole}'"))
+    for a, b, new in reversed(out):
+        command = command[:a] + new + command[b:]
+    return command
+
+
+PS_OWN = {"echo", "sort", "ls", "cat", "curl", "wget", "tee", "sleep", "diff", "rm", "cp", "mv", "ps", "kill", "pwd", "mount", "write", "select", "where", "compare"}
+
+
+def _program_word(word: str) -> bool:
+    """word starts a real program in Windows PowerShell."""
+    w = word.lower()
+    if w in PS_OWN or re.fullmatch(r"[a-z]+-[a-z]+", w) and not shutil.which(w):
+        return False
+    return (shutil.which(w) or "").lower().endswith(".exe")
 
 
 CMD_ASKS = re.compile(r"^\s*@?(?:findstr|find|where|fc|comp|exit|rem|choice)\b|2>\s*nul\b", re.I)
@@ -287,6 +409,11 @@ def _cmd_track_sequence(command: str) -> str:
         return command
     return "&".join(s if CMD_ASKS.search(s) else f"{s} || set AIIQ_F=1" for s in steps[:-1]) + (
         f"&{steps[-1]} || set AIIQ_F=1& if defined AIIQ_F exit 1")
+
+
+# "php x.php | Select-Object -First 12": PowerShell ends the program once it has its lines, and its code is then -1: that is no failure (2026-12-26)
+FIRST_LINES = re.compile(r"\|\s*select(?:-object)?\b[^|;\n]*\s-f(?:i(?:r(?:st?)?)?)?\b", re.I)
+CUT_OK = "if ($LASTEXITCODE -eq -1) { $global:LASTEXITCODE = 0; $__ok = $true; $__aiiq_stepOk = $true }"
 
 
 def _ps_track_sequence(command: str) -> str:
@@ -313,29 +440,102 @@ def _ps_track_sequence(command: str) -> str:
             out.append("; $global:__aiiq_err = $false; $__aiiq_stepOk = $true")
         else:
             out.append(f"; $__aiiq_stepOk = ($? -or {PS_NATIVE_OK}) -and -not $global:__aiiq_err")
+        if FIRST_LINES.search(step[0]):
+            out.append("; " + CUT_OK)
         out.append("; if (-not $__aiiq_firstExit) { if ($LASTEXITCODE) { $__aiiq_firstExit = $LASTEXITCODE } "
                    "elseif (-not $__aiiq_stepOk) { $__aiiq_firstExit = 1 } }")
     return "".join(out) + command[start:]
 
 
+def _is_bash(command: str) -> bool:
+    """Git Bash is here and can parse it."""
+    from ..hostinfo import git_bash
+    if not (bash := git_bash()):
+        return False
+    import subprocess
+    try:
+        return subprocess.run([bash, "-n", "-c", command], capture_output=True, timeout=10, stdin=subprocess.DEVNULL,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+_LITERAL = re.compile(r"@(['\"])[ \t]*\r?\n.*?\n\1@|<<-?\s*(['\"]?)(\w+)\2[^\n]*\n.*?\n[ \t]*\3\b", re.S)
+
+
+def outside_texts(command: str, change) -> str:
+    """change() on the command itself, never on the text of a file it writes (a here-string, a heredoc): the pip line and the /tmp/ of a
+    Dockerfile written that way came out with this computer's paths (2026-12-26)."""
+    out, at = [], 0
+    for m in _LITERAL.finditer(command):
+        out += [change(command[at:m.start()]), m[0]]
+        at = m.end()
+    return "".join(out) + change(command[at:])
+
+
+_ELSEWHERE = re.compile(r"(?<![\w.-])(?:wsl|ssh|docker|podman|adb|bash|sh)(?:\.exe)?\s", re.I)  # a.sh is a file name, not sh
+
+
+def unix_paths(command: str) -> str:
+    """/tmp/x and /dev/null given to a Windows program: there is no such folder (C:\\tmp\\...), so `curl -o /dev/null`
+    and `> /tmp/page.html` failed and the check they were part of was written again. A line that runs elsewhere (wsl,
+    ssh, adb shell) keeps them."""
+    if "/tmp/" not in command and "/dev/null" not in command:
+        return command
+    rows = []
+    for ln in command.split("\n"):
+        if not _ELSEWHERE.search(ln):
+            ln = re.sub(r"(?<![\w/.:\\-])/tmp/", lambda m, ln=ln: m[0] if ln.count("'", 0, m.start()) % 2 else "$env:TMP/", ln)
+            ln = re.sub(r"(?<![\w/.:\\-])/dev/null\b", lambda m, ln=ln: m[0] if _quoted_at(ln, m.start()) else "NUL", ln)
+        rows.append(ln)
+    return "\n".join(rows)
+
+
+def _quoted_at(line: str, at: int) -> bool:
+    """Whether position at stands inside a '...' or "..." text of this line (a script line written into a file, a bash -c command)."""
+    quote = ""
+    for ch in line[:at]:
+        if quote:
+            quote = "" if ch == quote else quote
+        elif ch in "'\"":
+            quote = ch
+    return bool(quote)
+
+
+def null_redirects(text: str) -> str:
+    """2>/dev/null -> 2>$null for PowerShell, but never inside a quoted text (wsl bash -c "x > /dev/null", ssh host '...',
+    a script line written into a file): $null broke their bash (finding 1299). An unquoted redirect is PowerShell's own, wsl or not."""
+    return "\n".join(DEV_NULL.sub(lambda m, ln=ln: m[0] if _quoted_at(ln, m.start()) else
+                                  ("*>" if m.group(1) == "&>" else m.group(1)) + "$null", ln) for ln in text.split("\n"))
+
+
+def spaced_folder(command: str) -> str:
+    """cd C:\\Users\\Ada Lovelace\\site && ...: a folder that is there, written without quotes, broke at its space (2026-12-26)."""
+    return re.sub(r"(?mi)(^|&&|\|\||;)(\s*(?:cd|chdir|pushd|set-location)\s+)([a-z]:[\\/][^\"'\n;&|]*?)(?=\s*(?:&&|\|\||;|$))",
+                  lambda m: f'{m[1]}{m[2]}"{m[3]}"' if " " in m[3] and Path(m[3]).is_dir() else m[0], command)
+
+
 def ps_script(command: str, pwsh: bool) -> str:
     """Script text for PowerShell: compatibility shims, && / || chains (5.1 only) and a real exit code."""
-    command = DEV_NULL.sub(lambda m: ("*>" if m.group(1) == "&>" else m.group(1)) + "$null", command)
+    command = outside_texts(command, lambda t: spaced_folder(unix_paths(null_redirects(t))))
     quiet = bool(PS_QUIET.search(_last_statement(command)))
-    pre = ""
+    cut = "\n" + CUT_OK if FIRST_LINES.search(_last_statement(command)) else ""
+    pre, command = _py_here(command)
     if "@'" not in command and '@"' not in command:
-        pre, command = _py_inline(command)
+        more, command = _py_inline(command)
+        pre += more
         command = _ps_track_sequence(command)
     if not pwsh and "@'" not in command and '@"' not in command:  # here-strings stay as written
+        command = _native_quotes(command)
         command = "\n".join(ps_chain(l) if ("&&" in l or "||" in l) and not l.rstrip().endswith("`") else l
                             for l in _logical_lines(command))
     command = pre + command
     if quiet:  # a silenced cmdlet error is not a failure; a native program's own exit code still counts
-        return (PS_SHIM + _bash_shim() + command
+        return (PS_SHIM + _bash_shim() + command + cut
                 + "\nif ($__aiiq_firstExit) { exit $__aiiq_firstExit }"
                 + "\nif ($LASTEXITCODE -and -not $global:__aiiq_failed) { exit $LASTEXITCODE }"
                 + "\nif ($global:__aiiq_failed) { exit 1 }\nexit 0\n")
-    return PS_SHIM + _bash_shim() + command + PS_TRAILER
+    return PS_SHIM + _bash_shim() + command + (PS_TRAILER.replace("\nif ($__aiiq_firstExit)", cut + "\nif ($__aiiq_firstExit)", 1) if cut else PS_TRAILER)
 
 
 def _bash_shim() -> str:
@@ -385,7 +585,7 @@ PIP_CALL = re.compile(r"(?P<pre>^|[;&|(]\s*|\n[^\S\n]*)(?:(?:python3?|py)(?:\.ex
 
 
 # A command line that starts with a Python call (python -c / -m / x.py): never the first line of Python source
-PY_CMDLINE = re.compile(r"(?:python3?|py)(?:\.exe)?\s+(?:-[a-zA-Z]\b|[\w./\\:-]+\.py\b)", re.I)
+PY_CMDLINE = re.compile(r"(?:python3?|py)(?:\.exe)?\s+(?:-[a-zA-Z]\b|-\s*<<|[\w./\\:-]+\.py\b)", re.I)
 # python / python3 / py as a command at the start of a line or after ; && || | ( - not "-m pip" (venv_pip does that)
 PY_CALL = re.compile(r"(?P<pre>^|[;&|(]\s*|\n[^\S\n]*)(?:python3?|py)(?:\.exe)?(?=\s+(?!-m\s+pip))", re.I)
 
@@ -393,7 +593,10 @@ PY_CALL = re.compile(r"(?P<pre>^|[;&|(]\s*|\n[^\S\n]*)(?:python3?|py)(?:\.exe)?(
 def venv_pip(command: str, shell: str) -> str:
     """Every pip call goes into the app's own Python environment (.venv): scripts run with shell="python" use that
     interpreter, so a package a model installed with a bare `pip` (the system Python's, a Store alias, another
-    version) was missing there. The rewrite holds in PowerShell, cmd and bash, inside chains (a && pip install b)."""
+    version) was missing there. The rewrite holds in PowerShell, cmd and bash, inside chains (a && pip install b). A command that
+    turns on an environment of the project means that one's pip (2026-12-26: Flask went into the app instead)."""
+    if re.search(r"\bactivate(?:\.(?:ps1|bat|fish|csh))?\b", command, re.I):
+        return command
     exe = PYTHON.replace("\\", "/") if shell == "bash" else PYTHON
     quoted = f"& \"{exe}\"" if shell in POWERSHELLS else f"\"{exe}\""
 
@@ -401,7 +604,7 @@ def venv_pip(command: str, shell: str) -> str:
         pre = m.group("pre")
         call = quoted if not (shell in POWERSHELLS and pre.strip()) else f"& \"{exe}\""
         return f"{pre}{call} -m pip"
-    return PIP_CALL.sub(repl, command)
+    return outside_texts(command, lambda t: PIP_CALL.sub(repl, t))
 
 
 # One program call whose output goes to a file ("& "C:\...\adb.exe" exec-out screencap -p > shot.png"): no pipeline,
@@ -437,7 +640,7 @@ def build_argv(ctx: ToolContext, shell: str, command: str) -> list[str]:
         # Python source ("unterminated string literal") twice; the model gave up on checking its database. Python
         # source never starts with `python -c` / `python x.py`: it is a command line and runs in the system shell,
         # each python call with the app's interpreter.
-        shell = DEFAULT_SHELL
+        shell = "bash" if re.search(r"-\s*<<", command) else DEFAULT_SHELL  # python - <<'EOF' is written for bash
         exe = PYTHON.replace("\\", "/") if shell == "bash" else PYTHON
         call = f'& "{exe}"' if shell in POWERSHELLS else f'"{exe}"'
         command = PY_CALL.sub(lambda m: m.group("pre") + call, command)
@@ -460,7 +663,9 @@ def build_argv(ctx: ToolContext, shell: str, command: str) -> list[str]:
         command = QUOTED_EXE.sub(r"\1& \2", command)
     if shell == "bash":
         from ..hostinfo import git_bash
-        bash = git_bash() or "bash"
+        bash, command = git_bash() or "bash", spaced_folder(command)
+        if sys.platform == "win32":  # python3 is only a sign to the Store on Windows (exit code 49)
+            command = re.sub(r"(^|[;&|(]\s*|\n[^\S\n]*)python3(?=\s)", r"\1python", command)
         if "\n" not in command.strip():
             return [bash, "-c", command]  # no login shell: profile scripts make every command slower
     if shell in SCRIPT_SHELLS:
@@ -469,6 +674,8 @@ def build_argv(ctx: ToolContext, shell: str, command: str) -> list[str]:
             exe, seven = _powershell(shell)
             f = script(ctx, ps_script(command, seven), SCRIPT_SHELLS[shell], "utf-8-sig")
             return [exe, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(f)]
+        if shell == "php" and "<?" not in command:  # without its tag PHP prints the source and ends with 0: it was taken for a passed check
+            command = "<?php\n" + command
         f = script(ctx, command.replace("\r\n", "\n"), SCRIPT_SHELLS[shell], "utf-8")
         if shell == "bash":
             return [bash, str(f)]
@@ -504,6 +711,8 @@ INSTALL_HINT = {
     "go": "winget install GoLang.Go (brew install go; apt install golang)",
     "cargo": "winget install Rustlang.Rustup (curl https://sh.rustup.rs -sSf | sh)",
     "java": "winget install EclipseAdoptium.Temurin.21.JDK (brew install --cask temurin)",
+    "kotlinc": "Every .kt file is checked when it is written; to run it, build with gradle (Kotlin plugin)",
+    "tsc": "In the project: npm install -D typescript, then npx tsc",
     "ruby": "winget install RubyInstallerTeam.RubyWithDevKit.3.3 (brew install ruby)",
     "flutter": "see the mobile-app-test skill (Flutter SDK)",
     "adb": "Android platform-tools: see the mobile-app-test skill",
@@ -530,14 +739,14 @@ def _shell_join(shell: str, argv: list[str]) -> str:
     return " ".join(a if re.fullmatch(r"-\w+|[\w./\\:=-]+", a) else "'" + a.replace("'", "''") + "'" for a in argv)
 
 
-_RUNS = {"python": ".py", "node": ".js", "php": ".php"}
+_SCRIPT_EXT = {"python": ".py", "node": ".js", "php": ".php"}  # (_RUNS below is another thing)
 
 
 def _no_command(args, root: Path) -> str:
     """run without a command: the exact call to send, with the script this task just wrote when there is one.
     glm4.7-flash (local, 2026-12-22) sent shell=python with no command three times after writing kdv.py."""
     shell = str(args.get("shell") or "").lower()
-    ext = _RUNS.get(shell)
+    ext = _SCRIPT_EXT.get(shell)
     newest = None
     if ext:
         try:
@@ -709,8 +918,9 @@ async def _spawn(ctx: ToolContext, args: dict, body: str, background: bool):
         ctx.shell_cwd = str(target)
         return None, ToolResult(True, f"working folder for the next commands: {_rel(ctx, target)} (list_dir / read_file "
                                       "paths still start at the task folder)")
-    op = {"tool": "start" if background else "run", "shell": shell, "cwd": str(cwd), "command": command}
     from .task_scratch import directory, unsafe_cleanup
+    command = _quoted_folders(command, (str(ctx.root), str(directory(ctx))))
+    op = {"tool": "start" if background else "run", "shell": shell, "cwd": str(cwd), "command": command}
     if unsafe_cleanup(command):
         return None, ToolResult(False, "Shared temp cleanup refused. Use AIIQ_TASK_TEMP for task-owned scratch.")
     if re.search(
@@ -730,9 +940,6 @@ async def _spawn(ctx: ToolContext, args: dict, body: str, background: bool):
             op.update(command=command, shell=shell)
     build_key = (await asyncio.to_thread(command_checks.build_key, ctx, cwd, command)
                  if "gradle" in command.lower() else None)
-    if build_key and (reason := getattr(ctx, "build_failures", {}).get(build_key)):
-        return None, ToolResult(False, f"Unchanged {reason} error. Check versions and repositories before retrying. "
-                                "If the fix is external, confirm it and use --refresh-dependencies.")
     if msg := await gate(ctx, op, policy.decide_command(command, ctx.mode)):
         return None, ToolResult(False, msg)
     env = policy.minimal_env()  # the PATH as it is now (a program installed a moment ago is found)
@@ -752,8 +959,15 @@ async def _spawn(ctx: ToolContext, args: dict, body: str, background: bool):
     # A Python server's banner ("Uvicorn running on ...", "Serving HTTP on ...") reaches the pipe at once: buffered,
     # it came only when the buffer filled, so a running server looked silent and "not ready".
     env.setdefault("PYTHONUNBUFFERED", "1")
+    # programs the model runs send no usage statistics of their own (the common opt-out; HyperFrames, Next.js, Gatsby,
+    # Homebrew and others read it): the model ran "npx hyperframes events" without the user's answer (finding 979)
+    env.setdefault("DO_NOT_TRACK", "1")
+    if background and re.search(r"\bphp(?:\.exe)?\b.*?\s-S\s|\bartisan\s+serve\b", command, re.I):
+        from .servers import php_log_dir  # the server says why a page failed (see tools/servers.py)
+        env["PHP_INI_SCAN_DIR"] = env.get("PHP_INI_SCAN_DIR", "") + os.pathsep + str(php_log_dir())
     # Git Bash turned "wsl cat /mnt/c/..." into "D:/Program Files/Git/mnt/c/..." (live run): /mnt/ paths are WSL's.
-    env.setdefault("MSYS2_ARG_CONV_EXCL", "/mnt/")
+    # The same with a phone's paths: "adb shell uiautomator dump /sdcard/ui.xml" looked for C:/Program Files/Git/sdcard.
+    env.setdefault("MSYS2_ARG_CONV_EXCL", "/mnt/;/sdcard;/data/;/storage/;/system/")
     # Java programs (Maestro, Gradle's client, sdkmanager) print with the Windows code page: Maestro showed "Tanmsz"
     # for "Tanımsız" and 'Tap on ""' for ÷. Their start scripts read JAVA_OPTS (silently, unlike JAVA_TOOL_OPTIONS,
     # which prints a note on every start): UTF-8 output, the same as everything else the app reads.
@@ -849,31 +1063,99 @@ async def _tool_as_command(ctx, args, body) -> ToolResult | None:
 
 
 ERR_AT = re.compile(r"((?:[A-Za-z]:)?[\w ./\\()~-]+?\.(?:js|mjs|cjs|jsx|ts|tsx|py|php|kt|kts|java|json|css|scss|html|vue|"
-                    r"dart|swift|go|rs|rb|cs|xml|gradle|yaml|yml))[:(](\d{1,6})")
+                    r"dart|swift|go|rs|rb|cs|xml|gradle|yaml|yml|ps1|sh|sql|c|cc|cpp|h|vue|svelte))[:(](\d{1,6})")
+
+
+_NO_SCRIPT = re.compile(r"Could not open input file: (\S+)|can't open file '([^']+)'|Cannot find module '([^'\n]+\.[cm]?js)'|"
+                        r"Could not find or load main class (\S+)|error: file not found: (\S+)")
+
+
+_NO_PROGRAM = re.compile(r"The term '([^'\n]{1,80})' is not recognized|(?m:^(?:\[stderr\] )?([\w.-]+) : [^\n]*tanınmıyor)|"
+                         r"'([^'\n]{1,80})' is not recognized as an internal|(?m:([\w.-]+): command not found)")
+
+
+def _missing_script(ctx, out: str) -> str:
+    """The file a command was to run is not there: where a file of that name is, or what the folder holds."""
+    if m := _NO_PROGRAM.search(out or ""):
+        name = next(g for g in m.groups() if g).strip("'\"")
+        stem = Path(name).stem.lower()
+        from ..workspace import IGNORED
+        cwd = Path(getattr(ctx, "shell_cwd", None) or ctx.root)
+        for d in dict.fromkeys((cwd, Path(ctx.root), *(p for p in Path(ctx.root).glob("*/") if p.name not in IGNORED))):  # it is there, only not on the PATH
+            for at in (d, d / "node_modules/.bin", d / ".venv/Scripts", d / ".venv/bin", d / "venv/Scripts"):
+                if hit := next((f for e in ("", ".bat", ".cmd", ".ps1", ".exe") if (f := at / (stem + e)).is_file()), None):
+                    how = f"npx {stem}" if ".bin" in at.parts else f".\\{hit.name}" if sys.platform == "win32" else f"./{hit.name}"
+                    return f"\n[App: {_rel(ctx, hit)} is there but not on the PATH: from {_rel(ctx, d) or 'the working folder'} call it as {how}" + ("]" if at == d or ".bin" in at.parts else f" in {_rel(ctx, at)}]")
+        if stem.replace("-", "").isalnum() and not (ctx.root / name).exists():
+            how = INSTALL_HINT.get(stem) or "install it (winget / npm / pip), or do it another way"
+            return f"\n[App: the program {name} is not on the PATH of this shell. {how}]"
+    if not (m := _NO_SCRIPT.search(out or "")):
+        return ""
+    name = Path(next(g for g in m.groups() if g).replace("\\", "/")).name
+    from .editing import _walk
+    files = [p for _, p in zip(range(4000), _walk(Path(ctx.root)))]
+    same = [_rel(ctx, p) for p in files if p.name.lower() == name.lower() or p.stem.lower() == name.lower()]
+    if same:
+        return f"\n[App: {name} is at {', '.join(same[:4])}]"
+    kind = [_rel(ctx, p) for p in files if p.suffix == Path(name).suffix][:12] or [_rel(ctx, p) for p in files][:12]
+    return f"\n[App: there is no {name} in this folder. It has: {', '.join(kind) or 'no files'}]"
+
+
+def named_places(root: Path, out: str):
+    """(file of the project, line) for each place an error text names, in its order."""
+    from urllib.parse import unquote
+    root, seen = Path(root).resolve(), set()
+    # Kotlin / Gradle write file:///C:/Users/Some%20Name/Main.kt:7:23
+    text = re.sub(r"file:///?(\S+)", lambda m: "\n" + unquote(m[1]), out or "")
+    text = re.sub(r'File "([^"]+)", line (\d+)', r"\1:\2", text)
+    # PHP: "... in C:\\x\\page.php on line 15" / "in page.php:15" - its place was never read, so a model went round one
+    # wrong character for 6 minutes with `php -l` (2026-12-24)
+    text = re.sub(r"\bin (\S(?:[^\n]*?\S)?\.\w{2,5}) on line (\d+)", r"\n\1:\2", text)
+    for m in ERR_AT.finditer(text):
+        raw, line = m.group(1).strip(), int(m.group(2))
+        if "(" in raw and not (root / raw).is_file():
+            raw = raw.rsplit("(", 1)[1]  # a stack line: "at com.x.Main.run(Main.java:12)"
+        raw = re.sub(r"^(?:at|in|from)\s+", "", raw)
+        try:
+            p = (Path(raw) if Path(raw).is_absolute() else root / raw).resolve()
+            p.relative_to(root)
+        except (OSError, ValueError):
+            continue
+        if not p.is_file():  # a stack line names the file without its folder; a command run in a subfolder counts from there
+            from .editing import _walk
+            tail = "/" + raw.replace("\\", "/").removeprefix("./")
+            same = [f for i, f in zip(range(4000), _walk(root)) if f.as_posix().endswith(tail)]
+            p = same[0] if len(same) == 1 else p
+        if not p.is_file() or (str(p), line) in seen or p.stat().st_size > 2_000_000:
+            continue
+        seen.add((str(p), line))
+        yield p, line
+
+
+def error_spot(root: Path, out: str) -> str:
+    """" | app.py line 3: `code`": where in the project a stack trace starts from ('' when it names no project file)."""
+    at = list(named_places(root, out))
+    if not at:
+        return ""
+    p, n = at[-1] if "Traceback (most recent call last)" in out else at[0]  # Python prints the deepest call last
+    lines = p.read_text(encoding="utf-8", errors="replace").split("\n")
+    code = f": `{lines[n - 1].strip()[:160]}`" if 0 < n <= len(lines) else ""
+    return f"  | {p.relative_to(Path(root).resolve()).as_posix()} line {n}{code}"
 
 
 def error_context(ctx, out: str) -> str:
     """A failed command names a file and line (app.js:19, File "x.py", line 7, Main.kt:(12, 5)): those lines as they
     are on disk now go with the result. A weak model "fixed" a SyntaxError at app.js:19 five times from memory - "the
     brace is already there, the error goes on" - because it never saw line 19."""
-    shown, parts = set(), []
-    text = re.sub(r'File "([^"]+)", line (\d+)', r"\1:\2", out or "")
-    for m in ERR_AT.finditer(text):
-        raw, line = m.group(1).strip(), int(m.group(2))
-        try:
-            p = Path(raw) if Path(raw).is_absolute() else (ctx.root / raw)
-            p = p.resolve()
-            p.relative_to(ctx.root.resolve())
-        except (OSError, ValueError):
-            continue
-        if not p.is_file() or (str(p), line) in shown or len(shown) >= 2 or p.stat().st_size > 2_000_000:
-            continue
-        shown.add((str(p), line))
+    parts = []
+    for _, (p, line) in zip(range(2), named_places(ctx.root, out)):
         lines = p.read_text(encoding="utf-8", errors="replace").split("\n")
         lo, hi = max(1, line - 5), min(len(lines), line + 4)
         body = "\n".join(f"{'>' if i == line else ' '}{i:5d} | {lines[i - 1][:240]}" for i in range(lo, hi + 1))
         parts.append(f"\n[App: {_rel(ctx, p)} lines {lo}-{hi} as they are on disk now (> = the reported line; the "
                      f"cause is often a line or two before it)]\n{body}")
+        if p.suffix.lower() == ".php" and (spot := next((s for n, s in syntax.check_syntax(p, 0) or [] if n == line and "[here:" in s), "")):
+            parts.append(f"\n[App: {spot}]")
     return "".join(parts)
 
 
@@ -902,9 +1184,144 @@ async def run(ctx, args, body):
         sessions.git_exclude(ctx.root)
 
 
+# "gradlew assembleDebug 2>&1 | tail -50" holds every line back until the build is over: the user looked at "no output
+# yet" for a ten-minute build, the silence sent it to the background, and in bash the exit code was tail's own (2026-12-25).
+# The app does the cutting itself: the command runs without the pipe, live, and the model gets the last lines it asked for.
+LAST_LINES = re.compile(r"\s*\|\s*(?:tail\s+(?:-n\s*)?-?(\d{1,4})|(?:Select-Object|select)\s+-Last\s+(\d{1,4}))\s*$", re.I)
+_QUIET = re.compile(r"\s*(?:cd|pushd|Set-Location|sl)\b[^|]*|\s*(?:export\s+)?\$?[\w:]+\s*=[^|]*|\s*", re.I)
+
+
+# `flutter analyze` ends as failed for mere notices ("is deprecated"): 11 of 81 failed commands were that, "&& flutter test" behind it never ran and
+# the models went on repairing what was no fault (counted on 2026-12-26).
+NOTICES = re.compile(r"(\bflutter(?:\.bat)?[\"']?\s+analyze\b)(?![^;&|\n]*fatal-infos)", re.I)
+
+
+def live_tail(command: str) -> tuple[str, int]:
+    """(the command without its closing "| tail -N", N); (command, 0) when other parts of the line print too."""
+    m = LAST_LINES.search(command or "")
+    if not m or "\n" in command.strip():
+        return command, 0
+    head = command[:m.start()]
+    parts = re.split(r"""(?:;|&&)(?=(?:[^"']|"[^"]*"|'[^']*')*$)""", head)
+    if not all(_QUIET.fullmatch(p) for p in parts[:-1]) or "||" in head:
+        return command, 0
+    return head, int(m[1] or m[2])
+
+
+_LAUNCH_CMD = re.compile(r"""^\s*start\s+(?:"[^"]*"\s+)?(?:/(?:b|min|max|low|normal|high)\s+)+(?=\S)""", re.I)
+_PS_VALUE = r"""(?:'[^']*'|"[^"]*"|[^\s,'";|]+)"""
+_LAUNCH_PS = re.compile(rf"""^\s*(?:\$\w+\s*=\s*)?(?:Start-Process|saps|start)\s+(?:-FilePath\s+)?({_PS_VALUE})\s+(?:-(?:ArgumentList|Args)\s+)?"""
+                        rf"""({_PS_VALUE}(?:\s*,\s*{_PS_VALUE})*)((?:\s+-(?:PassThru|NoNewWindow|WindowStyle\s+\w+|RedirectStandard(?:Output|Error)\s+{_PS_VALUE}))*)\s*;?\s*$""", re.I)
+_LOG_FILE = re.compile(r"\s+(?:1?>{1,2}|&>{1,2})\s*([\w.-]+\.(?:log|txt|out))(\s+2>&1)?\s*&?\s*$")
+
+
+def plain_server(command: str) -> tuple[str, str]:
+    """(a server's command without the launcher and the log file around it, that file's name). `start /B php -S ... > server.log`,
+    `Start-Process php -ArgumentList '-S',...`: the launcher went, the server stayed behind as nobody's process (its port was
+    then "used by php.exe", two restarts failed), and errors that go to a file are never seen by the app (run of 2026-12-26)."""
+    text = _LAUNCH_CMD.sub("", command.strip())
+    if m := _LAUNCH_PS.match(text):
+        words = [w.strip("'\"") for w in re.findall(_PS_VALUE, m[2])]
+        if not words[0].startswith("-") or re.match(r"-{1,2}\w", words[0]) and len(words[0]) < 12:
+            text = " ".join(w if " " not in w or len(words) == 1 else f'"{w}"' for w in [m[1].strip("'\""), *words])
+            log = re.search(rf"-RedirectStandardOutput\s+({_PS_VALUE})", m[3], re.I)
+            if SERVER_CMD.search(text):
+                return text, log[1].strip("'\"") if log else ""
+            text = command.strip()
+    if not SERVER_CMD.search(command_line(text)):
+        return command, ""
+    if m := _LOG_FILE.search(text):
+        return text[:m.start()], m[1]
+    return text, ""
+
+
+# Work that is over when it ends. Everything else before a server (PORT=3000, activate, nvm use, cd) may be meant for the server itself: it stays in its shell
+_ENDS_ITSELF = re.compile(r"\s*(?:del|erase|rm|rmdir|rd|ri|Remove-Item|mkdir|md|ni|New-Item|copy|cp|xcopy|Copy-Item|move|mv|Move-Item|ren|touch|echo|type|cat|ls|dir|git|composer|sqlite3|mysql|psql"
+                          r"|php(?:\.exe)?\s+(?!-S)|(?:python3?|py|node)(?:\.exe)?\s+[\w./\\-]+\.\w+|(?:npm|pnpm|yarn|bun)\s+(?:i|ci|install|run\s+build|build)|npx\s+(?:tsc|prisma|tailwindcss)|pip3?\s+install"
+                          r"|(?:python3?|py)\s+(?:-m\s+pip|manage\.py\s+\w*migrat)|(?:dotnet|go|cargo|mvn|gradle)\s+(?:build|restore|compile|package)|tsc)(?=\W|$|\w)", re.I)
+
+
+def before_server(command: str) -> tuple[str, str, str, bool] | None:
+    """`del shop.db` and, on the next line (or after &&), the server: what comes first is done first. As one background command
+    nothing of it ran while the port was still taken: the database the model wanted to rebuild stayed the old one."""
+    text = (command or "").strip()
+    if "<<" in text or "`" in text or "@'" in text or '@"' in text:
+        return None
+    parts = [p for p in re.split(r"""\s*(?:&&|;|\n)\s*(?=(?:[^"']|"[^"]*"|'[^']*')*$)""", text) if p.strip()]
+    if len(parts) < 2 or not SERVER_CMD.search(command_line(parts[-1])) or any(not _ENDS_ITSELF.match(p) or SERVER_CMD.search(command_line(p)) for p in parts[:-1]):
+        return None
+    chained = "&&" in text
+    return (" && ".join(parts[:-1]) if chained else "\n".join(parts[:-1]) + "; "), parts[-1], "", False
+
+
+def true_shell(args: dict, body: str) -> dict:
+    """shell="php" with `php -S 127.0.0.1:8000 -t . > server.log 2>&1 &` and six lines of curl: a shell script, not PHP code.
+    Read as code PHP printed the text and ended with 0 - "the server ENDED", three more tries (run of 2026-12-26). No program
+    starts with its own interpreter's name and a flag or a file."""
+    own = {"php": "php", "python": r"python3?|py", "python3": r"python3?|py", "py": r"python3?|py", "node": "node"}.get(str(args.get("shell") or "").lower())
+    first = next((ln for ln in (body or "").splitlines() if ln.strip() and not ln.lstrip().startswith("#")), "")
+    if own and re.match(rf"""\s*(?:{own})(?:\.exe)?\s+(?:-{{1,2}}[\w]|["']?(?:[A-Za-z]:)?[\w./\\ -]+\.(?:php|py|[mc]?js)\b)""", first):
+        if "\n" not in body.strip():  # `node -e "..."` with shell=node: node read the line as its program, twice in one drawing job (2026-12-26)
+            return {**args, "shell": DEFAULT_SHELL}
+        from ..hostinfo import git_bash
+        return {**args, "shell": "bash" if sys.platform != "win32" or git_bash() else DEFAULT_SHELL}
+    return args
+
+
+def behind(command: str) -> tuple[str, str, str, bool] | None:
+    """`php -l a.php && php -S 127.0.0.1:8080 & sleep 2 && curl ...`: (what comes first, the server, what comes after it,
+    the server ends with it). PowerShell refuses the sign, and as one server line the checks around it gave no result."""
+    text = (command or "").strip()
+    if re.search(r"<<|`|@['\"]|^\s*(?:for|while|if|function)\b|[{}]", re.sub(r"""(?<!@)"[^"\n]*"|(?<!@)'[^'\n]*'""", "q", text), re.M) or not SERVER_CMD.search(command_line(text)):
+        return None
+    m = re.match(r"""((?:[^"'&]|"[^"]*"|'[^']*'|&&|(?<=>)&|&(?=>))*?)(?<![&>])&(?![&>\d])[\s;]*(\S.*)$""", text, re.S)
+    if not m:
+        return None
+    cut = r"\s*(?:&&|;|\n)\s*(?=(?:[^\"']|\"[^\"]*\"|'[^']*')*$)"
+    parts = [p for p in re.split(cut, m[1].strip()) if p]
+    # "pkill x; sleep 1; server &": with ; the server starts whatever came before it answered
+    first = " && ".join(parts[:-1]) if "&&" in m[1] else "".join(p + "; " for p in parts[:-1])
+    if not SERVER_CMD.search(parts[-1]) or any(SERVER_CMD.search(command_line(p)) for p in parts[:-1]):
+        return None
+    after = [p for p in re.split(cut, m[2].strip()) if p]
+    own = re.compile(r"(?:sleep\s+[\d.]+|Start-Sleep\b[^|]*|\w+=\$!|(?:kill|wait)\b[^|]*(?:%\d|\$!|\$\w+)[^|]*|jobs|disown)\s*$")
+    server = re.sub(r"\s*(?:&>|\d?>{1,2})\s*(?:/dev/null|\$null|&\d)", "", re.sub(r"^nohup\s+", "", parts[-1]))
+    return first, server.strip(), (" && " if "&&" in m[2] else "; ").join(p for p in after if not own.match(p)), any(p.startswith("kill") for p in after)
+
+
+async def _with_server(ctx, args, parts: tuple[str, str, str, bool]) -> ToolResult:
+    first, server, after, ends = parts
+    args = {k: v for k, v in args.items() if k != "command"}
+    said = []
+    loose, first = first.endswith("; "), first.removesuffix("; ")
+    if first:
+        res = await _run_body(ctx, args, first)
+        said.append(res.output)
+        if not res.ok and not (loose and not res.output.startswith("DENIED by user")):
+            return ToolResult(False, "\n".join([*said, f"[The server `{server}` was not started: this came first and failed.]"]), res.data)
+    up = await start(ctx, args, server)
+    said.append(f"[`{server}` is a server: started in the background with start.]\n{up.output}")
+    if not up.ok or not after:
+        return ToolResult(up.ok, "\n".join(said), up.data)
+    res = await _run_body(ctx, args, after)
+    said.append(res.output)
+    if ends and (pid := (up.data or {}).get("process_id")):
+        await manager.stop(pid, by="model")
+        said.append(f"[The server was stopped again, as the command asked (process_id={pid}).]")
+    return ToolResult(res.ok, "\n".join(said), res.data)
+
+
 async def _run_body(ctx, args, body):
     if redirected := await _tool_as_command(ctx, args, body):
         return redirected
+    last = 0
+    args = true_shell(args, body)
+    if str(args.get("shell") or "").lower() not in ("python", "python3", "py", "node", "deno", "ruby", "perl"):
+        body, last = live_tail(body)
+        if (whole := NOTICES.sub(r"\1 --no-fatal-infos", body)) != body:
+            body, args = whole, {**args, "command": whole} if args.get("command") else args
+        if last and args.get("command"):
+            args = {**args, "command": body}
     body, via_wsl = wsl_distro(body)
     place = places.for_ctx(ctx)
     editor = ""
@@ -912,8 +1329,8 @@ async def _run_body(ctx, args, body):
         body = re.sub(r"\s(?:--wait|-w)(?=\s|$)", "", body)
         editor = ("\n[App note: --wait was left out: with it the command returns only when the user closes the window. "
                   "The window is open.]")
-    if (sys.platform == "win32" and not place and (args.get("shell") or "bash").lower() in ("bash", "sh", "") and not via_wsl
-            and LINUX_SERVER_CMD.search(body or "")):
+    if (sys.platform == "win32" and not place and str(args.get("shell") or DEFAULT_SHELL).lower() in ("bash", "sh") and not via_wsl
+            and not _ELSEWHERE.search(body or "") and LINUX_SERVER_CMD.search(body or "")):
         from . import wsl
         if wsl.load().get("db_password"):
             # Git Bash on Windows maps /var/www, /etc/apache2, /tmp to its own install folder: "ls /var/www" and
@@ -925,6 +1342,8 @@ async def _run_body(ctx, args, body):
                               "action=logs name=<site>, to check every PHP file and the page use wsl_env action=test "
                               "path=<project folder>.")
     script_shell = str(args.get("shell") or "").lower() in ("python", "python3", "py", "node", "deno", "ruby", "perl")
+    if not script_shell and not place and (parts := behind(body or "") or before_server(body or "")):
+        return await _with_server(ctx, args, parts)
     if (not script_shell and SERVER_CMD.search(command_line(body or ""))) or SERVER_CMD.search(command_line(" ".join(map(str, args.get("argv") or [])))):
         # A server never "finishes": with run the task would wait for the command timeout (minutes). It is started
         # in the background instead and returns once it is up (it is stopped later with stop, or automatically).
@@ -1036,13 +1455,23 @@ async def _run_body(ctx, args, body):
         canceller.cancel()
         if not waiter.done():
             waiter.cancel()
+    raw = "\n".join(info.tail)
+    # "rm -f x.db && ..." is a bash line as well: PowerShell's own rm refuses -f before it does anything (2026-12-26)
+    unix = re.match(r"\s*(?:rm|cp|mv|ls|cat|mkdir|touch) +-\w", line) and "\\" not in line and re.search(r"AmbiguousParameter|NamedParameterNotFound", raw)
+    if (sys.platform == "win32" and not place and info.state == "failed" and ("ParserError" in raw or unix)
+            and getattr(info, "shell", "") in POWERSHELLS and not PS_HINT.search(line) and await asyncio.to_thread(_is_bash, line)):
+        # PowerShell parses the whole script before it runs any of it: nothing was done yet. "for p in ...; do" was
+        # answered with a parse error and a debugging turn, twice in a ten-page task (2026-12-24).
+        res = await _run_body(ctx, {**{k: v for k, v in args.items() if k not in ("argv", "command")}, "shell": "bash"}, line)
+        return ToolResult(res.ok, res.output + "\n[App note: this is bash, not PowerShell; it ran in Git Bash "
+                          "(shell=bash).]", res.data)
     if detached:
-        out = for_model("\n".join(info.tail))
+        out = for_model("\n".join(list(info.tail)[-last:]))
         return ToolResult(True, f"state=running (background)\n{clip(out)}{detached}",
                           {"process_id": info.id, "exit_code": None})
     if ctx.cancel.is_set():
         await manager.stop(info.id)
-    out = for_model("\n".join(info.tail))
+    out = for_model("\n".join(list(info.tail)[-last:]))
     if not plan and info.exit_code == 1 and info.state == "failed" and (miss := probe_miss(body or " ".join(map(str, args.get("argv") or [])), out)):
         # "is it still installed?" -> not found: that is the answer, not an error (no debug turn, no held answer)
         return ToolResult(True, f"exit_code=1 state=exited\n{clip(out)}\n[App note: {miss}]",
@@ -1067,7 +1496,11 @@ async def _run_body(ctx, args, body):
         await asyncio.to_thread(guard_record, ctx.__dict__.setdefault("data_guard", {}), {}, data_copies)
     where = _real_places(ctx, out) if info.exit_code not in (0, None) and not place else ""
     if info.exit_code not in (0, None):
+        where += _missing_script(ctx, out)
         where += error_context(ctx, places.to_here(place, ctx.root, out) if place else out)
+        if 'no library called "cairo' in out:
+            where += ("\n[App note: CairoSVG needs the Cairo library, which is not here. make_doc, web pages and inspect_media "
+                      "take the .svg file itself; no PNG is needed for them.]")
     where += git_unborn_note(ctx.root, args.get("cwd"), body or " ".join(map(str, args.get("argv") or [])), out)
     if info.exit_code not in (0, None) and sys.platform == "win32" and not place and re.search(
             r"\b(mysql|mariadb|php|composer|artisan|apache2ctl|phpunit)\b[^\n]*(command not found|not recognized|tanınmıyor)"
@@ -1083,7 +1516,7 @@ async def _run_body(ctx, args, body):
     if plan:
         problems, proofs = await task_proof.finish(ctx, plan, info.state == "exited" and not broken)
         evidence["proofs"] = proofs
-        if problems:
+        if problems and info.state == "exited":  # a build that failed made no APK: its own error is the thing to read
             broken += "\n[Output verification failed] " + "; ".join(problems[:6])
         out += "\n" + "\n".join(f"[{p['stage']} {p['state']}] {p.get('tests', '')}" for p in proofs)
         for proof in proofs:
@@ -1095,16 +1528,19 @@ async def _run_body(ctx, args, body):
     at = f" on {place['name']}" if place else ""
     if info.state != "exited" or broken:
         from . import command_checks
-        first = "\n".join(dict.fromkeys(s for s in (getattr(info, "location", ""),
-                                                     getattr(info, "first_error", "")) if s))
-        if first and first not in out:
+        bare = lambda s: " ".join(s.replace("[stderr]", " ").split())  # noqa: E731
+        first = "\n".join(dict.fromkeys(s for s in (getattr(info, "location", ""), getattr(info, "first_error", ""))
+                                        if s and bare(s) not in bare(out)))  # only what the shown end left out
+        if first:
             where += "\nFirst failure:\n" + first
         if not out.strip():
             redirects = re.findall(r""">+\s*("[^"]+"|'[^']+'|[^\s;&|]+)""", line)
             where += f"\nNo output. shell={getattr(info, 'shell', '')} cwd={info.cwd} redirected={redirects}"
         where += command_checks.failed(ctx, getattr(info, "build_key", None), first + "\n" + out)
-        if log_path:
+        if log_path and (info.lines > min(len(info.tail), last or 10 ** 9) or len(out) > MAX_RESULT):  # only when something was left out
             where += "\nFull log: " + log_path
+    elif info.lines > (shown := min(len(info.tail), last or 10 ** 9)):  # 900 names came as the last 400, without a word (2026-12-26)
+        where += f"\n[{info.lines - shown:,} lines before these are not shown" + (f"; everything: {log_path}]" if log_path else "; narrow the command to see them]")
     from . import packages, ports
     if place:
         pass  # packages and ports of another system
@@ -1174,6 +1610,7 @@ def probe_miss(command: str, out: str) -> str:
             "not installed or not present - not an error to fix.")
 
 
+APP_SCRIPT = re.compile(r"[\\/]scripts[\\/]task-")
 _PS_AT = re.compile(r"^(\[stderr\] )?At [^\n]*\.ps1:\d+ char:\d+\s*$")
 _PS_PLUS = re.compile(r"^(\[stderr\] )?\s*\+ ")
 _PS_NATIVE = re.compile(r"^(\[stderr\] )?[\w.-]+(?:\.exe)? : (.*)$")
@@ -1204,6 +1641,11 @@ def tidy_ps_errors(out: str) -> str:
                     k -= 1  # a long message wrapped onto several lines
                 if k >= 0 and (m := _PS_NATIVE.match(keep[k])):
                     keep[k] = (m.group(1) or "") + m.group(2)
+            elif src := next((m[1].strip() for x in lines[i + 1:j] if (m := re.match(r"^(?:\[stderr\] )?\s*\+ (.*)$", x)) and m[1].strip(" ~+")), ""):
+                # Where: a script of the project by its own file and line; for the command itself its text (the record
+                # names line 33 of the app's temporary wrapper, a file the model never wrote)
+                at = re.search(r"At ([^\n]*\.ps1:\d+) char:\d+", lines[i])
+                keep.append(f"  at {at[1]}: {src[:200]}" if at and not APP_SCRIPT.search(at[1]) else f"  in: {src[:200]}")
             i = j
             continue
         keep.append(lines[i])
@@ -1216,14 +1658,20 @@ def tidy_ps_errors(out: str) -> str:
 _PASSED = re.compile(r"\.\.\. ok$|\bPASSED\b(?:\s*\[\s*\d+%\])?$|^\s*[✓✔√] |^ok \d+\b|^\s*--- PASS: ")
 
 
+_IDLE = re.compile(r"> Task \S+(?: (?:UP-TO-DATE|NO-SOURCE|FROM-CACHE|SKIPPED))?")  # a failed one says FAILED
+
+
 def for_model(out: str) -> str:
     """A command's output as the model gets it (the user's step keeps every line): a long run of passed checks becomes
     its first two and the count, and the "[stderr]" mark stands once before a block instead of on every line. Nothing
     that failed, warned or counted is touched. A 44-test run cost 1,200 tokens in every later request of the chat."""
-    rows, keep, run, err = tidy_ps_errors(out).split("\n"), [], 0, False
+    rows, keep, run, err, idle = tidy_ps_errors(out).split("\n"), [], 0, False, 0
     marks = sum(r.startswith("[stderr] ") for r in rows)
     for row in [*rows, None]:
         text = row[9:] if row is not None and row.startswith("[stderr] ") else row
+        if text is not None and _IDLE.fullmatch(text.rstrip()):
+            idle += 1
+            continue
         if text is not None and _PASSED.search(text.rstrip()):
             run += 1
             if run > 2:
@@ -1240,6 +1688,8 @@ def for_model(out: str) -> str:
                 keep.append("[stderr]" if err else "[stdout]")
             row = text
         keep.append(row)
+    if idle:
+        keep.append(f"({idle} Gradle task lines without an error left out)")
     return "\n".join(keep)
 
 
@@ -1289,8 +1739,10 @@ RUN_IDLE_DETACH = 120  # seconds without any output before a still-running run g
 def _speaks_http(port: int) -> bool:
     """Whether the local port answers like a web server (an HTTP status line within a second)."""
     import socket
+
+    from .ports import loopback
     try:
-        with socket.create_connection(("127.0.0.1", int(port)), timeout=1) as s:
+        with socket.create_connection((loopback(int(port)).strip("[]"), int(port)), timeout=1) as s:
             s.settimeout(1)
             s.sendall(b"HEAD / HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n")
             return s.recv(8).startswith(b"HTTP/")
@@ -1345,22 +1797,27 @@ def wsl_distro(body: str) -> tuple[str, bool]:
 
 # Commands meant for the WSL Linux server (Apache / MySQL / its folders), never for Git Bash on Windows.
 LINUX_SERVER_CMD = re.compile(
-    r"\b(?:apache2ctl|apachectl|a2ensite|a2dissite|a2enmod|systemctl|mysqld|mariadb)\b"
+    r"(?:^|[;&|(\n])\s*(?:sudo\s+)?(?:apache2ctl|apachectl|a2ensite|a2dissite|a2enmod|systemctl|mysqld|mariadb)\b"
     r"|\bservice\s+(?:apache2|mysql|mariadb|php[\d.]*-fpm)\b"
     r"|(?<![\w:.])/(?:var/www|etc/apache2|etc/php|etc/mysql|var/log/apache2|var/log/mysql|var/lib/mysql)\b", re.I)
 
-# Commands that start a server or a watcher (they run until stopped).
+# Commands that start a server or a watcher (they run until stopped). A bare program name counts only where it is run: "pip install
+# fastapi uvicorn", "npm i -D vite" and "vite build" were taken for servers, and a finished install was told "the server ENDED" (2026-12-26).
+_RUNS = (r"(?:^|[;&|(\n])\s*(?!\s)(?!(?:\S*[\\/])?(?:(?:python3?|py)(?:\.exe)?\s+(?:-\d[\d.]*\s+)?-m\s+)?pip3?(?:\.exe)?\b|(?:\S*[\\/])?(?:python3?|py)(?:\.exe)?\s+-c\b|uv\s+(?:pip|add)\b|poetry\s+add\b|(?:npm|pnpm|yarn|bun)\s+(?:i|install|add|remove|rm|uninstall|un|update|up|ls|list|view|info|why)\b"
+         r"|git\b|echo\b|grep\b|rg\b|findstr\b|select-string\b|sls\b|cat\b|type\b|get-|which\b|where\b|command\b|winget\b|choco\b|apt|brew\b|docker\s+(?:pull|build)\b|sed\b|awk\b|pkill\b|kill|rm\b|del\b|remove-|ls\b|dir\b|cp\b|mv\b|mkdir\b|test\b|chmod\b)"
+         r"[^;&|\n]*?(?<![\w@.-])")
 SERVER_CMD = re.compile(
     r"http\.server|\bphp\s+(-\w+\s+)*-S\s|\bnpm\s+(run\s+)?(dev|start|serve|watch|web|preview)\b|"
     r"\b(yarn|pnpm|bun)\s+(run\s+)?(dev|start|serve|web|preview)\b|\bexpo\s+start\b|\bflutter\s+run\b|"
     r"\bphp\s+artisan\s+serve\b|\bng\s+serve\b|"
-    r"\bnpx\s+(--yes\s+)?(serve|http-server|vite|live-server|nodemon)\b|\bvite(\s|$)|\bnext\s+(dev|start)\b|"
-    r"\buvicorn\b|\bflask\s+run\b|manage\.py\s+runserver|\brails\s+s(erver)?\b|\bhugo\s+server|\bjekyll\s+serve|"
-    r"\bnodemon\b|\bhttp-server\b|\blive-server\b|webpack\s+serve|ng\s+serve|\bdotnet\s+(run|watch)\b.*--urls", re.I)
+    r"\bnpx\s+(--yes\s+|-y\s+)?(serve|http-server|live-server|nodemon)\b|\bnext\s+(dev|start)\b|"
+    r"\bflask\s+run\b|manage\.py\s+runserver|\brails\s+s(erver)?\b|\bhugo\s+server|\bjekyll\s+serve|"
+    r"webpack\s+serve|ng\s+serve|\bdotnet\s+(run|watch)\b.*--urls|"
+    + _RUNS + r"(?:vite(?:\.cmd)?(?!\s+(?:build|optimize)\b|\s+(?:-v|--version|-h|--help)\b|[\w.@/-])|(?:uvicorn|nodemon|http-server|live-server)(?:\.exe|\.cmd)?(?!\s+(?:-v|--version|-h|--help)\b|[\w.@/-]))", re.I)
 
 
 _HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?(?:\n\2\s*(?:\n|$)|\Z)", re.S)
-_LONG_QUOTED = re.compile(r"(['\"])(?:(?!\1).){40,}?\1|(['\"])[^'\"]*\n[^'\"]*\2", re.S)
+_QUOTED = re.compile(r"(['\"])(?:(?!\1).)*\1", re.S)  # read pair by pair: what stands between two quoted texts is a command
 
 
 def command_line(text: str) -> str:
@@ -1368,7 +1825,7 @@ def command_line(text: str) -> str:
     uvicorn / http.server was taken for a server, started in the background and then "stopped". Heredoc bodies,
     `python -c "..."` code and other long or multi-line quoted text are left out; only the command words count."""
     out = _HEREDOC.sub(" ", text or "")
-    out = _LONG_QUOTED.sub(" ", out)
+    out = _QUOTED.sub(lambda m: " " if len(m[0]) > 41 or "\n" in m[0] else m[0], out)
     return out
 
 
@@ -1440,6 +1897,11 @@ async def start(ctx, args, body):
     if redirected := await _tool_as_command(ctx, args, body):
         return redirected
     body, _ = wsl_distro(body)
+    args, log = true_shell(args, body), ""
+    if body and not places.for_ctx(ctx) and str(args.get("shell") or "").lower() not in ("python", "python3", "py", "node", "php"):
+        if parts := before_server(body):
+            return await _with_server(ctx, args, parts)
+        body, log = plain_server(body) if "\n" not in body.strip() else (body, "")
     if body and "\n" not in body.strip():
         # "php -S localhost:8000 -t . &": the shell put the server in the background of its own and exited, so the
         # app saw the process end, lost track of the server and reported the port as taken by "another program";
@@ -1456,7 +1918,7 @@ async def start(ctx, args, body):
     chat = (ctx.owner or "").split(":")[0]
     if starts[key] > 2 and chat:
         alive = [p for p in manager._owned(chat)
-                 if key and key in re.sub(r"\s+", " ", " ".join(p.argv) + _script_text(p) + " " + p.__dict__.get("command", ""))]
+                 if key and key in re.sub(r"\s+", " ", command_of(p) + _script_text(p))]
         if alive:
             p = alive[-1]
             addr = next(iter(re.findall(r"https?://(?:localhost|127\.0\.0\.1)(?::\d+)?[^\s'\"]*",
@@ -1465,6 +1927,9 @@ async def start(ctx, args, body):
                                     + (f": open {addr}" if addr else "") + ". Restarting the same server changes nothing - "
                                     "if the page fails, read the server output below and fix the cause.\n"
                                     + clip("\n".join(list(p.tail)[-30:]), 2500), {"process_id": p.id})
+    if (twin := _twin(chat, command, _path(ctx, args.get("cwd") or "."))) is not None:
+        return ToolResult(True, f"This site already runs (process_id={twin.id}): the same server of the same folder answers on http://127.0.0.1:{twin.port}/. "
+                                "Use it, nothing was started: one is enough for the whole team. It stays up as long as the task needs it.", {"process_id": twin.id})
     if (port := _port_of(command)) and _port_busy(port):
         # A second "php -S localhost:8000" (after cd public) failed to bind while the first one kept answering 404,
         # and the model kept testing the old server. Our own earlier server on that port is replaced; a port held
@@ -1472,8 +1937,8 @@ async def start(ctx, args, body):
         chat = (ctx.owner or "").split(":")[0]
         def says_port(p) -> bool:
             # the command line, or the script file a shell command was written to (powershell -File x.ps1)
-            text = " ".join(p.argv) + " " + p.__dict__.get("command", "")
-            for a in p.argv[1:]:
+            text = command_of(p)
+            for a in p.argv[1:] if text else ():
                 try:
                     f = Path(a)
                     if f.suffix.lower() in (".ps1", ".cmd", ".bat", ".sh") and f.is_file() and f.stat().st_size < 200_000:
@@ -1482,8 +1947,14 @@ async def start(ctx, args, body):
                     continue
             return bool(re.search(rf"(?<!\d){port}(?!\d)", text))
         mine = [p for p in manager._owned(chat) if chat and says_port(p)]
+        folder = _path(ctx, args.get("cwd") or ".")
+        if same := await asyncio.to_thread(_same_server, port, command, folder, {p.pid for p in mine if p.owner == ctx.owner}):
+            return ToolResult(True, same)
         for p in mine:
             await manager.stop(p.id)
+        # a server this chat started whose launcher is long gone: known by the process that answered when it came up
+        await asyncio.to_thread(_end_listener, port, [p.__dict__["listener"] for p in manager.procs.values()
+                                                      if chat and p.owner.split(":")[0] == chat and p.__dict__.get("listener")])
         for _ in range(20):
             if not _port_busy(port):
                 break
@@ -1497,6 +1968,12 @@ async def start(ctx, args, body):
     info, denied = await _spawn(ctx, args, body, background=True)
     if denied:
         return denied
+    if log:
+        info.__dict__["copy_to"] = str(Path(info.cwd) / log)
+        try:
+            Path(info.__dict__["copy_to"]).write_text("".join(f"{ln}\n" for ln in info.tail), encoding="utf-8")
+        except OSError:
+            info.__dict__["copy_to"] = None
     info.lifetime = "session" if args.get("lifetime") == "session" else "task"
     job = _truthy(args.get("notify")) and not SERVER_CMD.search(command_line(command))
     info.kind = "server" if SERVER_CMD.search(command_line(command)) or _port_of(command_line(command)) else "task"
@@ -1509,12 +1986,17 @@ async def start(ctx, args, body):
         manager._emit(info, "state", state=info.state, background=True, kind=info.kind)
     why = await wait_ready(info)
     server = bool(SERVER_CMD.search(command_line(command)) or _port_of(command_line(command)))
+    port = None
+    if not server and not job and info.state == "running" and not places.for_ctx(ctx):
+        # `node server.js`, `python app.py`, `java S.java`: a server by what it does, not by how its command looks
+        if own := await asyncio.to_thread(_http_port, info.pid):
+            server, info.kind, port = True, "server", own
     port_note = ""
     page = None
     if server and info.state == "running":
         # A server is ready when its port answers, not when it printed a line or went quiet ("quiet" was taken as
         # up and the next browser call met a refused connection). Waits longer for a chain that installs first.
-        port, limit = _port_of(command), 120.0 if INSTALL_FIRST.search(command) else 30.0
+        port, limit = _port_of(command) or port, 120.0 if INSTALL_FIRST.search(command) else 30.0
         if places.for_ctx(ctx):  # at another place: the address it prints, then its port opened here too
             t0 = time.monotonic()
             while not port and not info.done.is_set() and time.monotonic() - t0 < limit:
@@ -1527,11 +2009,16 @@ async def start(ctx, args, body):
             port_note += await asyncio.to_thread(_ipv4_only_note, port)
         if info.state == "running" and why.startswith("ready: port") and (pt := port):
             page = await _first_page(pt)
-            port_note += f"\nFirst page http://127.0.0.1:{pt}/ -> {page['text']}"
+            port_note += f"\nFirst page http://localhost:{pt}/ -> {page['text']}"
+        info.port = port or await asyncio.to_thread(_http_port, info.pid) or None
+        info.__dict__["listener"] = await asyncio.to_thread(_listener, info.port)
+        info.__dict__["start_args"] = (dict(args), body)  # to start it again when the app itself stopped it
+        manager._emit(info, "state", state=info.state, background=True, kind=info.kind, port=info.port)
     ok = info.state == "running" or (info.state == "exited" and not server)
     if server and info.state != "running":
         # A server that ended right after starting did not start (even with exit code 0: "php -S" on a taken port,
         # a dev script that printed its usage, a shell that put it in the background and returned).
+        info.__dict__["reported"] = True  # said right here: no note about "a background job that just ended" on top
         port_note = (f"\nThe server process ENDED (exit code {info.exit_code}) - it is not running. Read its output "
                      "above, fix the cause, then start it again.")
     ttl = float((load_settings().get("agent") or {}).get("server_ttl_minutes", 0) or 0)
@@ -1550,6 +2037,85 @@ async def start(ctx, args, body):
                        **({"http_status": page["status"], "http_bytes": page["bytes"]} if page else {})})
 
 
+def _site_of(command: str, folder: Path) -> str:
+    """A server's command without what makes no other server of it: its port, where its output goes, and the ways to name its own folder."""
+    text = re.sub(r"\s*(?:\d?>>?\s*(?:&\d|\"[^\"]*\"|'[^']*'|\S+)|&\s*$)", "", command.strip())
+    if port := _port_of(command):
+        text = re.sub(rf"(?<!\d){port}(?!\d)", "<port>", text)
+    text = text.replace("127.0.0.1", "localhost").replace("0.0.0.0", "localhost").replace("[::1]", "localhost")
+    words = []
+    for w in re.findall(r"\"[^\"]*\"|'[^']*'|\S+", text):
+        w = w.strip("'\"")
+        if re.search(r"[\\/]", w) or w in (".", ".."):
+            try:
+                w = str((folder / w).resolve())
+            except (OSError, ValueError):
+                pass
+        words.append(w.lower() if os.name == "nt" else w)
+    own = str(folder.resolve())
+    own = own.lower() if os.name == "nt" else own
+    pairs = [i for i, w in enumerate(words) if w == own and i and words[i - 1] in ("-t", "-d", "--directory", "--root", "--dir")]
+    return " ".join(w for i, w in enumerate(words) if i not in pairs and i + 1 not in pairs)
+
+
+_FRESH_FILES = re.compile(r"(?i)\bphp(?:\.exe)?[\"']?\s.*-S\b|\bhttp\.server\b|\b(?:http-server|live-server|serve)\b")  # every request reads the files anew
+
+
+def _twin(chat: str, command: str, folder: Path):
+    """The chat's running server of the same folder with the same command on another port. One member had the site on 8123, the next
+    one opened it on 8099 (the user, 2026-12-25): every start asked only whether its own port was free."""
+    if not chat or not _port_of(command) or not SERVER_CMD.search(command) or not _FRESH_FILES.search(command):  # a program that has read its code at the start still runs the old one
+        return None
+    want = _site_of(command, folder)
+    for p in reversed(manager._owned(chat)):
+        args, body = p.__dict__.get("start_args") or ({}, "")
+        if p.state == "running" and p.port and p.kind == "server" and p.port != _port_of(command) and Path(p.cwd).resolve() == folder.resolve() \
+                and _site_of(str(body or args.get("command") or " ".join(args.get("argv") or [])), folder) == want and _port_busy(p.port):
+            return p
+    return None
+
+
+def _listener(port: int | None) -> tuple[int, float] | None:
+    """(pid, start time) of the program that answers on a port of this computer."""
+    import psutil
+    try:
+        pid = port and next((c.pid for c in psutil.net_connections(kind="tcp") if c.status == psutil.CONN_LISTEN and c.laddr and c.laddr.port == port and c.pid), None)
+        return (pid, psutil.Process(pid).create_time()) if pid else None
+    except (psutil.Error, OSError):
+        return None
+
+
+def _end_listener(port: int, known: list) -> None:
+    import psutil
+    now = _listener(port)
+    if now and now in known:
+        try:
+            psutil.Process(now[0]).kill()
+        except psutil.Error:
+            pass
+
+
+def _same_server(port: int, command: str, folder: Path, own: set[int]) -> str:
+    """The port is held by this very server, started by a teammate or an earlier command: it is used, not started a second
+    time. "Port 8000 is in use by php.exe, take 8001" sent a tester to a second server of the same folder (finding 615)."""
+    import psutil
+    words = [w.strip("'\"").lower() for w in re.split(r"\s+", command.strip()) if w]
+    try:
+        pid = next((c.pid for c in psutil.net_connections(kind="tcp") if c.status == psutil.CONN_LISTEN and c.laddr and c.laddr.port == port and c.pid), None)
+        if not pid or pid in own:
+            return ""
+        proc = psutil.Process(pid)
+        if own & {q.pid for q in proc.parents()} or Path(proc.cwd()).resolve() != folder.resolve():
+            return ""
+        argv = [a.lower() for a in proc.cmdline()]
+        if len(words) < 2 or Path(argv[0]).stem != Path(words[0]).stem or argv[1:] != words[1:]:
+            return ""
+    except (psutil.Error, OSError, ValueError, IndexError):
+        return ""
+    return (f"This server already runs: `{' '.join(words)}` in this folder (pid {pid}) answers on http://localhost:{port}/. Use it, nothing was started. "
+            "It was not started by you: leave it running.")
+
+
 async def _first_page(port: int) -> dict:
     """What the server's root page answers (redirects followed, e.g. to a login page). A port that accepts a
     connection is not yet a working site: App Factory's Server stage was ticked while every page failed (finding C,
@@ -1557,7 +2123,10 @@ async def _first_page(port: int) -> dict:
     import httpx
     try:
         async with httpx.AsyncClient(timeout=8, follow_redirects=True) as c:
-            r = await c.get(f"http://127.0.0.1:{port}/")
+            try:
+                r = await c.get(f"http://127.0.0.1:{port}/")
+            except httpx.ConnectError:  # `php -S localhost:8001` listens on ::1 only: "no answer" was said of a server that ran (finding 614)
+                r = await c.get(f"http://[::1]:{port}/")
         size = len(r.content)
         text = f"HTTP {r.status_code}, {size} bytes" + (f" (after redirect to {r.url.path})" if r.history else "")
         if r.status_code >= 500:
@@ -1607,9 +2176,10 @@ def _port_of(command: str) -> int | None:
     if not SERVER_CMD.search(command):
         # an address the command connects to is not a port it serves on: `curl -o x http://127.0.0.1:8253/model.bin`
         # given to start was refused with "port 8253 is already in use" (live test 2026-12-13)
-        command = re.sub(r"\bhttps?://\S+", " ", command)
+        command = re.sub(r"\bhttps?://\S+|\bssh\b[^;&|\n]*", " ", command)
+    command = re.sub(r"\b(?!https?:)[a-z][\w+.-]*://\S+", " ", command, flags=re.I)  # nor is the database's (postgresql://...:5432, 2026-12-26)
     m = (re.search(r"(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::\]|\*)?:(\d{2,5})(?!\d)", command)
-         or re.search(r"(?:--port|--http-port|--listen|-p|-l|PORT=)[ =]?(\d{2,5})(?!\d)", command)
+         or re.search(r"(?:--port|--http-port|--listen|(?<![\w-])-p|(?<![\w-])-l|(?<![A-Za-z_])PORT=)[ =]?(\d{2,5})(?!\d)", command)  # DB_PORT= is not ours (finding 1303)
          # python -m http.server 8080 (the port is a bare argument: it was not seen, a second server started on a
          # port an old one still held and every request went to the old, broken one)
          or re.search(r"\b(?:http\.server|SimpleHTTPServer)\b(?:\s+-{1,2}[\w-]+(?:[ =](?!\d{2,5}(?:\s|$))\S+)?)*\s+(\d{2,5})(?:\s|$)",
@@ -1732,6 +2302,12 @@ async def process(ctx, args, body):
                                                      "exit_code": info.exit_code})
 
 
+def _running_label(p) -> str:
+    """A process as the model knows it: the command it gave and the port, not the temporary script that runs it (finding 1393)."""
+    cmd = str(p.label or p.__dict__.get("command") or " ".join(p.argv)).strip()
+    return f"{p.id} ({cmd[:80]}{', port ' + str(p.port) if p.port else ''})"
+
+
 @tool("stop", '<tool name="stop" id="PROCESS_ID"></tool>',
       "Stop a background process started with start, with its children. id = the id start returned (a port or a"
       " word of its command also finds it).",
@@ -1742,18 +2318,26 @@ async def stop(ctx, args, body):
     mine = manager._owned(chat) if chat else []
     if pid not in manager.procs:
         # "1", a port, a command or nothing: this chat's matching running server(s) instead of a silent failure
-        pick = [p for p in mine if pid and (re.search(rf"(?<!\d){re.escape(pid)}(?!\d)", " ".join(p.argv)) or pid in p.id)]
-        if not pick and len(mine) == 1:
-            pick = mine
+        # a port is the port, never a piece of 127.0.0.1; an id only by its start (stop id="1" ended every server, finding 1301)
+        def meant(p) -> bool:
+            if not pid:
+                return False
+            if pid.isdigit():
+                return str(p.port or "") == pid or bool(re.search(rf"(?<![\d.:]){pid}(?![\d.])", command_of(p))) and len(pid) >= 2
+            return len(pid) >= 4 and p.id.startswith(pid) or len(pid) >= 3 and bool(re.search(rf"(?<![\w-]){re.escape(pid)}(?![\w-])", command_of(p), re.I))
+        pick = [p for p in mine if meant(p)]
+        servers = [p for p in mine if not p.__dict__.get("coding_agent")]
+        if not pick and not pid and len(servers) == 1:  # a mistyped id ended the one server that ran (2026-12-26)
+            pick = servers
         if not pick:
             return ToolResult(False, f"no process {pid!r}. Running in this chat: "
-                                     + (", ".join(f"{p.id} ({' '.join(p.argv)[-60:]})" for p in mine) or "none"))
-        ok = all([await manager.stop(p.id) for p in pick])
+                                     + (", ".join(_running_label(p) for p in mine) or "none"))
+        ok = all([await manager.stop(p.id, by="model") for p in pick])
         return ToolResult(ok, "stopped " + ", ".join(p.id for p in pick))
     info = manager.procs[pid]
     if chat and not (info.owner == chat or info.owner.startswith(chat + ":")):  # another chat's process: not ours
         return ToolResult(False, f"process {pid} belongs to another chat. Running in this chat: "
-                                 + (", ".join(f"{p.id} ({' '.join(p.argv)[-60:]})" for p in mine) or "none"))
+                                 + (", ".join(_running_label(p) for p in mine) or "none"))
     if info.state != "running":  # already ended (crashed, or stopped earlier): nothing to stop is not a failure
         return ToolResult(True, f"{pid} is not running any more (state={info.state}, exit_code={info.exit_code})")
-    return ToolResult(await manager.stop(pid), f"stopped {pid}")
+    return ToolResult(await manager.stop(pid, by="model"), f"stopped {pid}")

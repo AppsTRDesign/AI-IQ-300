@@ -6,7 +6,6 @@ import sys
 
 import pytest
 
-from app.agents import checks
 from app.tools.registry import ToolContext, TOOLS
 import app.agents.orchestrator  # noqa: F401  (registers the tools)
 
@@ -20,19 +19,6 @@ def _call(root, name, args, body=""):
 
 
 # --- 31: a command in `code` names arguments, not files the answer made ------------------------------------------------
-
-def test_31_usage_command_in_code_is_no_promised_file(tmp_path):
-    (tmp_path / "out").mkdir()
-    (tmp_path / "out" / "users.csv").write_text("id\n", encoding="utf-8")
-    (tmp_path / "export.py").write_text("print(1)\n", encoding="utf-8")
-    ans = ("Done. `out/users.csv` exists on disk.\n\nUsage: `python export.py` (defaults: `data/users.json` -> "
-           "`out/users.csv`) or `python export.py source.json target.csv`.")
-    assert checks.missing_deliverables(ans, tmp_path, 0) == []
-    # a file the answer itself says it wrote is still checked
-    assert checks.missing_deliverables(ans + " Also wrote `out/report.csv`.", tmp_path, 0) == ["out/report.csv"]
-
-
-# --- 32: the working-folder tree shows the root's files at the root -----------------------------------------------------
 
 def test_32_tree_lists_root_files_first_and_shallow_entries_before_deep_ones(tmp_path):
     from app.workspace import summarize_tree

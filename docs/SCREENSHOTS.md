@@ -2,9 +2,19 @@
 
 Every screen of the app, light and dark, desktop and phone. Back to the [README](../README.md) · [Türkçe](SCREENSHOTS.tr.md)
 
+## New in v1.7.7: the virtual office, pages checked by picture
+
+<p align="center"><img src="../screenshots/en-86-office.png" alt="The virtual office" width="95%"><br><i>The office: the opening meeting (the recording of a real job that comes with the app)</i></p>
+
+| **Board: a real calendar (sample data)** | **Team: people, roles and duties** |
+|---|---|
+| ![Board](../screenshots/en-87-office-calendar.png) | ![Team](../screenshots/en-88-office-team.png) |
+
+<p align="center"><img src="../screenshots/picture-check.jpg" alt="The picture a seeing model looks at" width="75%"><br><i>Checked by picture: what the seeing model looks at, a site the team built in a real trial</i></p>
+
 ## New in v1.7.5: switches that work, wide settings, thoughts on the live card
 
-| **Modules: the switches really start and stop the programs** | **Settings on a wide screen: two columns** |
+| **Modules: the switches really start and stop the programs** | **Settings on a wide screen (as in v1.7.7)** |
 |---|---|
 | ![Modules](../screenshots/en-83-modules.png) | ![Wide settings](../screenshots/en-84-wide-settings.png) |
 

@@ -66,9 +66,7 @@ def budget_text(run, lang: str, limit: str, n=0) -> str:
     from .checks import ui_text
     if limit == "tokens":
         s = spend(run)
-        return ui_text(lang, "ai_budget_tokens", "Token budget: {used} of {cap} used (new input {new}, from cache "
-                       "{cached} counted at 10%, output {out}). The limit is set in Settings > Agent and security > Task token "
-                       "budget.", used=f"{s['used']:,}", cap=f"{s['cap']:,}", new=f"{s['new']:,}",
+        return ui_text(lang, "ai_budget_tokens", used=f"{s['used']:,}", cap=f"{s['cap']:,}", new=f"{s['new']:,}",
                        cached=f"{s['cached']:,}", out=f"{s['out']:,}")
     return ui_text(lang, f"ai_budget_{limit}", {
         "steps": "Step limit: {n} steps. The limit is set in Settings > Agent and security.",
@@ -162,6 +160,8 @@ async def invoke(run, ctx, name, args, body, fn):
     result = await fn(ctx, args, body)
     from ..tools.task_proof import observe
     observe(ctx, name, args, body, result, ctx.files_changed[count:])
+    from ..sessions import hide_own
+    hide_own(ctx.root, args.get("path"))
     run.proofs = ctx.proofs
     if result.ok and key:
         item = {"tool": name, "at": time.time()}
@@ -180,27 +180,59 @@ async def invoke(run, ctx, name, args, body, fn):
     return result
 
 
-def delivery(run, ctx, lang):
+_NO_REASON = re.compile(r"(?i)^(?:exit_code=.*|exit code -?\d+|\[stderr\]|running on .*|-{3,}.*)$")
+_REASON = re.compile(r"(?i)error|fail|cannot|could not|not found|no such|denied|exception|ambiguous|invalid|unexpected|missing|expected")
+
+
+def _why(detail: str) -> str:
+    """The one line of a failed step's output that says what went wrong."""
+    rows = [x for ln in re.sub(r"</?\w+>", "", str(detail or ""))[:6000].splitlines() if (x := ln.strip()) and not _NO_REASON.match(x)]
+    return next((x for x in rows if _REASON.search(x)), rows[0] if rows else "")[:220]
+
+
+def record(run, ctx, lang) -> dict:
+    """Under a task that stopped: what is still to do, what went wrong and is not put right, which files it made. The pages draw it as a
+    card; as run-on text of up to 45 paths and commands nobody could read it (user, 2026-12-26)."""
     from .checks import ui_text
-    files = list(dict.fromkeys([*getattr(run, "prior_files", []), *map(str, ctx.files_changed)]))
-    failed = [s.get("title", "") for s in run.steps if s["status"] == "error" and s["kind"] != "budget"]
+    root = getattr(ctx, "root", None)
+
+    def rel(p) -> str:
+        try:
+            return Path(p).relative_to(root).as_posix() if root and Path(p).is_absolute() else str(p).replace("\\", "/")
+        except ValueError:
+            return str(p).replace("\\", "/")
+    files = [rel(p) for p in [*getattr(run, "prior_files", []), *map(str, ctx.files_changed)]]
+    failed = {str(x): {"kind": "", "text": str(x), "why": ""} for x in run.__dict__.get("prior_failed", [])}
+    for s in run.steps:
+        if s["kind"] in ("budget", "note", "thinking"):
+            continue
+        said = str(s.get("title") or "")
+        if s["status"] == "error" and not (s.get("data") or {}).get("cut"):
+            failed[said] = {"kind": s["kind"], "text": said, "why": _why(s.get("detail"))}
+        elif s["status"] == "done":
+            failed.pop(said, None)  # the same thing went well later: it is no open fault any more
     todo = [str(t.get("text") or t.get("title") or t.get("content") or "?") for t in run.todos
             if t.get("state", t.get("status")) != "completed"]
     for row in getattr(ctx, "proofs", {}).values():
         if row["state"] == "PASSED":
-            files.extend(row.get("outputs", []))
-        elif row.get("required", True):
-            todo.append(row["stage"])
+            files.extend(map(rel, row.get("outputs", [])))
+    from ..tools.task_proof import gaps
+    todo += gaps(run)
     if not todo and run.end.get("closed_by") == "task_budget":
-        todo.append(ui_text(lang, "ai_rec_final", "Final verification and delivery"))
+        todo.append(ui_text(lang, "ai_rec_final"))
+    files, todo = list(dict.fromkeys(files)), list(dict.fromkeys(x[:300] for x in todo))
     if not (files or failed or todo):  # nothing was done or left open (a request the provider refused): the error says it
-        return ""
-    labels = (ui_text(lang, "ai_rec_files", "Files"), ui_text(lang, "ai_rec_errors", "Errors"),
-              ui_text(lang, "ai_rec_open", "Remaining"))
-    lines = ["**" + ui_text(lang, "ai_rec_title", "Task record") + "**"]
-    for label, entries in zip(labels, (files, failed, todo)):
-        lines.append(f"- **{label}** · " + (", ".join(dict.fromkeys(str(x)[:180] for x in entries[-15:])) or "—"))
-    return "\n".join(lines)
+        return {}
+    out = {"files": files[-200:], "failed": [{**x, "text": x["text"][:600]} for x in failed.values()][-15:], "open": todo[:40]}
+    code = lambda x: "`" + " ".join(x.replace("`", "'").split())[:180] + "`"  # noqa: E731
+    # the same as text: for the next task's history, a copied answer, an export
+    lines = ["**" + ui_text(lang, "ai_rec_title") + "**"]
+    for label, n, rows in ((ui_text(lang, "ai_rec_open"), len(todo), out["open"]),
+                           (ui_text(lang, "ai_rec_errors"), len(failed), [code(x["text"]) + (f": {x['why'][:160]}" if x["why"] else "") for x in out["failed"]]),
+                           (ui_text(lang, "ai_rec_files"), len(files), [code(x) for x in files[-15:]])):
+        if rows:
+            lines += ["", f"**{label}** ({n})", "", *(f"- {x}" for x in rows)]
+    return {**out, "text": "\n".join(lines)}
 
 
 async def end_processes(run, ctx, status, lang) -> None:
@@ -223,10 +255,9 @@ async def end_processes(run, ctx, status, lang) -> None:
     if stopped or kept:
         name = lambda p: f"{p.id} ({(p.label or ' '.join(p.argv))[:70]})"  # noqa: E731
         _step(run, "note", "process", "done", ui_text(
-            lang, "ai_note_bg_end", "Background processes at the end of the task - stopped: {stopped}; "
-            "still running: {kept}.", stopped=", ".join(map(name, stopped)) or "—",
+            lang, "ai_note_bg_end", stopped=", ".join(map(name, stopped)) or "—",
             kept=", ".join(f"{name(p)} · {p.kind or 'job'}" for p in kept) or "—"),
-            {"role": "system", "source": "app"})
+            {"role": "system", "source": "app", "ended": [(p.label or " ".join(p.argv))[:120] for p in stopped]})
 
 
 def end_activity(run, ctx, status, manager):

@@ -1,3 +1,5 @@
+import LinkPeek from "./components/LinkPeek";
+import { ChatTitle } from "./components/ChatBits";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Loader2, Menu, Moon, PanelRight, Sun, TerminalSquare, WifiOff } from "lucide-react";
 import { detectLanguage, useStore, useT } from "./lib/store";
@@ -15,6 +17,7 @@ import RulesDialog from "./components/RulesDialog";
 import EnvironmentPanel from "./components/EnvironmentPanel";
 import RemotePair from "./components/RemotePair";
 import WorkflowsView from "./components/WorkflowsView";
+import OfficeView from "./components/OfficeView";
 import { api } from "./lib/api";
 import { ConfirmDialog, Toaster } from "./components/Feedback";
 import Broken from "./components/Broken";
@@ -46,7 +49,7 @@ if (typeof window !== "undefined") {
 }
 
 const VIEWS = { chat: ChatView, home: ChatView, settings: SettingsView, skills: CatalogView, agents: CatalogView, files: FilesView,
-  guide: GuideView, about: AboutView, workflows: WorkflowsView };
+  guide: GuideView, about: AboutView, workflows: WorkflowsView, office: OfficeView };
 
 // One Environment panel at a time: a side column on wide screens, a drawer over the chat on tablets / small
 // laptops, a bottom sheet on phones.
@@ -127,7 +130,7 @@ function Main() {
         <header className="flex h-12 shrink-0 items-center gap-1 px-2 sm:px-3">
           <button className="rounded-lg p-2 text-muted hover:bg-hover lg:hidden" title={t("sidebar_show")} aria-label={t("sidebar_show")} onClick={() => st.toggle("sidebarOpen")}><Menu size={19} /></button>
           {!projectsOpen && <button className="hidden rounded-lg p-2 text-muted hover:bg-hover lg:block" title={t("sidebar_show")} aria-label={t("sidebar_show")} onClick={() => st.toggle("projectsOpen")}><Menu size={18} /></button>}
-          <div className="flex-1" />
+          <div className="flex min-w-0 flex-1">{view === "chat" && <ChatTitle />}</div>
           {!connected && (
             <span className="flex items-center gap-1.5 rounded-full bg-warn/10 px-2.5 py-1 text-xs text-warn"><WifiOff size={12} /> {t("disconnected")}</span>
           )}
@@ -145,8 +148,9 @@ function Main() {
           </button>
         </header>
         <div className="flex min-h-0 flex-1">
+          {/* the side pane (editor, browser) left of the chat on a wide screen, the whole width below it (1341) */}
+          {editorOpen && <div className="flex min-w-0 flex-1 lg:max-w-[58%] lg:border-e lg:border-line"><Broken page><Suspense fallback={null}><EditorPane /></Suspense></Broken></div>}
           <div className={`min-w-0 flex-1 flex-col ${editorOpen ? "hidden lg:flex" : "flex"}`}><Broken page on={view}><View /></Broken></div>
-          {editorOpen && <Broken page><Suspense fallback={null}><EditorPane /></Suspense></Broken>}
         </div>
         {panel && <ProcessPanel />}
       </main>
@@ -158,6 +162,7 @@ function Main() {
       <Suspense fallback={null}>
         {dialog?.type === "preview" && <DocPreviewDialog />}
         {dialog?.type === "images" && <ImageViewer />}
+        <LinkPeek />
         {dialog?.type === "browser" && <BrowserDialog />}
         {dialog?.type === "media" && <MediaPlayer />}
         {dialog?.type === "sqlite" && <SqliteEditor />}

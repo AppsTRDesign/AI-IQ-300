@@ -9,3 +9,28 @@ __pycache__/
 chat/
 # eval/ (benchmark and test harness, eval/agents-benchmark/runs/ included) stays on the developer's computer
 eval/
+# installed skill packs, written there by the app
+/skills/*/
+# the ready tools (kit/) of the app's own skills belong to the project
+!/skills/ads-manager/
+!/skills/code-review/
+!/skills/docs/
+!/skills/graphics/
+!/skills/localhost-project/
+!/skills/packages/
+!/skills/site-test/
+!/skills/social-media/
+!/skills/web-design/
+/skills/video-production.md
+/izle_*.json
+/skills/web-guides.md
+/skills/security.md
+/skills/marketing.md
+/skills/seo.md
+/skills/geo-seo.md
+/skills/context7-skill.md
+/skills/aiq-claude-mem.md
+/skills/aiq-claude-setup.md
+/skills/hyperframes.md
+/skills/remotion.md
+/skills/openmontage.md

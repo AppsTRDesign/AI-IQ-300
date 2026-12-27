@@ -189,11 +189,19 @@ ollama pull qwen3-coder:30b
 
 or add a cloud provider in Settings > Providers and press **Test**.
 
+### Where the tools are: the AIQ_ variables
+
+The tools the app installs or uses are known on the whole computer under names of their own, so they never mix with your `ANDROID_HOME`, `JAVA_HOME` or `PATH`:
+
+`AIQ_HOME` · `AIQ_DATA` · `AIQ_PYTHON` · `AIQ_ANDROID_HOME` · `AIQ_ADB` · `AIQ_EMULATOR` · `AIQ_SDKMANAGER` · `AIQ_AVDMANAGER` · `AIQ_JAVA_HOME` · `AIQ_GRADLE_HOME` · `AIQ_FLUTTER_HOME` · `AIQ_MAESTRO_HOME` · `AIQ_KOTLIN_HOME` · `AIQ_NODE` · `AIQ_NPM` · `AIQ_PHP` · `AIQ_COMPOSER` · `AIQ_GIT` · `AIQ_FFMPEG` · `AIQ_FFPROBE`
+
+Only those that exist are set. Windows: user environment variables. Linux: `~/.config/aiiq/tools.sh`, read by your shell. macOS: the same file, and `launchctl` for programs with a window. The app renews them when it starts and after an installation or update; uninstalling on Windows removes them. By hand: `python -m app.tool_homes` writes them, `python -m app.tool_homes --remove` takes them away (run in `backend/`). Your own variables and the `PATH` are never changed for this.
+
 ## 🧭 Usage
 
 1. Create a project with **+** in the sidebar and pick a folder; the agent writes its output there.
 2. Pick the model and the permission mode under the message box; set the context size from the chip in the model picker.
-3. Type your request. Use `@coder`, `@tester` for agents and `/webapp`, `/docs` for skills, or let the model choose.
+3. Type your request. Use `@coder`, `@tester` for agents and `/web-design`, `/docs` for skills, or let the model choose.
 4. Use the **+** menu to add files or folders, draw, or turn on Goal or Plan mode.
 5. While a task runs, click the step group for details and follow the to-do list. The context ring shows usage, outputs and background tasks.
 6. Click a generated document's card to preview it inside the app.

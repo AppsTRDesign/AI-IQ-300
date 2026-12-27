@@ -1,5 +1,6 @@
+import { Pager } from "../Pager";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronLeft, Copy, Download, ExternalLink, FolderOpen, History, Loader2, Play, RotateCcw } from "lucide-react";
+import { ChevronDown, ChevronLeft, Copy, Download, ExternalLink, FolderOpen, History, Loader2, Play, RotateCcw, Trash2 } from "lucide-react";
 import { api } from "../../lib/api";
 import { useStore, useT } from "../../lib/store";
 import { docKind, fileType, formatSize, isAudio, isImage, isTextFile, isVideo, isWebPage } from "../../lib/fileTypes";
@@ -100,7 +101,7 @@ export function readable(st) {
   return s;
 }
 
-const isText = (n, st) => n.type === "ai" || n.type === "reply" || (st.results?.length && n.type === "tool");
+const isText = (n, st) => ["ai", "team", "reply"].includes(n.type) || (st.results?.length && n.type === "tool");
 const plain = (s) => String(s || "").replace(/^#+\s*/gm, "").replace(/[*_`>|]+/g, "").replace(/\s+/g, " ").trim();
 
 // A tool words its errors for a model, in English: what happened stands above it in the reader's language.
@@ -293,11 +294,13 @@ function RunDetail({ wf, rid, live, onBack, onStep, onRun, openFirst, onOpened }
   );
 }
 
+const RUNS_PAGE = 20;
 export function Runs({ wf, live, wide, picked, setPicked, onStep, onRun, openFirst, onOpened }) {
   const t = useT();
   const tick = useStore((s) => s.wfTick);
   const wfLive = useStore((s) => s.wfLive);
   const [runs, setRuns] = useState(null);
+  const [page, setPage] = useState(null); // null: the page of the opened run
   useEffect(() => { api.get(`${base(wf.id)}/runs`).then((r) => setRuns(r.runs)).catch(() => setRuns([])); }, [wf.id, tick, live?.id]);
   const rid = picked || (wide ? runs?.[0]?.id : null);
   const openFolder = () => api.post(`${base(wf.id)}/folder/open`).catch((e) => useStore.getState().notify(e.message, "error"));
@@ -310,18 +313,20 @@ export function Runs({ wf, live, wide, picked, setPicked, onStep, onRun, openFir
       </div>
     );
   }
+  const at = Math.max(0, runs.findIndex((r) => r.id === rid)), pages = Math.ceil(runs.length / RUNS_PAGE), pg = Math.min(page ?? Math.floor(at / RUNS_PAGE), Math.max(0, pages - 1));
   const days = [];
-  for (const r of runs) { const d = dayName(r.started); if (days.at(-1)?.[0] === d) days.at(-1)[1].push(r); else days.push([d, [r]]); }
+  for (const r of runs.slice(pg * RUNS_PAGE, (pg + 1) * RUNS_PAGE)) { const d = dayName(r.started); if (days.at(-1)?.[0] === d) days.at(-1)[1].push(r); else days.push([d, [r]]); }
   const list = (
     <div className={`${wide ? "w-64 shrink-0 border-e border-line" : "w-full"} min-h-0 overflow-y-auto px-2 py-3`}>
       {days.map(([d, rs]) => (
-        <div key={d} className="mb-3">
+        <div key={d} className="mb-4 space-y-1">
           <div className="px-2 pb-1 text-[11.5px] font-medium text-subtle">{d}</div>
           {rs.map((r) => {
             const cur = { ...r, status: wfLive[r.id]?.status || r.status };
             return (
-              <button key={r.id} onClick={() => setPicked(r.id)} aria-current={r.id === rid || undefined}
-                className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-start ${r.id === rid ? "bg-active" : "hover:bg-hover"}`}>
+              <div key={r.id} className={`group flex items-center rounded-xl ${r.id === rid ? "bg-active" : "hover:bg-hover"}`}>
+              <button onClick={() => setPicked(r.id)} aria-current={r.id === rid || undefined}
+                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2.5 py-2 text-start">
                 <StateIcon of={runState(cur)} size={16} />
                 <span className="min-w-0 flex-1">
                   <span className="block text-[13px] font-medium tabular-nums">{clock(r.started)}</span>
@@ -329,10 +334,14 @@ export function Runs({ wf, live, wide, picked, setPicked, onStep, onRun, openFir
                 </span>
                 <span className="shrink-0 text-[11.5px] tabular-nums text-subtle">{r.ended && !["missed", "running"].includes(r.status) ? duration(r.ended - r.started) : ""}</span>
               </button>
+              <button type="button" onClick={async () => { if (await useStore.getState().deleteWork({ wid: wf.id, rid: r.id, title: `${wf.name} · ${fullWhen(r.started)}` })) { setRuns((all) => all.filter((x) => x.id !== r.id)); if (picked === r.id) setPicked(null); } }} title={t("delete")} aria-label={`${t("delete")} ${clock(r.started)}`}
+                className="me-1.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg text-subtle opacity-0 transition-opacity hover:bg-active hover:text-danger focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"><Trash2 size={13} /></button>
+              </div>
             );
           })}
         </div>
       ))}
+      {pages > 1 && <Pager sm page={pg} pages={pages} total={runs.length} size={RUNS_PAGE} onPage={setPage} />}
       <button onClick={openFolder} className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-[12.5px] text-muted hover:bg-hover hover:text-fg"><FolderOpen size={14} /> {t("wf_open_folder")}</button>
     </div>
   );

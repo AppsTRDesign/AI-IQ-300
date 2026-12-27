@@ -3,6 +3,7 @@ KPI cards and a chart, a budget with a total row, a year calendar, a Gantt plan,
 own look), in the template's colours. PDF / Word thumbnails are real pages (doc_templates._real_page)."""
 from __future__ import annotations
 
+from ..i18n import say
 import html
 
 
@@ -17,14 +18,15 @@ def _head(font: str) -> str:
 
 
 def xlsx_thumb(t: dict, name: str, lang: str) -> str:
-    from .xlsx_design import LAYOUT_OF, MONTHS
+    from .xlsx_design import LAYOUT_OF, _lbl
+    months_of = _lbl("months", lang).split(",")
     a, d, tint = t["colors"]
     lay = t.get("xlsx_layout") or LAYOUT_OF.get(t["id"], "dashboard")
     dark = t.get("cover") == "dark"
     band = "#0b1220" if dark else d
     bg, fg = ("#0b1220", "#e2e8f0") if dark else ("#fff", "#1f2933")
     nm = html.escape(name)
-    tr = lang == "tr"
+    L = say(lang)
     th = (f"background:#fff;color:{d};border-bottom:2px solid {d}" if t.get("table") == "lines" else
           f"background:{tint};color:{d}" if t.get("table") == "soft" else f"background:{band if dark else a};color:#fff")
     css = _head('"Segoe UI",Arial,sans-serif') + (
@@ -37,26 +39,26 @@ def xlsx_thumb(t: dict, name: str, lang: str) -> str:
     if lay == "dashboard":
         pts = "0,30 20,26 40,20 60,23 80,12 100,8 120,4"
         rows = "".join(f"<tr><td>{m}</td><td>{v:,}</td><td>{v // 7:,}</td></tr>" for m, v in
-                       zip(MONTHS["tr" if tr else "en"][:6], [3100, 3500, 4200, 3900, 4800, 5300]))
-        return (css + f"<div class='band'>{nm}</div><div class='kp'><div class='k'><span>{'Ziyaretçi' if tr else 'Visitors'}</span>"
-                f"<b>31,500</b></div><div class='k'><span>{'Kayıt' if tr else 'Sign-ups'}</span><b>4,480</b></div>"
-                f"<div class='k'><span>{'Gelir' if tr else 'Revenue'}</span><b>$403,700</b></div></div>"
+                       zip(months_of[:6], [3100, 3500, 4200, 3900, 4800, 5300]))
+        return (css + f"<div class='band'>{nm}</div><div class='kp'><div class='k'><span>{L('ai_tpl_visitors')}</span>"
+                f"<b>31,500</b></div><div class='k'><span>{L('ai_tpl_sign_ups')}</span><b>4,480</b></div>"
+                f"<div class='k'><span>{L('ai_tpl_income')}</span><b>$403,700</b></div></div>"
                 f"<svg viewBox='0 0 120 34' style='width:92%;margin:0 4%;height:38px'><polyline points='{pts}' fill='none' "
                 f"stroke='{a}' stroke-width='2'/><polygon points='{pts} 120,34 0,34' fill='{a}' opacity='.15'/></svg>"
-                f"<table><tr><th>{'Ay' if tr else 'Month'}</th><th>{'Ziyaretçi' if tr else 'Visitors'}</th><th>{'Kayıt' if tr else 'Sign-ups'}</th></tr>{rows}</table>" + end)
+                f"<table><tr><th>{L('ai_tpl_month')}</th><th>{L('ai_tpl_visitors')}</th><th>{L('ai_tpl_sign_ups')}</th></tr>{rows}</table>" + end)
     if lay == "budget":
         rows = "".join(f"<tr><td>{k}</td><td>{x:,}</td><td>{y:,}</td><td>{z:,}</td></tr>" for k, x, y, z in
-                       [("Gelir" if tr else "Revenue", 120000, 128000, 135000), ("Personel" if tr else "Payroll", -60000, -60000, -62000),
-                        ("Pazarlama" if tr else "Marketing", -15000, -18000, -14000), ("Kira" if tr else "Rent", -12000, -12000, -12000)])
+                       [(L("ai_tpl_income"), 120000, 128000, 135000), (L("ai_tpl_payroll"), -60000, -60000, -62000),
+                        (L("ai_tpl_marketing"), -15000, -18000, -14000), (L("ai_tpl_rent"), -12000, -12000, -12000)])
         bars = "".join(f"<i style='display:inline-block;width:9px;margin:0 3px;height:{h}px;background:{a}'></i>" for h in (18, 24, 30, 22, 34, 28))
-        return (css + f"<div class='band'>{nm}</div><div class='sub'>{'Özet' if tr else 'Summary'}</div>"
-                f"<div class='kp'><div class='k'><span>{'Net' if tr else 'Net'}</span><b>$26,114</b></div>"
-                f"<div class='k'><span>FY</span><b>$21,500</b></div></div><table><tr><th>{'Kalem' if tr else 'Item'}</th>"
-                f"<th>Q1</th><th>Q2</th><th>Q3</th></tr>{rows}<tr><td><b>{'Toplam' if tr else 'Total'}</b></td><td><b>33,000</b></td>"
+        return (css + f"<div class='band'>{nm}</div><div class='sub'>{L('ai_tpl_summary')}</div>"
+                f"<div class='kp'><div class='k'><span>{L('ai_tpl_net')}</span><b>$26,114</b></div>"
+                f"<div class='k'><span>FY</span><b>$21,500</b></div></div><table><tr><th>{L('ai_tpl_line_item')}</th>"
+                f"<th>Q1</th><th>Q2</th><th>Q3</th></tr>{rows}<tr><td><b>{L('ai_tpl_total')}</b></td><td><b>33,000</b></td>"
                 f"<td><b>38,000</b></td><td><b>47,000</b></td></tr></table><div style='padding:6px 8px;display:flex;align-items:flex-end;"
                 f"height:42px'>{bars}</div>" + end)
     if lay == "calendar":
-        months = MONTHS["tr" if tr else "en"]
+        months = months_of
         cal = ""
         for m in range(6):
             cells = "".join(f"<td style='{'background:' + a + ';color:#fff' if (m * 7 + i) % 9 == 3 else ''}'>{i + 1}</td>"
@@ -66,33 +68,33 @@ def xlsx_thumb(t: dict, name: str, lang: str) -> str:
                     f"<table style='font-size:5.5px'><tr>{cells}</tr></table></div>")
         return css + f"<div class='band' style='background:{a}'>{nm}</div><div style='padding:5px 4px'>{cal}</div>" + end
     if lay == "tracker":
-        tasks = [("Analiz" if tr else "Discovery", 0, 3, "#16a34a"), ("Tasarım" if tr else "Design", 2, 5, "#f59e0b"),
-                 ("Geliştirme" if tr else "Build", 4, 9, "#f59e0b"), ("Test", 8, 11, "#dc2626"), ("Yayın" if tr else "Launch", 10, 12, "#64748b")]
+        tasks = [(L("ai_tpl_discovery"), 0, 3, "#16a34a"), (L("ai_tpl_design"), 2, 5, "#f59e0b"),
+                 (L("ai_tpl_build"), 4, 9, "#f59e0b"), ("Test", 8, 11, "#dc2626"), (L("ai_tpl_launch"), 10, 12, "#64748b")]
         rows = "".join(f"<tr><td>{n}</td><td><span class='chip' style='background:{c}22;color:{c}'>●</span></td>"
                        + "".join(f"<td style='padding:0;width:6px;background:{a if s <= w < e else 'transparent'}'></td>" for w in range(12))
                        + "</tr>" for n, s, e, c in tasks)
-        return (css + f"<div class='band'>{nm}</div><div class='sub'>{'Haftalık plan' if tr else 'Weekly plan'}</div>"
-                f"<table><tr><th>{'Görev' if tr else 'Task'}</th><th></th>" + "".join("<th style='padding:0'></th>" for _ in range(12))
+        return (css + f"<div class='band'>{nm}</div><div class='sub'>{L('ai_tpl_weekly_plan')}</div>"
+                f"<table><tr><th>{L('ai_tpl_task')}</th><th></th>" + "".join("<th style='padding:0'></th>" for _ in range(12))
                 + f"</tr>{rows}</table>" + end)
     if lay == "pipeline":
         rows = "".join(f"<tr><td>{c}</td><td><span class='chip' style='background:{col}22;color:{col}'>{s}</span></td><td>${v:,}</td></tr>"
-                       for c, s, v, col in [("Acme", "Teklif" if tr else "Proposal", 120000, "#f59e0b"), ("Beta", "Kazanıldı" if tr else "Won", 80000, "#16a34a"),
-                                            ("Gama", "Görüşme" if tr else "Meeting", 45000, "#2563eb"), ("Delta", "Kaybedildi" if tr else "Lost", 30000, "#dc2626")])
+                       for c, s, v, col in [("Acme", L("ai_tpl_proposal"), 120000, "#f59e0b"), ("Beta", L("ai_tpl_won"), 80000, "#16a34a"),
+                                            ("Gama", L("ai_tpl_meeting"), 45000, "#2563eb"), ("Delta", L("ai_tpl_lost"), 30000, "#dc2626")])
         return (css + f"<div class='band'>{nm}</div><div class='kp'><div class='k' style='text-align:center'><span>"
-                f"{'Toplam huni' if tr else 'Total pipeline'}</span><b style='font-size:15px'>$11,850,000</b></div><div class='k' "
-                f"style='text-align:center'><span>{'Kazanma oranı' if tr else 'Win rate'}</span><b style='font-size:15px'>67%</b></div></div>"
-                f"<table><tr><th>{'Müşteri' if tr else 'Company'}</th><th>{'Aşama' if tr else 'Stage'}</th><th>{'Tutar' if tr else 'Value'}</th></tr>{rows}</table>" + end)
+                f"{L('ai_tpl_total_pipeline')}</span><b style='font-size:15px'>$11,850,000</b></div><div class='k' "
+                f"style='text-align:center'><span>{L('ai_tpl_win_rate')}</span><b style='font-size:15px'>67%</b></div></div>"
+                f"<table><tr><th>{L('ai_tpl_company')}</th><th>{L('ai_tpl_stage')}</th><th>{L('ai_tpl_value')}</th></tr>{rows}</table>" + end)
     if lay == "scorecard":
         rows = "".join(f"<tr><td>{g}</td><td>{h}</td><td>{v}</td><td><span style='color:{c};font-size:10px'>●</span></td></tr>"
-                       for g, h, v, c in [("Ciro" if tr else "Revenue", "1.000", "1.080", "#16a34a"), ("NPS", "60", "57", "#f59e0b"),
-                                          ("Teslim" if tr else "On time", "95%", "80%", "#dc2626"), ("Maliyet" if tr else "Cost", "500", "470", "#16a34a")])
-        return (css + f"<div class='band'>{nm}</div><div class='sub'>{'Hedef / gerçekleşen' if tr else 'Target / actual'}</div>"
-                f"<table><tr><th>{'Gösterge' if tr else 'Metric'}</th><th>{'Hedef' if tr else 'Target'}</th><th>{'Gerçek' if tr else 'Actual'}</th><th></th></tr>{rows}</table>" + end)
+                       for g, h, v, c in [(L("ai_tpl_revenue"), "1.000", "1.080", "#16a34a"), ("NPS", "60", "57", "#f59e0b"),
+                                          (L("ai_tpl_on_time"), "95%", "80%", "#dc2626"), (L("ai_tpl_cost"), "500", "470", "#16a34a")])
+        return (css + f"<div class='band'>{nm}</div><div class='sub'>{L('ai_tpl_target_actual')}</div>"
+                f"<table><tr><th>{L('ai_tpl_metric')}</th><th>{L('ai_tpl_target')}</th><th>{L('ai_tpl_actual')}</th><th></th></tr>{rows}</table>" + end)
     rows = "".join(f"<tr style='{'background:#fee2e2;color:#991b1b;font-weight:700' if low else ''}'><td>{u}</td><td>{s}</td><td>{k}</td></tr>"
-                   for u, s, k, low in [("Kablo" if tr else "Cable", 120, 50, False), ("Adaptör" if tr else "Adapter", 12, 20, True),
-                                        ("Mouse", 40, 15, False), ("Klavye" if tr else "Keyboard", 8, 10, True), ("Monitör" if tr else "Monitor", 25, 5, False)])
-    return (css + f"<div class='band'>{nm}</div><div class='sub'>{'Kritik seviyedekiler kırmızı' if tr else 'Below reorder level in red'}</div>"
-            f"<table><tr><th>{'Ürün' if tr else 'Item'}</th><th>{'Stok' if tr else 'Stock'}</th><th>{'Kritik' if tr else 'Reorder'}</th></tr>{rows}</table>" + end)
+                   for u, s, k, low in [(L("ai_tpl_cable"), 120, 50, False), (L("ai_tpl_adapter"), 12, 20, True),
+                                        ("Mouse", 40, 15, False), (L("ai_tpl_keyboard"), 8, 10, True), (L("ai_tpl_monitor"), 25, 5, False)])
+    return (css + f"<div class='band'>{nm}</div><div class='sub'>{L('ai_tpl_below_reorder_level_in_red')}</div>"
+            f"<table><tr><th>{L('ai_tpl_product')}</th><th>{L('ai_tpl_stock')}</th><th>{L('ai_tpl_reorder')}</th></tr>{rows}</table>" + end)
 
 
 def pptx_thumb(t: dict, name: str, outline: list[str], lang: str) -> str:

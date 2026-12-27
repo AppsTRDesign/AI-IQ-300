@@ -2,6 +2,7 @@
 Kept in data/model_stats.json; shown in Settings > Models and used by the pool to prefer fast, reliable models."""
 from __future__ import annotations
 
+import builtins
 import json
 import math
 import re
@@ -28,6 +29,8 @@ def _file():
             for k, v in _STATS.items():
                 if k.split(":", 1)[0] in CLI_PREFIXES and (v.get("tps") or 0) > CLI_TPS_MAX:
                     v["tps"] = None
+                if ours(v.get("last_error") or ""):
+                    v.pop("last_error")
         except (OSError, ValueError):
             pass
     return _FILE
@@ -164,6 +167,14 @@ def remark(model: str, kind: str, mark: str, status: str) -> bool:
     return True
 
 
+def ours(error: str) -> bool:
+    """The app itself failed, not the model: "FileNotFoundError: ..." from its own code counted as the model's error and stood on
+    its page with a path of this computer (2026-12-25). A provider's failure has words of its own; a dropped line is none of ours."""
+    m = re.match(r"(?:[\w.-]+:\S+: )?([A-Z]\w*(?:Error|Exception))\b", str(error or ""))
+    kind = getattr(builtins, m[1], None) if m else None
+    return isinstance(kind, type) and issubclass(kind, Exception) and (kind is FileNotFoundError or not issubclass(kind, (ConnectionError, TimeoutError)))
+
+
 def record(model: str, status: str, first_ms: float | None = None, turn_ms: float | None = None,
            error: str = "", tps: float | None = None, kind: str = "", stage: str = "", verified: bool = False,
            tokens: int = 0, task_ms: float | None = None, source: str = "chat", role: str = "", what: str = "") -> str:
@@ -173,7 +184,7 @@ def record(model: str, status: str, first_ms: float | None = None, turn_ms: floa
     over the task's generation time. source, role, what: where the work came from, as whom and its short name. Returns the mark of this piece of work (see remark)."""
     global _DIRTY
     mark = ""
-    if not model or model == "?":
+    if not model or model == "?" or status == "error" and ours(error):
         return mark
     _file()
     with _LOCK:

@@ -135,8 +135,9 @@ async def _site_icon(c, domain: str) -> tuple[bytes, str] | None:
     return await _get_image(c, f"https://{domain}/favicon.ico")
 
 
-async def icon(**kw) -> tuple[bytes, str] | None:
-    """The logo bytes and type for /api/mcp-icon (cached on disk; misses are not asked again for an hour)."""
+async def icon(link: str = "", **kw) -> tuple[bytes, str] | None:
+    """The logo bytes and type for /api/mcp-icon (cached on disk; misses are not asked again for an hour).
+    link: a link's site in a chat. "seen" only looks at what is stored; "own" asks that site and nobody else."""
     import httpx
     tgt = _target(**kw)
     if not tgt:
@@ -149,14 +150,14 @@ async def icon(**kw) -> tuple[bytes, str] | None:
             return (ICON_DIR / f"{h}.img").read_bytes(), m["type"]
         except (OSError, ValueError, KeyError):
             pass
-    if time.time() - _MISS.get(h, 0) < 3600:
+    if link == "seen" or time.time() - _MISS.get(h, 0) < 3600:
         return None
     async with _LOCKS.setdefault(h, asyncio.Lock()):
         if meta.is_file():
-            return await icon(**kw)
+            return await icon(link, **kw)
         async with httpx.AsyncClient(timeout=8, follow_redirects=True, headers={"User-Agent": UA}) as c:
             img = await _get_image(c, tgt[1]) if tgt[0] == "url" else await _site_icon(c, tgt[1])
-            if not img and tgt[0] == "site":
+            if not img and tgt[0] == "site" and not link:
                 img = await _get_image(c, f"https://www.google.com/s2/favicons?domain={tgt[1]}&sz=128")
         if not img:
             _MISS[h] = time.time()

@@ -45,6 +45,19 @@ def owner(port: int) -> str:
     return ""
 
 
+def loopback(port: int) -> str:
+    """The address of this computer a server on `port` answers on: `php -S localhost:8000` and Vite listen on ::1 only, others
+    on 127.0.0.1 only. Written for a URL ("[::1]")."""
+    import socket
+    for host in ("127.0.0.1", "::1"):
+        try:
+            with socket.create_connection((host, port), timeout=0.4):
+                return "[::1]" if ":" in host else host
+        except OSError:
+            continue
+    return "127.0.0.1"
+
+
 def free(after: int) -> int:
     from .shell_tools import _port_busy
     mine = own()

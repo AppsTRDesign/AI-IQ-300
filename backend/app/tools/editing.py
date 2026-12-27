@@ -181,6 +181,35 @@ _CLOSE = re.compile(r"^[ \t]*(?:>{3,9} ?(?:REPLACE|UPDATED|NEW|AFTER)\b|>{5,9} ?
 _FENCE = re.compile(r"^[ \t]*```[\w.+-]*[ \t]*$")
 
 
+def tidy_blocks(body: str, text: str) -> str:
+    """The blocks with each marker on a line of its own. "x: 9;>>>>>>> REPLACE" and a block closed with "<<<<<<< REPLACE" were
+    taken for new text and the marker stood in the file (2026-12-26)."""
+    rows, out, new = body.replace("\r\n", "\n").split("\n"), [], False
+    if not any(_OPEN.match(r) for r in rows):
+        return body
+    for r in rows:
+        if m := re.match(r"^([ \t]*<{5,9} ?(?:SEARCH|ORIGINAL|OLD|FIND|BEFORE))\b[ \t]?(.*\S.*)$", r, re.I):
+            new = False
+            out += [m[1], m[2]] if m[2].strip() in text else [r]
+        elif new and re.match(r"^[ \t]*<{5,9} ?(?:REPLACE|UPDATED|NEW|AFTER|END)\b", r, re.I):
+            out.append(">>>>>>> REPLACE")
+            new = False
+        elif new and not _CLOSE.match(r) and (m := re.match(r"^(.*?[^\s>])[ \t]*>{5,9} ?(?:REPLACE|UPDATED|NEW|AFTER)[ \t]*$", r, re.I)):
+            out += [m[1], ">>>>>>> REPLACE"]
+            new = False
+        else:
+            new = True if _DIV.match(r) else False if _OPEN.match(r) or _CLOSE.match(r) else new
+            out.append(r)
+    return "\n".join(out)
+
+
+def block_chunks(body: str) -> list[str]:
+    """Each block from its opening marker to the next one."""
+    rows = body.replace("\r\n", "\n").split("\n")
+    at = [i for i, r in enumerate(rows) if _OPEN.match(r)]
+    return ["\n".join(rows[i:j]) for i, j in zip(at, [*at[1:], len(rows)])]
+
+
 def line_blocks(body: str) -> list[tuple[str, str]]:
     """SEARCH/REPLACE blocks read line by line. A block whose '>>>>>>> REPLACE' was left out ended at the NEXT block's
     closing marker with the regex: the next block's '<<<<<<< SEARCH ... =======' became replacement text and the edit
@@ -316,7 +345,7 @@ def apply_edit(text: str, old: str, new: str, replace_all: bool = False) -> tupl
     if count:
         if count > 1 and not replace_all:
             raise EditError(f"The snippet occurs {count} times. Add surrounding lines so it is unique, "
-                            "or set replace_all to change every occurrence.")
+                            "or set replace_all to change every occurrence." + _places(text, old))
         return text.replace(old, new) if replace_all else text.replace(old, new, 1), count if replace_all else 1
     # The snippet with its line ends written out as \\n (JSON escaped once too often): a correct edit was refused three
     # times (glm4.7-flash, 2026-12-22). Taken only when the file really holds the lines it stands for.
@@ -347,11 +376,64 @@ def apply_edit(text: str, old: str, new: str, replace_all: bool = False) -> tupl
             return text, len(found) if replace_all else 1
     # A model that retyped the snippet from memory (a quote changed, a word missing): one region that is almost the
     # same and clearly better than any other is the place. It looped on "not found" before.
+    if (part := _changed_part(text, old, new)) is not None:  # first: it touches the changed lines alone
+        return part, 1
     if (spot := _near_unique(text, old)) is not None:
         start, end = spot
         repl = _reindent(new.strip("\n"), old.strip("\n"), text[start:end])
         return text[:start] + repl + text[end:], 1
     raise EditError("The snippet was not found in the file." + _closest(text, old))
+
+
+def _places(text: str, old: str, limit: int = 4) -> str:
+    """Where a snippet that is not unique stands: each line number with the line above it, the one that tells them apart."""
+    rows, out, at = text.split("\n"), [], text.find(old)
+    while at >= 0 and len(out) < limit:
+        n = text.count("\n", 0, at)
+        above = next((f"{i + 1}: {rows[i].strip()[:120]}" for i in range(n - 1, -1, -1) if rows[i].strip(" \t{}")), "start of the file")
+        out.append(f"at line {n + 1}, below \"{above}\"")
+        at = text.find(old, at + len(old))
+    return " It stands " + "; ".join(out) + ". Begin the snippet with the line above the one you mean."
+
+
+def _changed_part(text: str, old: str, new: str) -> str | None:
+    """The lines a model left unchanged around its edit are only there to show the place. When one of them is wrong (a
+    closing </section> that really comes three lines later) the changed lines alone still name one place in the file: they are
+    replaced there. And a one-line snippet remembered wrongly while the new text repeats the real line: that line is the place.
+    Both only when the file holds the text exactly once (10 of 266 edits failed, most of them this way, 2026-12-25)."""
+    was, will = old.strip("\n").split("\n"), new.strip("\n").split("\n")
+    top = next((i for i, (a, b) in enumerate(zip(was, will)) if a.strip() != b.strip()), min(len(was), len(will)))
+    end = next((i for i, (a, b) in enumerate(zip(reversed(was), reversed(will))) if a.strip() != b.strip()), min(len(was), len(will)))
+    cuts = sorted(((i, k) for i in range(top + 1) for k in range(end + 1) if 0 < i + k < len(was) and i + k <= len(will)),
+                  key=lambda c: (c[0] + c[1], c[0]))
+    for i, k in cuts:
+        core = "\n".join(was[i:len(was) - k])
+        if len(core.strip()) < 12:
+            continue
+        hits = _find_lines(text, core, str.strip)
+        if len(hits) > 1:
+            continue
+        if hits:
+            a, b = hits[0]
+            return text[:a] + _reindent("\n".join(will[i:len(will) - k]), core, text[a:b]) + text[b:]
+    if len(was) == 1 and len(was[0].strip()) >= 12:
+        same = [x for x in will if len(x.strip()) >= 12 and difflib.SequenceMatcher(None, x.strip(), was[0].strip()).ratio() >= 0.7
+                and len(_find_lines(text, x, str.strip)) == 1]
+        if len(same) == 1:
+            a, b = _find_lines(text, same[0], str.strip)[0]
+            return text[:a] + _reindent("\n".join(will), same[0], text[a:b]) + text[b:]
+    return None
+
+
+def one_divider(old: str, new: str) -> str:
+    """A second ======= line inside the new text of a code file is a slip, not text: it is left out (and what stood before it, when
+    that is the old text written again)."""
+    rows = new.split("\n")
+    at = [i for i, r in enumerate(rows) if re.fullmatch(r"[ \t]*={7}[ \t]*", r)]
+    if len(at) != 1:
+        return new
+    before, after = rows[:at[0]], rows[at[0] + 1:]
+    return "\n".join(after if "\n".join(before).strip() == old.strip() else before + after)
 
 
 def _near_unique(text: str, old: str, need: float = 0.9) -> tuple[int, int] | None:
@@ -384,6 +466,10 @@ def _near_unique(text: str, old: str, need: float = 0.9) -> tuple[int, int] | No
     # from memory (a few lines missing) matched a window that stopped short of the real end: the rest of the old
     # code stayed below the new one and app.js had addTask / toggleDone twice (live).
     if _defs("\n".join(window)) != _defs(old) or not _same_line(window[0], want[0]) or not _same_line(window[-1], want[-1]):
+        return None
+    # A line of the file the old text does not know would be deleted without a word (<p>Alt</p> between the heading and
+    # </section>, 2026-12-25): then this is not a retyped snippet, and nothing is replaced.
+    if any(x.strip() and not any(_same_line(x, w) for w in want if w.strip()) for x in window):
         return None
     return spans[i][0], spans[i + size - 1][1]
 
@@ -438,19 +524,23 @@ SKIP_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp", ".pdf", ".
 MAX_FILE = 1_000_000
 
 
+# hidden folders people write themselves: "actions/checkout" was "in no file" while it stood in .github/workflows (2026-12-26)
+SEEN_HIDDEN = {".github", ".gitlab", ".circleci", ".husky", ".vscode", ".devcontainer", ".storybook", ".config"}
+
+
 def _walk(base: Path):
     """Files under base; dependency, build and hidden folders are pruned before descending (fast on big repos)."""
     if base.is_file():
         yield base
         return
     for d, dirs, files in os.walk(base):
-        dirs[:] = sorted(x for x in dirs if x not in IGNORED and not x.startswith("."))
+        dirs[:] = sorted(x for x in dirs if x not in IGNORED and (not x.startswith(".") or x in SEEN_HIDDEN))
         for f in sorted(files):
             yield Path(d) / f
 
 
 def search(root: Path, base: Path, query: str, regex: bool = False, glob: str = "", case: bool = False,
-           limit: int = 120) -> tuple[list[str], int, int]:
+           limit: int = 120, skipped: list | None = None) -> tuple[list[str], int, int]:
     """Lines matching query under base. Returns (lines 'path:line: text', files scanned, total matches)."""
     flags = 0 if case else re.I
     try:
@@ -462,6 +552,8 @@ def search(root: Path, base: Path, query: str, regex: bool = False, glob: str = 
     scanned = total = 0
     for p in _walk(base):
         if total > 2000 or scanned > 20000:
+            if skipped is not None:
+                skipped.append("the search stopped here, more files follow: narrow it with path or glob")
             break
         name = p.name.lower()
         if any(name.endswith(x) for x in SKIP_EXT):
@@ -471,6 +563,8 @@ def search(root: Path, base: Path, query: str, regex: bool = False, glob: str = 
             continue
         try:
             if p.stat().st_size > MAX_FILE:
+                if skipped is not None:
+                    skipped.append(f"{p.relative_to(base).as_posix() if p != base else p.name} is over 1 MB and was not searched")
                 continue
             data = p.read_bytes()
         except OSError:

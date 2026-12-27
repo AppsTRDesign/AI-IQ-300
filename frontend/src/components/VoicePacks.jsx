@@ -1,3 +1,4 @@
+import { dec } from "../lib/num";
 import { useState } from "react";
 import { AlertTriangle, Cpu, Download, Loader2, Play, Sparkles, Trash2 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
@@ -51,7 +52,7 @@ export default function VoicePacks({ voices, hardware, moods, onSaveMoods, onCha
             {v.emotion && <span className="rounded-md bg-pink-500/12 px-1.5 py-px text-[10px] text-pink-600 dark:text-pink-400">{t("vpk_emotion")}</span>}
           </div>
           <div className="mt-0.5 text-[11.5px] leading-snug text-muted">{t(`vpk_note_${pack}`)}
-            {!ready && <span className="text-subtle"> · {v.mb >= 1000 ? `${(v.mb / 1000).toFixed(1)} GB` : `${v.mb} MB`}</span>}
+            {!ready && <span className="text-subtle"> · {v.mb >= 1000 ? `${dec(v.mb / 1000, 1)} GB` : `${v.mb} MB`}</span>}
             {ready && <span className="text-subtle"> · {vs.map((x) => x.name.split(" · ")[1] || t("vpk_one_voice")).slice(0, 6).join(", ")}{vs.length > 6 ? ` +${vs.length - 6}` : ""}</span>}
           </div>
           {v.warn && <div className="mt-1 flex items-start gap-1 text-[11px] leading-snug text-amber-700 dark:text-amber-400"><AlertTriangle size={12} className="mt-px shrink-0" />{t(`vpk_warn_${v.warn}`)}</div>}

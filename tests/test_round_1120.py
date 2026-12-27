@@ -68,7 +68,8 @@ def test_an_edit_never_writes_conflict_markers(tmp_path):
     (tmp_path / "a.js").write_text("const a = 1;\nconst b = 2;\n", encoding="utf-8")
     body = "<<<<<<< SEARCH\nconst a = 1;\n=======\nconst a = 3;\n=======\n>>>>>>> REPLACE"
     r = asyncio.run(TOOLS["edit_file"].fn(_ctx(tmp_path), {"path": "a.js"}, body))
-    assert not r.ok and "=======" not in (tmp_path / "a.js").read_text(encoding="utf-8")
+    after = (tmp_path / "a.js").read_text(encoding="utf-8")  # the extra marker line is left out, the edit itself is made
+    assert r.ok and "=======" not in after and "const a = 3;" in after and "const b = 2;" in after
 
 
 # --- write_file guards ---------------------------------------------------------------------------------------------

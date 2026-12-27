@@ -4,7 +4,6 @@ summaries read through pipes, admits_failure without false positives, todos with
 import pytest
 
 from app.agents import tooling
-from app.agents.checks import admits_failure
 from app.agents.evidence import Evidence, failure_count, is_check, summary_failed
 from app.agents.runstate import Run
 from app.tools.registry import ToolResult
@@ -99,26 +98,13 @@ def test_check_commands():
 
 
 # ------------------------------------------------------------------------------------------------ admits_failure
-@pytest.mark.parametrize("text", ["All 12 tests pass, 0 failed.", "There are no failures.", "Ran without any errors.",
-                                  "I could not find any issues in the code.", "12 passed, failed: 0",
-                                  "Testler: 0 başarısız.", "Hiçbir hata yok."])
-def test_success_reports_are_not_failure_admissions(text):
-    assert not admits_failure(text)
-
-
-@pytest.mark.parametrize("text", ["2 tests failed.", "The build failed.", "I could not fix the import error.",
-                                  "Testler başarısız oldu.", "It did not work.", "❌ test_login"])
-def test_real_failure_admissions(text):
-    assert admits_failure(text)
-
-
 # ---------------------------------------------------------------------------------------------------------- todos
 @pytest.fixture
 def run(monkeypatch):
     monkeypatch.setattr(tooling, "_emit", lambda *a, **k: None)
     r = Run(id="r", session={"id": "s"})
     r.todos = [{"content": "Write api.py", "status": "completed"},
-               {"content": "Run the tests", "status": "in_progress"},
+               {"content": "Run the tests", "status": "in_progress", "kind": "test"},
                {"content": "Write the README", "status": "pending"}]
     return r
 

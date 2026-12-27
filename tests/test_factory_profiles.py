@@ -15,7 +15,7 @@ def test_factory_stages_in_the_active_language():
     items = factory.todos(lambda k, fb: {"ai_factory_qa": "QA ajanı: testler"}.get(k, fb))
     assert [i["stage"] for i in items] == factory.STAGES["web"]
     assert items[0]["status"] == "in_progress" and all(i["status"] == "pending" for i in items[1:])
-    assert items[5]["content"] == "QA ajanı: testler" and items[7]["content"].startswith("Release agent")
+    assert items[5]["content"] == "QA ajanı: testler" and items[7]["content"].startswith("Release: ZIP")
     for word in ("wsl_env action=site", "docs/SECURITY.md", "dist/", "advance=true"):
         assert word in factory.note("web", False)
     phone = factory.todos(lambda k, fb: fb, "app")

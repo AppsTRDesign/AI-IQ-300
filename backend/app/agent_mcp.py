@@ -43,6 +43,28 @@ def send(msg: dict) -> None:
     sys.stdout.flush()
 
 
+def news() -> None:
+    """Started by Claude Code after each of its steps and before it ends (hooks, cli_agents/claude.py): what teammates wrote to
+    it meanwhile goes into its context right there (2026-12-24, finding 477)."""
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
+    try:
+        event = json.loads(sys.stdin.read() or "{}")
+    except ValueError:
+        event = {}
+    end = event.get("hook_event_name") == "Stop"
+    if end and event.get("stop_hook_active"):  # it was held once: what comes now stays unread, and the app gives the part back with it
+        return
+    r = ask({"method": "call", "name": "team_news", "arguments": {"end": True} if end else {}})
+    text = (r.get("text") or "").strip() if r.get("ok") else ""
+    if not text:
+        return
+    if end:  # only what wants something of it comes here (team.wants): a wish of the user read in its last moment was lost (2026-12-26)
+        print(json.dumps({"decision": "block", "reason": text + "\nDo or answer this, then give your report again."}, ensure_ascii=False))
+        return
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}}, ensure_ascii=False))
+
+
 def main() -> None:
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8")
@@ -75,4 +97,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    news() if "--news" in sys.argv else main()

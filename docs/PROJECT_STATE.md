@@ -6,12 +6,14 @@
 A full-scale software development and command center: autonomous, multi-agent, working with local and cloud LLMs.
 
 ## Current State
-- **Date:** 2026-12-24
-- **Current version:** v1.7.5 (2026-12-24, `VERSION` and frontend package files).
+- **Date:** 2026-12-28
+- **Current version:** v1.7.7 (2026-12-28, `VERSION` and frontend package files).
 - **`eval/`:** the benchmark and test harness stays on the developer's computer only: it is never committed or shipped (2026-12-16). What it found is summarised in the version sections below.
-- **Active task:** none open. Every run-dependent benchmark finding is closed; F13 (whether two NVIDIA keys share one quota) can only be checked in the account. The 429 wait from the server (N2) is in place but not yet run live.
-- **Last release:** v1.7.5 (2026-12-24): real module switches, wide settings, the live card with thoughts (findings 378–459).
+- **Active task:** what v1.7.7 leaves open: findings 1233, 1360 and 1368, a real phone, the ngrok address itself, Kimi and MiniMax (NVIDIA did not answer). F13 (whether two NVIDIA keys share one quota) can only be checked in the account; the 429 wait from the server (N2) is in place but not yet run live.
+- **Last release:** v1.7.7 (2026-12-28): messages while the work goes on, documents with their own design, talking to the app (findings 809–1442). It also carries v1.7.6, which was not published on its own.
 - **Recent releases:**
+  - v1.7.7 (2026-12-28): messages while the work goes on, documents with their own design, talking to the app
+  - v1.7.6 (2026-12-25, not published on its own): the virtual office, pages checked by picture, nothing forgotten
   - v1.7.5 (2026-12-24): switches that work, wide settings, a live card with thoughts
   - v1.7.4 (2026-12-23): teams wait less, pictures never stop a task
   - v1.7.3 (2026-12-23): agent teams that learn and are measured
@@ -52,6 +54,29 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - toggle popovers, a drawing pad, folder upload and goal mode
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
+
+## v1.7.7 (2026-12-28): messages while the work goes on, documents with their own design, talking to the app
+
+- **Messages:** `agents/steering.py` (`news`, `reach`, `beside_team`) hands a message to a running CLI lead through the Claude Code hook (`agent_bridge.py`) or a tool result (`external_main.py`); "Read now" cuts a turn only without a team and after 20 s without a step.
+- **Stop:** `runstate.cut_step` closes the step and the members; `office._member` and `TaskBoard.jsx` do the same for old records.
+- **Lead rule:** `agents/lead_rule.py`, `fileplan.py`, `factory.py`: stage 1 is a short plan, shared files are the members', no returns (`team.LEAD_RETURNS = 0`), the lead tests and repairs at the end.
+- **CLI sessions** are kept while they work (`external_main.keep_place`), silence counts from the program's last line.
+- **Documents:** `docs_gen.py`, `tools/word_look.py`: own design (`plain`), `pages`, `add`; nested tables, boxes and SVG in Word.
+- **look_over** (`tools/look_tools.py`): called by the model; automatic opinions on pictures and pages were removed.
+- **Kits:** `skills/<name>/kit`, `agents/<name>/kit`, read through `catalog._parse` by every model path. Video programs: `video_packs.py`.
+- **Checks:** C# (`langserver._Csc`) and Dart; `code_links.py`, `code_place.py`.
+- **Evidence:** `docs/BULGULAR_2026-12-24.md` (809–1442), `docs/CANLI_KOSU_BULGULARI_2026-12-26.md` (runs 1–52). Open: 1233, 1360, 1368. Not tried: a real phone, macOS, and the new message path with the real Claude Code program.
+
+## v1.7.6 (2026-12-25): the virtual office, pages checked by picture, nothing forgotten
+
+- **Office:** `backend/app/office*.py` runs jobs, the calendar, meetings and talk (`office_talk.py`); `frontend/src/office/` draws the 3D scene only when something changes. Plan and measurements: `SANAL_OFIS_PLANI_2026-12-24.md`.
+- **Picture check:** `tools/pagewalk.py` (sites) and `tools/appwalk.py` (Android screens) take the pictures, `design()` asks the model that sees. The way: the maker, a second look, the manager. Over MCP it is `look_over`.
+- **Tools and thinking are decided in one place:** `families.py`; the call form is read from the model's own template. gpt-oss is written and read in its own format.
+- **Context:** the files a model wrote stay whole until its window is really full, after a change of model and in a team too.
+- **Code check:** PHP, Java, Kotlin, JavaScript, TypeScript, Python; 31 of 31 planted faults found, no false alarm in three large open projects.
+- **Shell:** stopping a process the model started itself needs no approval, closing every PHP by name is refused with the reason; background servers start apart in PowerShell too.
+- **About:** `content/pages.js` in eight languages; `docs/BULGULAR_2026-12-24.md` holds findings 460–808.
+- **Really tried:** cloud teams (NVIDIA, EVREN), Claude Code, gpt-oss 20B on this computer, MCP, the Android emulator. Last run: a three-page site, two people, 710 seconds, no failed tool call. Not tried: a real phone, the ngrok address, macOS.
 
 ## v1.7.5 (2026-12-24): switches that work, wide settings, a live card with thoughts
 

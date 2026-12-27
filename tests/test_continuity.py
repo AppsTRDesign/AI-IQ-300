@@ -48,13 +48,12 @@ def test_short_reasoning_is_not_carried():
     assert not o._carry_thinking(run, msgs) and len(msgs) == 1 and not run.no_think
 
 
-def test_a_streaming_provider_is_never_switched_to_the_text_protocol():
-    router.mark_streams_tool_args("probeprov:model-a")
-    assert router.streams_tool_args("probeprov:model-b")  # the provider's parser streams for all its models
-    router.disable_native_tools("probeprov:model-a", persist=True)
-    saved = json.loads(router._STREAM_TOOLS.read_text(encoding="utf-8")) if router._STREAM_TOOLS.exists() else []
-    assert "probeprov:model-a" not in saved
-    router._NO_NATIVE_TOOLS.discard("probeprov:model-a")
+def test_only_a_refusal_moves_a_model_to_the_text_protocol(monkeypatch):
+    monkeypatch.setattr(router, "get_provider", lambda name: type("P", (), {"native_tools": True})())
+    assert router.native_tools("nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b", {}) and router.native_tools("nvidia:some/new-model", {})
+    router.disable_native_tools("nvidia:some/new-model")
+    assert not router.native_tools("nvidia:some/new-model", {}) and router.native_tools("nvidia:some/other-model", {})
+    router._NO_NATIVE_TOOLS.discard("nvidia:some/new-model")
 
 
 def test_no_message_is_stored_for_a_deleted_chat():

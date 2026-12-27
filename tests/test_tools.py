@@ -56,8 +56,8 @@ def test_reading_a_repository_file_by_file_is_turned_into_one_download(tmp_path,
     ctx = _ctx(tmp_path)
     urls = [f"https://api.github.com/repos/me/app/contents/{p}" for p in ("", "app", "routes", "config")]
     results = [asyncio.run(TOOLS["fetch_url"].fn(ctx, {"url": u}, "")) for u in urls]
-    assert all(r.ok for r in results[:3])
-    assert not results[3].ok and "archive/HEAD.zip" in results[3].output
+    assert all(r.ok for r in results)
+    assert "git clone" in results[3].output and "git clone" not in results[2].output
     assert registry._github_repo("https://github.com/me/app/blob/main/x.php") == "me/app"
     assert registry._github_repo("https://github.com/me/app") == ""
 
@@ -94,7 +94,9 @@ def test_server_ports_are_read_from_the_command():
 
 def test_known_failures_get_their_real_alternatives():
     from app.agents.checks import error_playbook
-    assert "fetch_url" in error_playbook("wget : The term 'wget' is not recognized as the name of a cmdlet")
+    from types import SimpleNamespace
+    from app.tools.shell_tools import _missing_script
+    assert "fetch_url" in _missing_script(SimpleNamespace(root=Path(".")), "wget : The term 'wget' is not recognized as the name of a cmdlet")
     assert "list_dir" in error_playbook("Expand-Archive : The path 'main.zip' either does not exist")
     assert "another free port" in error_playbook("Error: listen EADDRINUSE: address already in use :::3000")
     assert error_playbook("everything worked") == ""

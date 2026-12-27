@@ -8,11 +8,11 @@ from ..hostinfo import CLI_PROBES
 SYSTEM = ("now", "os", "computer", "cpu", "cores_threads", "ram", "gpu", "vram", "drives", "app", "board")
 HARDWARE = ("cpu", "gpu", "ram", "board", "bios", "disks", "network", "monitors", "battery", "os",
             "system", "hostname", "vram", "volumes", "cores", "threads", "ram_total", "build", "driver")
-SOFTWARE = (*CLI_PROBES, "app", "working_folder", "shells", "cli_tools_on_path", "app_toolchain",
+SOFTWARE = (*CLI_PROBES, "app", "working_folder", "shells", "cli_tools_on_path", "app_toolchain", "tool_paths",
             "python_packages", "npm_global_packages", "mcp_servers", "android_kotlin_toolchain",
             "web_search", "media_services", "github", "skills", "agents", "commands", "models", "counts")
 MOBILE = ("android_sdk", "platforms", "build_tools", "emulator", "system_images", "avds", "gradle",
-          "jdk", "maestro", "kotlin")
+          "jdk", "maestro", "kotlin", "flutter", "tool_paths")
 HEALTH = ("app", "version", "access", "workspace", "disk", "providers", "pool", "mcp", "agents")
 ALIASES = {"processor": "cpu", "memory": "ram", "motherboard": "board", "net": "network",
            "sdk": "android_sdk", "model_pool": "pool", "mcp_servers": "mcp", "coding_agents": "agents",

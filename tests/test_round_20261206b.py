@@ -60,9 +60,9 @@ class _Run:
 
 
 def _todos():
-    return [{"content": "Bilgisayar donanım bilgilerini topla", "status": "in_progress"},
-            {"content": "PDF donanım raporunu hazırla (make_doc)", "status": "pending"},
-            {"content": "PDF dosyasını okuyup doğrula", "status": "pending"}]
+    return [{"content": "Bilgisayar donanım bilgilerini topla", "status": "in_progress", "kind": "research"},
+            {"content": "PDF donanım raporunu hazırla (make_doc)", "status": "pending", "kind": "doc"},
+            {"content": "PDF dosyasını okuyup doğrula", "status": "pending", "kind": "test", "check": "document"}]
 
 
 def test_verified_pdf_closes_its_check_item(monkeypatch):
@@ -97,8 +97,8 @@ def test_clean_browser_actions_verify_the_browser_test_item(monkeypatch):
     from app.agents import tooling
     from app.tools.registry import ToolResult
     monkeypatch.setattr(tooling, "_emit", lambda *a, **k: None)
-    run = _Run([{"content": "Uygulamayı localhost'ta çalıştır", "status": "completed"},
-                {"content": "Tarayıcıda test et", "status": "in_progress"}])
+    run = _Run([{"content": "Uygulamayı localhost'ta çalıştır", "status": "completed", "kind": "run"},
+                {"content": "Tarayıcıda test et", "status": "in_progress", "kind": "test", "check": "browser"}])
     ok = "clicked e3 \"Ekle\" -> http://localhost:8000/\n\nTab t1 · Liste"
     tooling._auto_todo(run, "browser_click", {"ref": "e3"}, ToolResult(True, ok), 3)
     assert run.todos[1]["status"] == "in_progress"  # one click is not a test yet
@@ -123,10 +123,10 @@ def test_tested_app_closes_start_test_and_vague_build_items(monkeypatch):
     from app.agents import tooling
     from app.tools.registry import ToolResult
     monkeypatch.setattr(tooling, "_emit", lambda *a, **k: None)
-    run = _Run([{"content": "index.html dosyasını oluştur", "status": "completed"},
-                {"content": "HTML, CSS ve JS dosyalarını birleştir", "status": "in_progress"},
-                {"content": "Uygulamayı localhost'ta başlat", "status": "pending"},
-                {"content": "Tarayıcıda test et ve hataları düzelt", "status": "pending"}])
+    run = _Run([{"content": "index.html dosyasını oluştur", "status": "completed", "kind": "build"},
+                {"content": "HTML, CSS ve JS dosyalarını birleştir", "status": "in_progress", "kind": "build"},
+                {"content": "Uygulamayı localhost'ta başlat", "status": "pending", "kind": "run"},
+                {"content": "Tarayıcıda test et ve hataları düzelt", "status": "pending", "kind": "test", "check": "browser"}])
     run.steps = []
     tooling._auto_todo(run, "start", {"command": "python -m http.server 8000"}, ToolResult(True, "started"), 3)
     assert run.todos[2]["status"] == "completed"
@@ -142,7 +142,7 @@ def test_a_stale_ref_stop_does_not_wipe_clean_clicks(monkeypatch):
     from app.agents import tooling
     from app.tools.registry import ToolResult
     monkeypatch.setattr(tooling, "_emit", lambda *a, **k: None)
-    run = _Run([{"content": "Tarayıcıda test et (ekle, tamamla, sil)", "status": "completed"}])
+    run = _Run([{"content": "Tarayıcıda test et (ekle, tamamla, sil)", "status": "completed", "kind": "test", "check": "browser"}])
     run.steps = []
     tooling._auto_todo(run, "browser_batch", {}, ToolResult(True, "1. type: typed \"x\"\n2. click: clicked \"Ekle\""), 3)
     run.todos[0].pop("verify", None)
@@ -160,7 +160,7 @@ def test_test_item_ticked_after_the_test_gets_the_browser_proof(monkeypatch):
     monkeypatch.setattr(tooling, "_emit", lambda *a, **k: None)
     run = _Run([{"content": "Dosyaları oluştur", "status": "in_progress"},
                 {"content": "JavaScript işlevleri", "status": "pending"},
-                {"content": "Localhost sunucusu başlat ve tarayıcıda test et", "status": "pending"}])
+                {"content": "Localhost sunucusu başlat ve tarayıcıda test et", "status": "pending", "kind": "test", "check": "browser"}])
     run.steps = []
     for _ in range(2):
         tooling._auto_todo(run, "browser_batch", {}, ToolResult(True, "1. type: typed \"a\"\n2. click: clicked \"Ekle\""), 3)
@@ -169,22 +169,6 @@ def test_test_item_ticked_after_the_test_gets_the_browser_proof(monkeypatch):
         t["status"] = "completed"  # the model's todo call
     tooling.browser_proof_on_tick(run)
     assert run.todos[2]["verify"] == "verified" and "verify" not in run.todos[0]
-
-
-def test_files_tick_the_items_named_by_their_language(monkeypatch):
-    # Nemotron 550B's list: none of these named a file, the model ticked nothing until the end
-    from app.agents import tooling
-    from app.tools.registry import ToolResult
-    monkeypatch.setattr(tooling, "_emit", lambda *a, **k: None)
-    run = _Run([{"content": "Proje klasörü ve dosyaları oluştur (index.html, style.css, app.js)", "status": "in_progress"},
-                {"content": "HTML yapısı ve localStorage entegrasyonu", "status": "pending"},
-                {"content": "CSS stilleri (modern, responsive)", "status": "pending"},
-                {"content": "JavaScript işlevleri (ekle, tamamla, sil, kaydet)", "status": "pending"},
-                {"content": "Localhost sunucusu başlat ve tarayıcıda test et", "status": "pending"}])
-    run.steps = []
-    for i, f in enumerate(("index.html", "style.css", "app.js")):
-        tooling._auto_todo(run, "write_file", {"path": f}, ToolResult(True, f"wrote {f}", {"path": f}), i + 1)
-    assert [t["status"] for t in run.todos] == ["completed"] * 4 + ["in_progress"]
 
 
 def test_page_error_points_at_the_line_in_the_project(tmp_path):

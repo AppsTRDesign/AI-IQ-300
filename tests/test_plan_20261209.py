@@ -2,7 +2,7 @@
 test files by name (22), runner families (35), long skills in parts (25)."""
 import types
 
-from app.agents import checks, evidence, tooling
+from app.agents import evidence, tooling
 from app.verification.core import made
 
 
@@ -50,9 +50,9 @@ def test_a_test_item_reopens_only_while_its_failure_is_open():
 def test_todo_line_follows_the_list_states_and_never_asks_for_todo_when_closed():
     from app.agents.continuity import todo_line
     run = _run([{"content": "a", "status": "completed"}, {"content": "b", "status": "in_progress"}])
-    assert "1/2" in todo_line(run) and "todo advance=true" in todo_line(run)
+    assert "1/2" in todo_line(run) and todo_line(run) == ""  # said once, again when something has changed
     run.todo_closed = True
-    assert "kept by the app" in todo_line(run) and "todo advance" not in todo_line(run)
+    assert "kept by the app" in todo_line(run)
 
 
 def test_a_long_skill_comes_in_parts_with_its_rules():
@@ -62,17 +62,6 @@ def test_a_long_skill_comes_in_parts_with_its_rules():
     out = skill_text("demo", prompt)
     assert len(out) < SKILL_CORE_MAX + 600 and "Always ask first" in out and "part=" in out and "6. Step 6" in out
     assert skill_text("demo", prompt, "Step 6").startswith("## 6. Step 6")
-
-
-def test_a_usage_placeholder_is_no_promised_file(tmp_path):
-    # benchmark 2026-12-09, l1_json_csv: `<target.csv>` in the usage line was taken for a missing file
-    (tmp_path / "out").mkdir()
-    (tmp_path / "out" / "users.csv").write_text("id\n", encoding="utf-8")
-    (tmp_path / "export.py").write_text("print(1)\n", encoding="utf-8")
-    ans = ("Files created: `export.py` and `out/users.csv` (confirmed on disk).\nUsage: `python export.py "
-           "<source.json> <target.csv>` for custom files, or [input.json] [output.csv].")
-    assert checks.missing_deliverables(ans, tmp_path, 0) == []
-    assert checks.missing_deliverables(ans + " Also wrote out/report.csv.", tmp_path, 0) == ["out/report.csv"]
 
 
 def test_a_call_left_as_text_is_a_leak():

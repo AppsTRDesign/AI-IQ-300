@@ -27,6 +27,8 @@ export default function SteerQueue({ sid }) {
               <CornerDownRight size={14} className="mt-[7px] shrink-0 text-accent rtl:-scale-x-100" />
               <div className="min-w-0 flex-1 py-1">
                 <p className="line-clamp-2 whitespace-pre-wrap break-words text-[13.5px] leading-snug" title={h.text}>{h.text}</p>
+                {(h.beside || h.said) && <p className="mt-1 whitespace-pre-wrap break-words border-s-2 border-accent/40 ps-2 text-[12.5px] leading-snug text-muted" dir="auto">{h.said || t("steer_beside")}</p>}
+                {h.said && <p className="mt-0.5 text-[11px] text-subtle">{t("steer_said")}</p>}
                 {h.attachments?.length > 0 && (
                   <p className="mt-0.5 flex items-center gap-1 truncate text-[11.5px] text-subtle"><Paperclip size={11} className="shrink-0" />{h.attachments.map((a) => a.name).join(", ")}</p>
                 )}

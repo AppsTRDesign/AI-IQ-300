@@ -43,7 +43,7 @@ READ_ONLY = [
 # MCP servers and dev servers (node), the user's other programs - and the task with it. A model that wanted to free a
 # port wrote "taskkill /f /im python.exe & python -m http.server 8080": the app died mid-task. Refused in every mode;
 # stopping one process by its id (or the stop tool for servers started here) stays possible.
-_RUNTIMES = r"(python[\d.]*w?|pythonw|py|pyw|node|nodejs|uvicorn|" + re.escape(Path(sys.executable).stem) + r")"
+_RUNTIMES = r"(python[\d.]*w?|pythonw|py|pyw|node|nodejs|php|uvicorn|" + re.escape(Path(sys.executable).stem) + r")"
 KILLS_APP = [
     rf"\btaskkill\b[^&|;\n]*/im\s+[\"']?{_RUNTIMES}(\.exe)?\b",
     rf"\b(Stop-Process|spps|kill)\b[^&|;\n]*-(Name|n|ProcessName)\s+[\"']?{_RUNTIMES}\*?\b",
@@ -85,7 +85,19 @@ def _match(patterns: list[str], text: str) -> list[str]:
 # The app's own key store and chat database: a command naming them (type data\secrets.json, sqlite3 aiiq.db) would
 # hand the user's API keys or every chat to the model and its provider. The file tools refuse them (resolve_in); a
 # command did not, so it is refused in every mode too.
-PROTECTED = [r"secrets\.json", r"aiiq\.db"]
+# the app's own two files: a project's client_secrets.json or config/secrets.json is the user's (2026-12-26)
+PROTECTED = [r"(?:^|[^\w\\/.-]|(?:^|[\s\"'=(])\.{1,2}[\\/])secrets\.json",
+             r"(?:\bdata|" + re.escape(Path(os.environ.get("AIIQ_DATA") or "data").name) + r")[\\/]+secrets\.json", r"aiiq\.db"]
+
+
+def _without_own_stops(text: str) -> str:
+    """`$p = Start-Process php ... -PassThru; ...; Stop-Process -Id $p.Id` ends only what the same command has started: that was
+    asked about like the end of a stranger's program, and a tidy check was turned down (2026-12-25)."""
+    for v in set(re.findall(r"\$(\w+)\s*=\s*Start-Process\b[^;|\n]*-PassThru", text, re.I)):
+        if len(re.findall(rf"\b{v}\b", text, re.I)) != len(re.findall(rf"\$\{{?{v}\b", text, re.I)) or len(re.findall(rf"\$\{{?{v}\}}?(?:\.\w+)?\s*[-+*/]?=", text, re.I)) != 1:
+            continue  # the name gets another process later on: nothing is taken for granted
+        text = re.sub(rf"\bStop-Process\s+(?:-Force\s+)?(?:-Id\s+|-InputObject\s+)?\$\{{?{v}\}}?(?:\.Id)?(?![\w.,])|\${v}\s*\|\s*Stop-Process\b(?!\s+-(?:Id|Name))", " ", text, flags=re.I)
+    return text
 
 
 def classify_command(text: str) -> tuple[str, list[str]]:
@@ -95,7 +107,7 @@ def classify_command(text: str) -> tuple[str, list[str]]:
         return "protected", hits
     if hits := kills_app(text):
         return "kills_app", hits
-    if hits := _match(DANGEROUS, text):
+    if hits := _match(DANGEROUS, _without_own_stops(text)):
         return "dangerous", hits
     if hits := _match(NETWORK, text):
         return "network", hits
@@ -144,6 +156,18 @@ def shown(p: Path, download: bool = False):
     return r
 
 
+def _own_folder(target: Path, base: Path) -> Path | None:
+    """The workspace's own long path, copied with a slip in it (...\\claude,s\\... for ...\\claude\\s\\...): the folder it
+    names does not exist, but its last part is this workspace's name. The model repeated the same path four times and was
+    turned away four times (finding 678); what stands behind the name is what it means."""
+    parts = target.parts
+    at = next((i for i in range(len(parts) - 1, 0, -1) if parts[i].lower() == base.name.lower()), 0)
+    if not at or Path(*parts[:at + 1]).exists():
+        return None
+    mine = base.joinpath(*parts[at + 1:]).resolve()
+    return mine if mine == base or base in mine.parents else None
+
+
 def resolve_in(base: Path, rel: str, allow_outside: bool = False) -> Path:
     """Resolve a path (following symlinks/junctions) and reject escapes from base unless allowed."""
     base = base.resolve()
@@ -187,16 +211,29 @@ def resolve_in(base: Path, rel: str, allow_outside: bool = False) -> Path:
         raise PermissionError(f"{rel} is a Linux path inside WSL, not a Windows file: read or change it with wsl_env "
                               "action=run (e.g. cat / tee), or work in the project folder")
     p = Path(rel)
+    # The project folder's own name written in front ("Ofis-2-67af/duyuru.txt" inside Ofis-2-67af): the lead says where the
+    # work is, the member writes it down as a path, and the files went into a second folder of the same name. A name that
+    # can be a code package (mysite/mysite) is left alone, and so is a folder that is really there.
+    if not p.is_absolute() and p.parts and p.parts[0].lower() == base.name.lower() and not base.name.isidentifier() \
+            and not (base / p.parts[0]).exists():
+        p = Path(*p.parts[1:])
     target = (p if p.is_absolute() else base / p).resolve()
+    if p.is_absolute() and target != base and base not in target.parents:
+        target = _own_folder(target, base) or target
     if not allow_outside and target != base and base not in target.parents:
-        raise PermissionError(f"Path escapes workspace: {rel}")
+        raise PermissionError(f"Path escapes workspace: {rel}. Only {base} is open: write the path from there on, e.g. {p.name or 'index.html'}, for a trial file too")
     from .config import DATA_DIR
     if target.name in ("secrets.json", "aiiq.db") and target.parent == DATA_DIR.resolve():
         raise PermissionError(f"Protected app file (API keys / chat database): {rel}")
     return target
 
 
+SCRATCH: set[Path] = set()  # the temporary folders the app gave to running tasks (tools/task_scratch.py)
+
+
 def decide_file_write(target: Path, workspace: Path, mode: str) -> Decision:
+    if any(s in target.parents for s in SCRATCH):
+        return Decision("ask" if mode == "ask" else "allow", "write")
     if ".session" in target.parts:  # the chat's own record (messages, summaries): written by the app only
         return Decision("deny", "session-record", [str(target)])
     ws = workspace.resolve()
@@ -208,7 +245,10 @@ def decide_file_write(target: Path, workspace: Path, mode: str) -> Decision:
 SAFE_ENV_KEYS = {"PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "TEMP", "TMP",
                  "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMFILES",
                  "PROGRAMFILES(X86)", "PROGRAMDATA", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE",
-                 "HOME", "LANG", "TERM", "OS", "PHPRC", "NODE_PATH"}  # PHPRC / NODE_PATH: set by toolchain.py
+                 "HOME", "LANG", "TERM", "OS", "PHPRC", "NODE_PATH",  # PHPRC / NODE_PATH: set by toolchain.py
+                 # the C# module (toolchain.setup_paths): without them every first dotnet command printed its welcome and
+                 # telemetry text to the model, and a built .exe did not find the app's own runtime
+                 "DOTNET_ROOT", "DOTNET_NOLOGO", "DOTNET_CLI_TELEMETRY_OPTOUT"}
 
 
 VENV_BIN = str(Path(sys.executable).parent) if sys.prefix != sys.base_prefix else ""

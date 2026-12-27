@@ -101,8 +101,8 @@ Filename: "{app}\install.bat"; WorkingDir: "{app}"; Description: "{cm:RunWizard}
 
 [UninstallRun]
 ; the running app (launcher.py writes data\app_control.json with its PID) is stopped so its files can be removed; the emptied control
-; file tells the process behind "Run in the background" not to start it again, and its sign-in entry goes too
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""try {{ $c = Get-Content -Raw '{app}\data\app_control.json' | ConvertFrom-Json; Set-Content '{app}\data\app_control.json' '{{}'; Stop-Process -Id $c.pid -Force } catch {{}; Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' 'AI IQ 300' -ErrorAction SilentlyContinue"""; Flags: runhidden; RunOnceId: "StopApp"
+; file tells the process behind "Run in the background" not to start it again, and its sign-in entry goes too; so do the AIQ_* variables
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""try {{ $c = Get-Content -Raw '{app}\data\app_control.json' | ConvertFrom-Json; Set-Content '{app}\data\app_control.json' '{{}'; Stop-Process -Id $c.pid -Force } catch {{}; Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' 'AI IQ 300' -ErrorAction SilentlyContinue; Push-Location '{app}\backend'; & '{app}\.venv\Scripts\python.exe' -m app.tool_homes --remove"""; Flags: runhidden; RunOnceId: "StopApp"
 
 [UninstallDelete]
 ; what setup made next to the app (not in this package): rebuilt by the wizard on a new install

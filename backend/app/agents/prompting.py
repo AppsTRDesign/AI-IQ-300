@@ -22,8 +22,8 @@ from .checks import *  # noqa: F401,F403
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:  # annotations only (runstate imports this module's neighbours)
     from .runstate import Run  # noqa: F401
-from .prompts import LOCAL_CORE, LOCAL_GOOGLE, LOCAL_PROTOCOL, LOCAL_PROTOCOL_OWN, OWN_FORMS, LOCAL_SKILLS, HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, SCREENSHOT_RULE, ENV_SECTION, WORKDIR_LINE, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import error_playbook, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, CORE_TOOLS, LOCAL_CORE_TOOLS, GROUP_TOOLS, GROUPED, FENCE, CMD_START, FILE_NAME, ANNOUNCE, PROMISE, is_promise, is_announcement, ACTION_ECHO, CLAIMED_FILE, _shown_files, missing_deliverables, FOREIGN_SCRIPT, LATIN_LANGS, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .prompts import ONE_TRY, LOCAL_CORE, LOCAL_GOOGLE, LOCAL_PROTOCOL, LOCAL_PROTOCOL_OWN, OWN_FORMS, LOCAL_SKILLS, HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, SCREENSHOT_RULE, ENV_SECTION, WORKDIR_LINE, WEB_RULES, TAG_PROTOCOL  # noqa: F401
+from .checks import error_playbook, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, CORE_TOOLS, LOCAL_CORE_TOOLS, GROUP_TOOLS, GROUPED, FENCE, CMD_START, FILE_NAME, ACTION_ECHO, CLAIMED_FILE, FOREIGN_SCRIPT, LATIN_LANGS, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 from .continuity import _short_desc  # noqa: F401
 
 
@@ -176,13 +176,16 @@ def _parse_mentions(text: str) -> tuple[str | None, list[str], str]:
     found, used = [], []
     def select(match):
         prefix, name = match.groups()
+        if prefix == "@" and name not in agents and name in skills.old:  # an agent whose work a skill does now (@prompt-wizard)
+            prefix = "/"
         entries, selected = (agents, found) if prefix == "@" else (skills, used)
-        if name not in entries:
+        name = entries.old.get(name, name)
+        if name not in entries and (prefix == "@" or not catalog.called(name)):
             return match.group()
         if name not in selected:
             selected.append(name)
         return ""
-    clean = re.sub(r"(?<!\S)([@/])([\w-]+)(?=\s|$)", select, text)
+    clean = re.sub(r"(?<!\S)([@/])([\w-]+(?:/[\w-]+)?)(?=\s|$)", select, text)
     role = found[0] if found else None
     return role, used, clean.strip() or text
 
@@ -191,10 +194,9 @@ BROWSER_GUIDE = (
     "# Browser agent\n"
     "browser_* tools open a real, visible browser window (its own profile keeps the user's sign-ins between tasks) "
     "to act on a website like a person: browser_navigate opens a page and returns it as a tree of elements with "
-    "refs ([e12]); browser_click/browser_type/browser_key/browser_form act on a ref; browser_snapshot/browser_find "
-    "read the page again (always re-read after an action that changes the page, never assume it worked); "
-    "browser_batch runs several predictable steps at once. Use them to test a site or local app as a real user "
-    "would (fill a form, click through, check the result), or to work inside an app the user is signed into. Never "
+    "refs ([e12]); browser_click/browser_type/browser_key/browser_form act on a ref or a label, browser_batch on many. "
+    "Plan the whole flow first, then send it in ONE call: browser_batch for opening a page, filling, clicking, waiting for a text and going on; browser_form with url and submit for one form. Every call already returns the page after its last step, so never read a page again that you have just been shown, and never send one click or one field per reply. "
+    "Use them to act on other people's sites and to see what the user asks you to look at (a site you built yourself is tested the way the working rules say: once, at the end), or to work inside an app the user is signed into. Never "
     "try to solve a CAPTCHA or bot check: call browser_handoff - the user solves it in the window and the task "
     "continues by itself as soon as it is done. Never type a card number on a real site. Passwords and risky buttons "
     "(send/delete/publish/sign up): on the site the user's request names in Full access mode (e.g. 'sign me up on "
@@ -215,14 +217,13 @@ BROWSER_GUIDE_MCP = (
     "\"browser_type\", \"target\": \"e2\", \"text\": \"Milk\"}, {\"tool\": \"browser_click\", \"target\": \"e3\"}]. "
     "browser_snapshot reads the page again; browser_console_messages lists console errors; browser_wait_for "
     "text=/textGone=/time= waits. A ref that is gone after your own delete/close click means that click WORKED. "
-    "Test a local app as a real user would: add, edit, delete, check the result in the snapshot. Never solve a CAPTCHA "
-    "or type a card number or a password on a real site: stop and ask the user. For plain information prefer "
+    "Never solve a CAPTCHA or type a card number on a real site: ask the user. A password the user gave for the site is typed there. For plain information prefer "
     "research/fetch_url/web_search.")
 BROWSER_GUIDE_MCP_LEAN = (
     "# Browser agent (Playwright)\n"
     "browser_navigate returns the page with refs; act with browser_click/browser_type target=<ref>, "
     "browser_press_key key=...; browser_batch steps=[...] for several steps; a ref gone after your delete click = it "
-    "worked. Never solve a CAPTCHA or type cards/passwords: ask the user.")
+    "worked. Never solve a CAPTCHA or type cards: ask the user; a password the user gave for the site is typed there.")
 
 
 def browser_guide(lean: bool) -> str:
@@ -292,7 +293,7 @@ def roster(model_id: str, via: str = "") -> str:
         lines.append("- external_agent: one subscription agent, mode=read or write, wait=false for background work. "
                      "Never start their programs with run.")
     lines.append("- list_models: live quota and measured speed, to choose by.\n"
-                 "Afterwards YOU check the results (read the files, run the tests) and say which member did which part, "
+                 "Afterwards say which member did which part, "
                  "exactly as the tool results list them; never do a member's part yourself and call it teamwork.")
     return "\n".join(lines)
 
@@ -308,33 +309,114 @@ def _record(member: str) -> str:
         key = f"{REGISTRY[member].pid}:{model}"
     rows = modelstats.best_kinds(key)[:4]
     text = ", ".join(f"{k} {g}" for k, g, _ in rows) or (modelstats.brief("", REGISTRY[member].pid) if member in REGISTRY else "")
-    return f" (measured: {text})" if text else ""
+    if pace := (modelstats.all_stats().get(key) or {}).get("tps"):
+        text += (", " if text else "") + f"writes {round(pace)} tokens/s"
+    return f" (measured: {text})" if text else " (no record yet)"
 
 
-def team_mode_note(members: list[str], lead: str, via: str = "") -> str:
-    """Multi-agent mode (+ menu) for this request: split it over the chosen members, the lead excluded."""
-    me = None
+_CYCLE = ("what the app has opened, checked or made needs no second look. When the work does something (takes, stores, counts, sends) and nobody has tried that, " + ONE_TRY
+          + ". The members hand their parts over to you; nothing goes back to them. In the end you go over the whole project: every file asked for is there "
+          "and they fit together, and what is wrong you put right yourself; then you hand it over and say by name who did what")
+
+
+def _who_made(ctx) -> str:
+    """Who of the team made what in this chat before. The lead of a second task did not know it any more and did the work itself (2026-12-25)."""
+    from . import lead_rule
+    made: dict[str, dict[str, None]] = {}
+    for m in lead_rule.start(ctx):
+        for f in m.get("files") or []:
+            f = f if isinstance(f, str) else str((f or {}).get("path") or "")
+            if f and (ctx.root / f).is_file():
+                made.setdefault(str(m.get("name") or m.get("agent") or m.get("model") or m.get("title")), {})[f] = None
+    return ("\n[Who made what in this chat so far:\n" + "\n".join(f"- {n}: {', '.join(list(fs)[:14])}" for n, fs in list(made.items())[:8])
+            + "\nA new wish is new work for the team, a small one too: it goes to whoever made the files it changes (their name in \"agent\"), with ONE team call as your first step. You hand out; at the end you go over "
+              "the whole and put right yourself what is wrong.]") if made else ""
+
+
+def team_mode_note(ctx, opts: dict, lead: str, via: str = "") -> str:
+    text = _mode_note(ctx, opts, lead, via) + _who_made(ctx)
+    if not opts.get("factory_mode"):
+        return text
+    after = "right after stage 1 (one short plan document, nothing else)"  # the factory's own order: two notes said two different first steps
+    return text.replace("at once, as your first step", after).replace("as your first step", after)
+
+
+def _mode_note(ctx, opts: dict, lead: str, via: str = "") -> str:
+    """Multi-agent mode (+ menu, the office) for this request: the chosen members, the lead excluded. What the team tool must
+    know of the choice stays with ctx (team.run_team)."""
+    members = [str(x) for x in opts.get("team_members") or []]
+    ctx.team_choice = members
     from .. import external_agents as ext
+    if opts.get("team_people"):
+        from .. import office_team
+        if staff := office_team.usable(office_team.chosen(opts["team_people"], opts.get("team_as"), ctx.lang), lead):
+            ctx.team_people = staff
+            ctx.team_choice = [p["agent"] for p in staff] if all(p["agent"] for p in staff) else []
+            can = {p["id"] for p in office_team.usable(office_team.people(), lead)}
+            out = [f"{p['name']} ({'its program is switched off' if office_team._program(p['agent']) not in ext.enabled() else 'works with ' + p['agent'] + ', the model that leads this task: one cannot do both'})"
+                   if office_team._program(p["agent"]) else f"{p['name']} (a model of this computer only leads)"
+                   for p in office_team.people() if p.get("on", True) and p["id"] not in can]
+            return _people_note(staff, bool(opts.get("team_all")), via) + office_team.others_here((getattr(ctx, "owner", "") or "").split(":")[0]) + \
+                (f"\n[{', '.join(out)}: in the user's team, but not free for this task. When the user "
+                 "named them, somebody else does the part and your answer gives that reason in plain words.]" if out else "")
+    me = None
     from ..llm import router
     if m := ext.main_agent(lead):
         me = m[0]
-    members = [x for x in members if x and x != lead and x != me][:6]
+    # a local model only leads. The lead's own model stays when the user ticked it: taken out, one model was left for four parts at once (15 tokens/s each, 2026-12-25)
+    members = [x for x in members if x and x != me and not router.is_local(x)][:6]
     if not members:
         members = [e["model"] for e in router.pool() if e["model"] != lead][:6] + [a for a in ext.enabled() if a != me]
         who_all = "; ".join(x + _record(x) for x in members)
         members = []
     else:
         who_all = ""
-    who = ("; ".join(x + _record(x) for x in members) + ". Put each one in a part's \"agent\" field and give every one of them a part when the "
-           "work allows") if members else \
+    who = ("; ".join(x + (" (your own model, working as a member of its own)" if x == lead else "") + _record(x) for x in members) + ". Put each one in a part's \"agent\" field and give every one of them a part when the "
+           # two models ticked: the lead made two parts, and one member had twelve pages to write one after the other (2026-12-25)
+           "work allows. One model can do several parts at the same time, each as a member of its own: how many parts there are (up to six) follows from the work, not from the number of models. "
+           "Parts of about the same size end together, so pages or modules that do not need each other's result are parts of their own") if members else \
         (who_all or "the multi-model pool and the enabled Codex / Claude Code / Antigravity agents") + " (agent field: model id, codex, claude or agy)"
     return ("[Multi-agent mode: split this request into parts and hand them out with ONE team call"
-            + (f" (the team tool of {via})" if via else "") + ": parts that "
-            "can run at the same time touch different files; a part that needs another's result names it in \"after\". Decide the "
-            "names two parts share (files, functions, fields) and write them into both tasks, and set each part's \"kind\": give "
-            f"a kind of work to the member with the better record in it. Members: {who}. You lead and you are not a member: after the team, read every report and "
-            "the files, check the result yourself (run / open / test), fix what is missing, then say which member did "
-            "what.]")
+            + (f" (the team tool of {via})" if via else "") + ", as your first step. The members write the files, not you: what your rules say about writing the files of a work yourself does not count in this mode. Parts that "
+            "can run at the same time touch different files; a part that needs another's result names it in \"after\". Nobody waits for common files: write "
+            "the file plan first, in each part's \"files\" (every file has one owner; what it gives to the others, exact enough to be used unseen; which files it uses) and what belongs to no file in \"shared\", then all start together; name in \"skill\" the listed skill whose purpose is a part's goal, and set each part's \"kind\": give "
+            f"a kind of work to the member with the better record in it, the part the others wait for to the quickest one with a good record, and the smallest part to the slowest writer: the user waits for whoever ends last. Members: {who}. " + _mcp_note().lstrip() + f" You lead and you are not a member: after the team, read every report; "
+            f"{_CYCLE}.]")
+
+
+def _mcp_note(p: dict | None = None) -> str:
+    """The connected MCP servers for the lead who hands work out: only when there are any."""
+    from .. import mcp_client
+    have = mcp_client.ready_servers()
+    return (" Name in \"mcp\" the connected MCP servers a part works with (" + ", ".join(have[:20]) + "): what each does stands in your MCP list.") if have else ""
+
+
+def _own_servers(names) -> str:
+    """A person's MCP servers as the lead may count on them: a part was built on one that was not connected (2026-12-26)."""
+    from .. import mcp_client
+    names = list(names or [])
+    on = mcp_client.servers_named(names)
+    off = mcp_client.servers_unknown(names)
+    return (f". MCP servers: {', '.join(on)}" if on else "") + (f". Not connected now: the MCP server {', '.join(off)} (do not plan with it; tell the user when the work needed it)" if off else "")
+
+
+def _people_note(staff: list[dict], everyone: bool, via: str) -> str:
+    """The same for a team of people the user named (the office)."""
+    who = "\n".join(f"- {p['name']}" + (f", {p['job']}" if p.get("job") else "") + f": works with {p['agent'] or 'a pool model'}{_record(p['agent'])}"
+                    + (f". Duties: {'; '.join(p['duties'])[:400]}" if p.get("duties") else "")
+                    + (f". Skills: {', '.join(p['skills'])}" if p.get("skills") else "")
+                    + _own_servers(p.get("mcp"))
+                    + (f". {' '.join(p['note'].split())[:200]}" if p.get("note") else "") for p in staff)
+    return ("[You lead the user's own team; you are not a member of it. Your first step is ONE team call"
+            + (f" (the team tool of {via})" if via else "") + ", at once: \"agent\" holds only the person's name, the part goes to the person whose role it is. "
+            "Divide the file tree so that all is ready soonest: what can be written side by side goes to different people, what would only wait for another file stays in one hand, the longest part goes to whoever writes fastest"
+            + (", and everybody listed gets a part when the work allows. " if everyone else "; nobody has to get a part. ")
+            + "Parts that run at the same time go to different people and different files. Every file has one owner in \"files\" with what it gives to the others; what belongs to no file stands in \"shared\", so nobody waits; "
+            "\"after\" names only the part whose finished file or result is needed: the app starts the waiting one the moment those files are there and tells them. A part for testing only when the work does something that can go wrong. Set \"kind\", and \"skill\" when a listed one is made for the part." + _mcp_note()
+            + " A task says what is wanted, not how it is written.\nThe team:\n" + who
+            + "\nThe office tool calls a meeting when a choice is open, puts further tasks on the board and plans work for later."
+            + "\nWhile they work you lead: the app brings you every part that ends; look at it against its task at once, send back what is wrong, and tell those it concerns what they need to know."
+            + f"\nAfter the team, read the reports; {_CYCLE}.]")
 
 
 _CLOCK: dict[str, tuple[float, str]] = {}
@@ -413,6 +495,8 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
         parts.append("# Agents (the user calls one with @name; you may give a part of the job to the specialist it "
                      "needs with the team tool, role=NAME - only when it clearly fits): "
                      + "; ".join(f"@{k} ({v.get('title_en') or v['title']})" for k, v in roles.items()))
+    elif roles and (tools is None or not tools or "need_tools" in tools):  # lean: the names alone, so a slow model knows them too (1383)
+        parts.append("# Agents (@name; a team member takes one with role=NAME): " + ", ".join(roles))
     role_prompt = agents.get(role, agents.get(DEFAULT_ROLE, {})).get("prompt")
     base_prompt = agents.get(DEFAULT_ROLE, {}).get("prompt")
     if role == "debugger" and base_prompt and role_prompt and role_prompt != base_prompt:
@@ -517,17 +601,17 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
               "the expected output. If no skill's purpose is the goal, use none (a word in the request is not a reason). "
               "The user can also force one with /name.\n")
     if available and local:
-        parts.append(LOCAL_SKILLS + ", ".join(available))
+        parts.append(LOCAL_SKILLS + ", ".join(catalog.skill_list(short=True)))
         sizes["skills"] = tokens.count(parts[-1])
     elif available and lean and (tools is None or "use_skill" in tools):
         # lean: the names only (they say the purpose: web-report, flowchart, code-review ...). The 30 descriptions
         # were ~640 tokens of every request, minutes of prompt reading per task for a CPU model.
-        parts.append(choose + "Skills: " + ", ".join(available))
+        parts.append(choose + "Skills: " + ", ".join(catalog.skill_list(short=True)))
         sizes["skills"] = tokens.count(parts[-1])
     elif available and not lean and (tools is None or "use_skill" in tools or not tools):
         # F11 (FINDINGS3): 100 characters per purpose, not 160 - the first request of every task is read fresh
         # (982 -> ~720 tokens for 30 skills); the purpose stays in the first sentence, use_skill gives the rest.
-        parts.append(choose + "\n".join(f"- {k}: {_short_desc(v, 100)}" for k, v in available.items()))
+        parts.append(choose + "\n".join(f"- {x}" for x in catalog.skill_list()))
         sizes["skills"] = tokens.count(parts[-1])
     # Everything above is the same for every task of this chat (same model, role, protocol and core tools); from here
     # on it changes per request (opened tool groups, rules picked by the request, clock, files, ledger, plan...).
@@ -553,6 +637,8 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
         from .. import places
         at = places.of_chat(project, session_id, root)
         parts.append(places.section(at, root) if at else stable(hostinfo.shell_line()))
+        if not at and (here := hostinfo.here_line()):
+            parts.append(here)
     parts.append(workdir)
     if environment_note:
         parts.append(environment_note)
@@ -578,7 +664,7 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
             parts.append(mem_block)
             sizes["notes"] = sizes.get("notes", 0) + tokens.count(parts[-1])
     if project:
-        parts.append("# Project files\n" + workspace.summarize_tree(root, 30 if lean else 60))
+        parts.append("# Project files\n" + workspace.summarize_tree(root, 30 if lean else 120))
         # lean (local, small windows): a short map; others: room for a whole small project's names and parameters
         code_map = project_map(root, 1800 if lean else 9000)
         if code_map:  # where things are defined: search_code / symbols / read_file lines=... go straight there
@@ -607,7 +693,7 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
     elif state.exists():  # chats from before the ledger (v0.18.7)
         parts.append("# Session state\n" + state.read_text(encoding="utf-8", errors="replace")[:900 if lean else 2000])
         sizes["state"] = tokens.count(parts[-1])
-    skills = catalog.skills()
+    skills = {s: k for s in skill_names if (k := catalog.called(s))}
     skill_parts = [f"# Active skill /{s}: {skills[s]['title']} (the user invoked it for the latest request; "
                    f"apply these instructions to that request)\n{skills[s]['prompt']}" for s in skill_names if s in skills]
     skill_parts += [f"# Also invoked agents\n## @{a}: {agents[a]['title']} (do its part of the latest request)\n"

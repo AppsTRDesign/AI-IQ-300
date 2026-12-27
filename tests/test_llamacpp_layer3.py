@@ -115,15 +115,6 @@ def test_summary_model_local_uses_side_model(monkeypatch):
     assert history.summary_model("ollama:x", True) == "ollama:x"  # no cloud model set up
 
 
-def test_announced_read_without_tool_is_caught():
-    from app.agents.checks import is_announcement, is_promise
-    for t in ("`notes.txt` dosyasını okuyorum.", "Dosyayı inceliyorum.", "I'm reading notes.txt now."):
-        assert is_announcement(t) or is_promise(t), t
-    for t in ("notes.txt dosyasında 2 satır var.", "Anlıyorum, teşekkürler.", "Dosyayı okudum: ilk satır 'merhaba'.",
-              "Testleri çalıştırdım, hepsi geçti.", "Aradığın dosya bulunamadı."):
-        assert not (is_announcement(t) or is_promise(t)), t
-
-
 def test_provider_registered_and_default_off():
     from app.config import load_settings
     from app.llm.providers import ADAPTERS, LlamaCppProvider

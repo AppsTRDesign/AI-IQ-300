@@ -6,7 +6,7 @@ title_en: Website test
 description: Tests a live or local website end to end in a real browser (pages, links, forms, sign-up/login, console errors, mobile layout, speed) and writes a bug report with screenshots.
 description_tr: Canlı veya yerel bir siteyi gerçek tarayıcıda uçtan uca test eder (sayfalar, bağlantılar, formlar, üyelik/giriş, konsol hataları, mobil görünüm, hız) ve ekran görüntülü hata raporu yazar.
 description_en: Tests a live or local website end to end in a real browser (pages, links, forms, sign-up/login, console errors, mobile layout, speed) and writes a bug report with screenshots.
-tools: browser_navigate, browser_snapshot, browser_find, browser_click, browser_type, browser_form, browser_key, browser_scroll, browser_wait, browser_tabs, browser_screenshot, browser_inspect, browser_batch, browser_handoff, browser_check, web_screenshot, fetch_url, start, run, write_file, make_doc, todo
+tools: browser_navigate, browser_snapshot, browser_find, browser_click, browser_type, browser_form, browser_key, browser_scroll, browser_wait, browser_tabs, browser_screenshot, browser_inspect, browser_batch, browser_handoff, browser_check, web_screenshot, fetch_url, start, run, write_file, make_doc, todo, look_over
 title_de: Website-Test
 description_de: Testet eine öffentliche oder lokale Website durchgehend in einem echten Browser (Seiten, Links, Formulare, Registrierung/Anmeldung, Konsolenfehler, mobiles Layout, Geschwindigkeit) und schreibt einen Fehlerbericht mit Screenshots.
 title_fr: Test de site web
@@ -27,19 +27,20 @@ List the flows to test from the request: home, navigation, key pages, search, fo
 (stop before paying), language switch, 404 page. A local project: start it first (start), then test its URL.
 
 ## 2. Crawl and check (fast, no browser)
-Collect same-site links from the home page and check them in one script (`run` with shell=python, httpx, 10 parallel,
-HEAD then GET): status code, redirect chains, response time, missing title/description, broken images.
+`crawl.py <url>` (under Ready tools) walks the whole site in one call: every page, link, picture, style and script, with
+status, redirect chains, time, missing or duplicate titles and descriptions, http:// parts on https. Its FAULTS list is the bug list.
 
 ## 3. Real browser flows
 For every flow: browser_navigate, read the page once (browser_snapshot), plan the steps, then
 run the whole flow in ONE browser_batch with a wait for what proves it worked (a message, a new URL, an
-element). Use the available console and network tools for diagnostics after a failure. Sign-up and login on the user's own site: allowed with the data the user gave (in full access the
+element). A flow on a phone or tablet: browser_navigate with device=mobile or device=tablet gives the tab that width (the menu button, the narrow form), device=desktop gives it back. Use the available console and network tools for diagnostics after a failure. Sign-up and login on the user's own site: allowed with the data the user gave (in full access the
 password field is filled too). If the page requires human input, use handoff when available or ask the user to complete the step in the visible browser. Never pay, never send
 real messages to other people.
 
 ## 4. Layout and speed
-browser_check (or web_screenshot) at desktop 1440 px and mobile 390 px: overflow, overlapping text, unreadable
-contrast, buttons out of reach. Report load timing when the active engine provides it.
+`look_over` opens every page at computer, tablet and phone size and measures overflow, contrast, small text, broken parts
+and script errors, each tied to its file and line (see=true adds a vision model's look). `speed.py <url>` and `speed.py <url> --phone`
+give the real load numbers (LCP, CLS, TBT), the heaviest files, oversized pictures and what blocks the first paint.
 
 ## 5. Report
 make_doc (pdf or html) or a Markdown answer: summary score, a table of bugs (severity, page, steps to reproduce,

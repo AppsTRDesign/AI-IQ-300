@@ -306,6 +306,22 @@ def _args(name: str, args: dict, body: str) -> dict:
     return a
 
 
+def _sign_in(ctx, name: str, a: dict, text: str) -> None:
+    """What was typed last on a page of the task's own site, kept when the next page comes: the look at the pages tries it as a sign-in on
+    its copy of the site and drops it when it is none."""
+    from . import pagewalk
+    from .browser import is_local
+    url = (PAGE_URL.search(text) or [None, ""])[1]
+    at, words = _state.get("typed") or ("", [])
+    if name in ("browser_fill_form", "browser_type"):
+        new = [str(f.get("value") or "") for f in a.get("fields") or [] if isinstance(f, dict) and f.get("type") == "textbox"] or [str(a.get("text") or "")]
+        words = [*words, *(w for w in new if w)][-2:]
+        at = at or url
+    if url and at and url != at and len(words) == 2 and is_local(at):
+        pagewalk.door(ctx.root, at, {"#0": words[0], "#1": words[1]})
+    _state["typed"] = (url, []) if url and url != at else (at or url, words)
+
+
 async def call(ctx, name: str, args: dict, body: str = "") -> ToolResult:
     from .. import mcp_client
     from .browser import is_local
@@ -327,6 +343,8 @@ async def call(ctx, name: str, args: dict, body: str = "") -> ToolResult:
         # opens in the built-in engine instead of failing the task (big test 2026-12-08, B1)
         return await _to_builtin(ctx, name, a, body, "it does not open file: pages")
     text = await _enrich(key, name, text or "")
+    if ok:
+        _sign_in(ctx, name, a, text)
     if not ok and re.search(r"Ref e?\d+ not found", text):
         text += ("\n[App note] That element is not on the page any more. If your last action deleted, removed or "
                  "closed it, that action WORKED - it is the expected result, not a bug. Call browser_snapshot for the "

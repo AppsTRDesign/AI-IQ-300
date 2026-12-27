@@ -9,29 +9,30 @@ import { copyText } from "../lib/clipboard";
 import { formatPercent } from "../lib/fileTypes";
 import { followAuth, openAuthTab, sendAuthTab } from "../lib/authTab";
 import { Button, Toggle, copyNote, inputCls } from "./ui";
-import { Col, Cols, Page } from "./settings/parts";
+import { Page } from "./settings/parts";
 
 // Settings > Connections: the user's accounts (GitHub, Google, Microsoft 365). Signing in and out happens here and
 // nowhere else. Each account brings its own MCP servers; those are switched on and off in Settings > MCP, and the card
 // shows what the chat really has from them. GitHub also imports repositories as projects and keeps them up to date.
 
-const Box = ({ id, icon: Icon, title, desc, status, children }) => (
+// One account: what it is and its state on the left, the one thing to do with it on the right, the rest below.
+const Box = ({ id, icon: Icon, title, desc, status, action, children }) => (
   <section id={`conn-${id}`} className="scroll-mt-16 rounded-2xl border border-line bg-elev">
-    <div className="flex flex-wrap items-start gap-3 border-b border-line px-4 py-3.5 @md:px-5">
-      <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-hover"><Icon size={16} /></span>
-      <div className="min-w-0 flex-1">
-        <h3 className="text-[14px] font-semibold">{title}</h3>
-        <p className="mt-0.5 text-xs leading-snug text-muted">{desc}</p>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 @md:px-5">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-hover"><Icon size={19} /></span>
+      <div className="min-w-0 flex-1 basis-56">
+        <div className="flex flex-wrap items-center gap-2"><h3 className="text-[14px] font-semibold @xl:text-[15px]">{title}</h3>{status}</div>
+        <p className="mt-0.5 text-xs leading-snug text-muted @xl:text-[12.5px]">{desc}</p>
       </div>
-      {status}
+      {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
     </div>
-    <div className="space-y-3 px-4 py-3.5 @md:px-5">{children}</div>
+    <div className="space-y-3.5 border-t border-line px-4 py-4 empty:hidden @md:px-5">{children}</div>
   </section>
 );
 
 const TONE = { ok: "bg-ok/10 text-ok", warn: "bg-warn/10 text-warn", off: "bg-hover text-muted" };
 const Badge = ({ tone = "off", children }) => (
-  <span className={`flex min-w-0 max-w-full shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] ${TONE[tone]}`}>
+  <span className={`flex min-w-0 max-w-full shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11.5px] ${TONE[tone]}`}>
     {tone === "ok" ? <CheckCircle2 size={12} className="shrink-0" /> : tone === "warn" ? <AlertTriangle size={12} className="shrink-0" /> : null}
     <span className="truncate">{children}</span>
   </span>
@@ -72,7 +73,7 @@ function ToolsLine({ kind, tools, reload, onReconnect }) {
 
 const DisconnectButton = ({ busy, onClick }) => {
   const t = useT();
-  return <Button variant="danger" className="ms-auto !px-2.5 !py-1" disabled={busy} onClick={onClick}>
+  return <Button variant="danger" disabled={busy} onClick={onClick}>
     {busy ? <Loader2 size={13} className="animate-spin" /> : <LogOut size={13} />}{t("conn_disconnect")}</Button>;
 };
 
@@ -131,27 +132,26 @@ function GitHubCard({ s, reload }) {
   );
   return (
     <Box id="github" icon={GitBranch} title="GitHub" desc={t("conn_github_desc")}
-      status={ended ? <Badge tone="warn">{t("conn_ended")}</Badge> : s.connected ? <Badge tone="ok">{t("conn_connected_short")}</Badge> : <Badge>{t("conn_not_connected")}</Badge>}>
-      {!s.connected ? (
+      status={ended ? <Badge tone="warn">{t("conn_ended")}</Badge> : s.connected ? <Badge tone="ok">{t("conn_connected_short")}</Badge> : <Badge>{t("conn_not_connected")}</Badge>}
+      action={s.connected ? <DisconnectButton busy={leaving} onClick={off} /> : (
         <>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="primary" onClick={() => connect()} disabled={busy}>
-              {busy ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}{t("conn_github_connect")}
-            </Button>
-            {busy ? <span className="text-[11.5px] text-subtle">{t("conn_github_waiting")}</span>
-              : !manual && s.git && <button className="text-[12px] text-muted hover:text-fg hover:underline" onClick={() => setManual(true)}>{t("conn_github_manual")}</button>}
-          </div>
-          <Err>{err}</Err>
-          {(manual || !s.git) && byToken}
-          {!s.git && <p className="text-[11.5px] text-warn">{t("conn_git_missing")}</p>}
+          {!busy && !manual && s.git && <Button variant="ghost" onClick={() => setManual(true)}>{t("conn_github_manual")}</Button>}
+          <Button variant="primary" onClick={() => connect()} disabled={busy}>
+            {busy ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}{t("conn_connect")}
+          </Button>
         </>
-      ) : (
+      )}>
+      {!s.connected ? [
+        busy && <p key="wait" className="text-[12px] text-muted">{t("conn_github_waiting")}</p>,
+        err && <Err key="err">{err}</Err>,
+        (manual || !s.git) && <div key="token">{byToken}</div>,
+        !s.git && <p key="git" className="text-[12px] text-warn">{t("conn_git_missing")}</p>,
+      ] : (
         <>
           <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
             {s.avatar && <img src={s.avatar} alt="" className="h-6 w-6 rounded-full" />}
             <span className="font-medium">{s.name || s.login}</span>
             <span className="text-subtle">@{s.login}</span>
-            <DisconnectButton busy={leaving} onClick={off} />
           </div>
           <ToolsLine kind="github" tools={s.tools} reload={reload} onReconnect={() => connect()} />
           <Err>{err}</Err>
@@ -466,13 +466,17 @@ function GoogleCard({ s, reload }) {
   };
   const direct = s.connected && !s.expired && changed && !added.length;
   const primary = !s.connected || s.expired || changed;
+  const go = (
+    <Button variant={primary ? "primary" : "default"} onClick={direct ? apply : connect} disabled={busy || !svc.length}>
+      {busy ? <Loader2 size={14} className="animate-spin" /> : direct ? <Check size={14} /> : <LogIn size={14} />}
+      {t(direct ? "conn_google_apply" : !s.connected ? "conn_connect" : changed && !s.expired ? "conn_google_add" : "conn_reconnect")}
+    </Button>
+  );
   return (
     <Box id="google" icon={Mail} title="Google Workspace" desc={t("conn_google_desc")}
-      status={s.expired ? <Badge tone="warn">{t("conn_ended")}</Badge> : s.connected ? <Badge tone="ok">{t("conn_connected_short")}</Badge> : <Badge>{t("conn_not_connected")}</Badge>}>
-      {s.connected && (
-        <div className="flex flex-wrap items-center gap-2 text-[12.5px]"><span className="min-w-0 truncate font-medium">{s.email || "Google"}</span>
-          <DisconnectButton busy={leaving} onClick={off} /></div>
-      )}
+      status={s.expired ? <Badge tone="warn">{t("conn_ended")}</Badge> : s.connected ? <Badge tone="ok">{t("conn_connected_short")}</Badge> : <Badge>{t("conn_not_connected")}</Badge>}
+      action={<>{s.connected && <DisconnectButton busy={leaving} onClick={off} />}{s.client_set && !s.connected && go}</>}>
+      {s.connected && <div className="truncate text-[12.5px] font-medium">{s.email || "Google"}</div>}
       <div>
         <div className="mb-1.5 text-[12px] font-medium text-muted">{t("conn_google_services")}</div>
         <div className="flex flex-wrap gap-1.5">
@@ -492,12 +496,9 @@ function GoogleCard({ s, reload }) {
         <p className="flex items-start gap-1.5 text-[11.5px] leading-snug text-muted">
           <Lock size={12} className="mt-0.5 shrink-0 text-warn" />{t("conn_google_restricted_note")}</p>
       )}
-      {s.client_set && (
+      {s.client_set && (s.connected || (busy && !direct)) && (
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant={primary ? "primary" : "default"} className={primary ? "" : "!px-2.5 !py-1 text-xs"} onClick={direct ? apply : connect} disabled={busy || !svc.length}>
-            {busy ? <Loader2 size={14} className="animate-spin" /> : direct ? <Check size={14} /> : <LogIn size={14} />}
-            {t(direct ? "conn_google_apply" : !s.connected ? "conn_google_connect" : changed && !s.expired ? "conn_google_add" : "conn_reconnect")}
-          </Button>
+          {s.connected && go}
           {busy && !direct && <><span className="text-[11.5px] text-subtle">{t("conn_browser_waiting")}</span>
             <Button className="!px-2.5 !py-1" onClick={cancel}><X size={13} />{t("cancel")}</Button></>}
           {!busy && changed && s.connected && <Button variant="ghost" className="!px-2.5 !py-1" onClick={() => setSvc(s.services)}>{t("cancel")}</Button>}
@@ -586,7 +587,13 @@ function MicrosoftCard({ s, reload }) {
   };
   return (
     <Box id="microsoft" icon={Server} title="Microsoft 365" desc={t("conn_ms_desc")}
-      status={s.connected && s.tools?.state === "signin" ? <Badge tone="warn">{t("conn_ended")}</Badge> : s.connected ? <Badge tone="ok">{t("conn_connected_short")}</Badge> : <Badge>{t("conn_not_connected")}</Badge>}>
+      status={s.connected && s.tools?.state === "signin" ? <Badge tone="warn">{t("conn_ended")}</Badge> : s.connected ? <Badge tone="ok">{t("conn_connected_short")}</Badge> : <Badge>{t("conn_not_connected")}</Badge>}
+      action={s.connected ? <DisconnectButton busy={leaving} onClick={off} /> : !login && (
+        <>
+          {busy && <Button variant="ghost" onClick={cancel}>{t("cancel")}</Button>}
+          <Button variant="primary" onClick={connect} disabled={busy || !s.node}>{busy ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}{t("conn_connect")}</Button>
+        </>
+      )}>
       {!s.connected ? (
         <>
           {!login && (
@@ -595,21 +602,12 @@ function MicrosoftCard({ s, reload }) {
               <Toggle checked={org} disabled={busy} label={t("conn_ms_org")} onChange={setOrg} />
             </div>
           )}
-          {!login && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button variant="primary" onClick={connect} disabled={busy || !s.node}>
-                {busy ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}{t("conn_ms_connect")}
-              </Button>
-              {busy && <><span className="text-[11.5px] text-subtle">{t("conn_ms_preparing")}</span>
-                <Button className="!px-2.5 !py-1" onClick={cancel}><X size={13} />{t("cancel")}</Button></>}
-            </div>
-          )}
+          {!login && busy && <p className="text-[12px] text-muted">{t("conn_ms_preparing")}</p>}
           {!s.node && <p className="text-[11.5px] text-warn">{t("conn_node_missing")}</p>}
         </>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2 text-[12.5px]"><span className="font-medium">{t(s.org ? "conn_ms_work" : "conn_ms_personal")}</span>
-            <DisconnectButton busy={leaving} onClick={off} /></div>
+          <div className="text-[12.5px] font-medium">{t(s.org ? "conn_ms_work" : "conn_ms_personal")}</div>
           {!login && !busy && <ToolsLine kind="microsoft" tools={s.tools} reload={reload} onReconnect={connect} />}
           {busy && <div className="flex items-center gap-1.5 text-[11.5px] text-subtle"><Loader2 size={12} className="animate-spin" />{t("conn_ms_preparing")}</div>}
         </>
@@ -672,14 +670,9 @@ export default function ConnectionsPane() {
   return (
     <Page>
       <p className="text-[12.5px] leading-relaxed text-muted">{t("conn_intro")}</p>
-      <Cols>
-      <Col>
       <GitHubCard s={s.github} reload={reload} />
-      </Col><Col>
       <GoogleCard s={s.google} reload={reload} />
       <MicrosoftCard s={s.microsoft} reload={reload} />
-      </Col>
-      </Cols>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[12px] text-muted">
         <span>{t("conn_more")}</span>
         <button onClick={() => useStore.setState({ settingsTab: "mcp", mcpView: "store" })} className="inline-flex items-center gap-1 text-accent hover:underline"><Plug size={12} />{t("conn_more_btn")}</button>

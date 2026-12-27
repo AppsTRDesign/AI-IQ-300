@@ -57,8 +57,10 @@ Aynı zamanda bir MCP sunucusudur. Codex, Claude Desktop, Cursor ve diğer yapay
 | 🛠️ **Gerçek iş, doğrulanmış** | Dosyalar yerinde yazılıp düzenleniyor, komutlar ve uzun işler çalışıyor, gerçek bir tarayıcı sayfaları denetliyor; istenen dosya yokken "bitti" denmiyor |
 | 🏠 **Önce yerel** | Ollama, LM Studio, llama.cpp ve Colibri kendi donanımınızda; telemetri yok, anahtarlar diskte şifreli; istediğinizde 29 bulut sağlayıcı |
 | 🤝 **Sohbet botu değil, ekip** | Bir işin parçaları farklı modellerde aynı anda çalışıyor, mümkün olduğunda bağımsız bir model denetliyor, aşamalı ekipler sonuçları aktarıyor, Çoklu ajan modu bulut modellerini kodlama ajanlarınızla birleştiriyor |
+| 🏢 **İçine girip izlediğiniz bir ofis** | Ekibinizi kurun, işi verin; kim ne yapıyor 3B ofiste görün, çalışan birine yazın, işi bir güne ve saate planlayın |
+| 👀 **Yaptığına bakar** | Her sayfa bilgisayar, tablet ve telefonda, uygulamanın her ekranı emülatörde görüntülenir; kusurlar dosyası ve satırıyla bulunur, iş bitmeden düzeltilir |
 | 📡 **Yapılan işi görürsünüz** | Sohbetteki canlı kart her adımı, modeli, sayfayı ve dosyayı o anda gösterir, biten dosyalar orada açılır |
-| 🔌 **Her yapay zekâ programı için tek MCP sunucusu** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI ve Antigravity tek tıkla 66 araca, model havuzuna ve kodlama ajanlarına kavuşuyor |
+| 🔌 **Her yapay zekâ programı için tek MCP sunucusu** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI ve Antigravity tek tıkla 68 araca, model havuzuna ve kodlama ajanlarına kavuşuyor |
 | 🧠 **Nedenini de hatırlıyor** | Her sohbetin ve projenin kararları, nedenleri ve düzeltmelerinizi tutan kendi belleği var; bütün modeller, ekip üyeleri ve kodlama ajanları aynı belleği kullanıyor |
 | 🖥️ **Kodunuz neredeyse orada çalışıyor** | Komutlar, dosyalar ve sunucular bu bilgisayarda, WSL'de, SSH ile, bir Codespace'te ya da uzak bir Windows makinede |
 | 🌐 **Bilgisayarınız her yerden** | Başka bir bilgisayardaki Claude, Claude Duet, Codex ya da Cursor aynı araçlara tek bir gizli https adresinden, seçtiğiniz erişim düzeyiyle ulaşır |
@@ -111,7 +113,7 @@ flowchart LR
   You -- "MCP · tek adres · tek token" --> S["AI IQ 300"]
   U --> S
   D["Claude · Claude Duet<br/>başka bilgisayardaki programlar"] -- "gizli https adresi" --> S
-  S --> T["66 araç<br/>dosyalar · komutlar · web · tarayıcı<br/>belgeler · medya · hafıza"]
+  S --> T["69 araç<br/>dosyalar · komutlar · web · tarayıcı<br/>belgeler · medya · hafıza"]
   S --> P["Bulut model havuzu<br/>paralel parçalar · denetim · kota"]
   S --> L["Yerel modeller<br/>Ollama · LM Studio · llama.cpp · Colibri"]
   S --> A["Kodlama ajanları<br/>Codex · Claude Code · Antigravity"]
@@ -119,16 +121,23 @@ flowchart LR
   S --> M["MCP bağlayıcılarınız<br/>GitHub · Google · Notion · 70 tane daha"]
 ```
 
-## 🆕 v1.7.5'te yeni
+## 🆕 v1.7.7'de yeni
 
-**Gerçekten çalışan anahtarlar, geniş ayarlar ve düşünceleri gösteren canlı kart.** Baştan sona denetimde çıkan 80 bulgu kapandı.
+**Sanal ofis, çalışırken konuşabildiğiniz ekip ve kendi tasarımı olan belgeler.** Gerçek modellerle yapılan son fabrika koşusunda ekip 57 saniyede başladı, site 19 dakikada paketlendi.
+
+<p align="center"><img src="screenshots/media/office-tr.gif" alt="Sanal ofis: iş verilir, ekip toplanır, müdür parçaları dağıtır, üyeler birbirine sorar, iş denenir ve teslim edilir; ardından takvim ve ekip sayfası" width="100%"></p>
+
+<p align="center"><sub>Uygulamayla gelen gerçek bir iş kaydı, beklemeler kısaltıldı. Takvim ve ekip: örnek veri.</sub></p>
 
 | | |
 |---|---|
-| 🔌 | **Modüller:** anahtarlar Docker'ı, SearXNG'yi ve yerel model programlarını gerçekten açıp kapatıyor; güncellemeler ilerlemesini gösteriyor |
-| 🖥️ | **Ayarlar** iki sütunla bütün ekranı kullanıyor |
-| 👁️ | **MCP'de canlı kart:** yeniden sohbetin içinde, her modelin ne düşündüğünü de gösteriyor |
-| 🛟 | **Hiçbir şey kaybolmuyor:** dosyalar kodlamasını koruyor, kaydedilmemiş sekme soruyor, Durdur gerçekten durduruyor |
+| 🏢 | **Ofis:** kendi ekibiniz, açılış toplantısı, takvim, sesler; müdür işi dağıtır, sonucu dener, bulduğunu onarır |
+| 💬 | **İş sürerken yazın:** mesaj müdüre sıradaki adımında ulaşır, ekip kesilmez |
+| 🎧 | **Sesli konuşma:** konuşun, yanıt sesli okunur, uygulama yeniden dinler |
+| 📄 | **Kendi tasarımı olan belgeler:** sizin renkleriniz, sizin düzeniniz, istediğiniz sayfa sayısı |
+| 🧠 | **Unutmak yok:** model yazdığı her dosyayı, penceresi dolana kadar bütün görür |
+| 🐞 | **Satırıyla gelen hatalar:** PHP, Python, JavaScript, TypeScript, Java, Kotlin, C# ve Dart; formlar ve sayfalar da denenir |
+| 🖥️ | **Sohbetin yanında düzenleyici ya da tarayıcı,** becerilerde hazır araçlar, video için HyperFrames, Remotion ve OpenMontage |
 
 Her sürüm: [CHANGELOG.tr.md](CHANGELOG.tr.md)
 

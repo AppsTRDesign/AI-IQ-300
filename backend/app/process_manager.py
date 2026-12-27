@@ -105,6 +105,7 @@ MAX_CONCURRENT = max(8, min(24, os.cpu_count() or 8))  # commands at the same ti
 TAIL_LINES = 400
 JOB_MAX_HOURS = 6  # a background job (download, install) is stopped after this long
 KEEP_FINISHED = 60  # finished processes kept in memory (with their output tail) for the process panel
+_CONN = re.compile(r"\] (?:127\.0\.0\.1|\[::1\]|\[?::ffff:[\d.]+\]?):\d+ (?:Accepted|Closing|Closed without sending a request)")
 TERMINAL = ("exited", "failed", "timed_out", "cancelled")
 
 
@@ -144,6 +145,7 @@ class ProcInfo:
     # background: a test client, an editor opened with --wait, a watcher - stopped when its task ends) - and when it
     # last made progress (a new kind of line, a percent or byte change; the same lines again are no progress).
     kind: str = ""
+    port: int | None = None  # a server's own port (its log names the ports of the browsers that connect, too)
     last_progress: float = field(default_factory=time.time)
     stalled: bool = False
     lines: int = 0  # output lines stored so far (the tail keeps only the last ones): "new since the last check"
@@ -152,7 +154,7 @@ class ProcInfo:
         return {"id": self.id, "argv": self.argv, "cwd": self.cwd, "owner": self.owner, "state": self.state,
                 "pid": self.pid, "exit_code": self.exit_code, "started": self.started, "expires_at": self.expires_at,
                 "label": self.label, "background": self.background, "job": self.job, "progress": self.progress,
-                "pct": self.pct, "meter": self.meter, "kind": self.kind, "stalled": self.stalled,
+                "pct": self.pct, "meter": self.meter, "kind": self.kind, "port": self.port, "stalled": self.stalled,
                 "last_progress": self.last_progress}
 
 
@@ -174,6 +176,14 @@ TRANSFER_CMD = re.compile(
     r"cargo\s+(?:build|install)|dotnet\s+(?:build|restore|publish)|mvn|gradlew?|sdkmanager|avdmanager|ffmpeg|"
     r"7z|tar|unzip|expand-archive|huggingface-cli|hf\s+download|cmake|make)\b", re.I)
 STALL_SECONDS = 90  # only repeated lines (or nothing) for this long: a background process is shown as stalled
+
+
+def command_of(info: "ProcInfo") -> str:
+    """The command as it is searched for a port or a word. A coding agent's holds its whole task: a member that opened
+    its site on port 8080 ended itself, because its own task named the port (2026-12-25)."""
+    if info.__dict__.get("coding_agent"):
+        return ""
+    return " ".join(info.argv) + " " + str(info.__dict__.get("command") or "")
 
 
 def classify(info: "ProcInfo", serving: bool = False) -> str:
@@ -420,7 +430,8 @@ class ProcessManager:
         if not text:
             return
         info.progress = text[-300:]
-        if (pct := read_pct(text)) is not None:
+        # a server's log line with a % in it is no progress: "5%" stood beside the chat for as long as the server ran (2026-12-25)
+        if not info.port and (pct := read_pct(text)) is not None:
             if pct != info.pct:
                 self._advanced(info)
             info.pct = pct
@@ -438,6 +449,8 @@ class ProcessManager:
     def _line(self, info: ProcInfo, name: str, line: str) -> None:
         info.last_output = time.monotonic()
         line = clean_line(line)
+        if _CONN.search(line):  # `php -S` prints two or three of these for each request
+            return
         if name == "stdout" and (fn := info.__dict__.get("line_fn")):
             try:
                 line = fn(line) or ""
@@ -459,9 +472,11 @@ class ProcessManager:
                 stream.write(clean + "\n")
             except OSError:
                 info.log_path = ""
-            if not getattr(info, "location", "") and re.search(r"\.\w{1,8}[:(]\d+|\sline:?\s+\d+", line):
+            # not a place in the app's own wrapper script, nor PowerShell's record fields
+            ours = re.search(r"[\\/]scripts[\\/]task-|CategoryInfo|FullyQualifiedErrorId", line)
+            if not ours and not getattr(info, "location", "") and re.search(r"\.\w{1,8}[:(]\d+|\sline:?\s+\d+", line):
                 info.location = clean[:400]
-            if not getattr(info, "first_error", "") and re.search(
+            if not ours and not getattr(info, "first_error", "") and re.search(
                     r"(?i)\b[\w.]*error\b|exception\b|could not|^e: |not found|cannot |^>\s+\S|^plugin \[", line
                     ) and not line.startswith(("> Task", "> Run with", "> Get more")):
                 info.first_error = clean[:900]
@@ -483,6 +498,12 @@ class ProcessManager:
             info.tail.append(stored)
             return
         info.tail.append(stored)
+        if copy := info.__dict__.get("copy_to"):  # the log file the command asked for ("> server.log")
+            try:
+                with open(copy, "a", encoding="utf-8") as f:
+                    f.write(line + "\n")
+            except OSError:
+                info.__dict__["copy_to"] = None
         info.lines += 1
         self._emit(info, "log", stream=name, line=line)
 
@@ -635,7 +656,7 @@ class ProcessManager:
         2026-12-16; "servers do not go away", 2026-12-17). Taken in as a background process of the chat: shown under
         Servers with its address, stopped from there, with the chat's Stop or when the chat is deleted."""
         info = ProcInfo(id=uuid.uuid4().hex[:12], argv=[label], cwd=cwd, owner=owner, state="running", pid=pid,
-                        background=True, lifetime="session", label=" ".join(label.split())[:160], kind="server")
+                        background=True, lifetime="session", label=" ".join(label.split())[:160], kind="server", port=port or None)
         if port:
             info.tail.append(f"listening on http://localhost:{port}/ (started by the coding agent, taken over by the app)")
         self.procs[info.id] = info
@@ -694,10 +715,11 @@ class ProcessManager:
                 except ProcessLookupError:
                     pass
 
-    async def stop(self, proc_id: str) -> bool:
+    async def stop(self, proc_id: str, by: str = "app") -> bool:
         info = self.procs.get(proc_id)
         if not info or info.state != "running":
             return False
+        info.__dict__["stopped_by"] = by  # app / model / user: see tools/servers.py
         info.cancel_requested = True
         info.state = "cancelling"
         self._emit(info, "state", state="cancelling")

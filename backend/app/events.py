@@ -21,11 +21,27 @@ class EventBus:
         self.boot = uuid.uuid4().hex[:12]
         self._history: deque[dict] = deque(maxlen=REPLAY_LIMIT)
         self._subs: set[asyncio.Queue] = set()
+        self._thought: dict[str, dict] = {}  # step of thinking -> its latest event in the history
+
+    def _keep(self, evt: dict) -> None:
+        """Into the replay buffer. A thought is sent whole with every piece it grows by: a page that comes back needs only the newest,
+        thousands of them were kept (30 MB)."""
+        step = evt["payload"].get("step") if evt["type"] == "step" else None
+        if isinstance(step, dict) and step.get("kind") == "thinking":
+            evt = {**evt, "payload": {**evt["payload"], "step": dict(step)}}  # its own copy: the sent one stays as it is
+            sid = f"{evt['payload'].get('run_id')}:{step.get('id')}"
+            if old := self._thought.pop(sid, None):
+                old["payload"]["step"]["detail"] = ""
+            if step.get("status") == "running":
+                self._thought[sid] = evt
+                if len(self._thought) > 200:
+                    self._thought.pop(next(iter(self._thought)))
+        self._history.append(evt)
 
     def publish(self, topic: str, type_: str, payload: dict[str, Any]) -> dict:
         self.last_seq = next(self._seq)
         evt = {"seq": self.last_seq, "ts": time.time(), "topic": topic, "type": type_, "payload": payload}
-        self._history.append(evt)
+        self._keep(evt)
         for q in list(self._subs):
             if q.full():
                 # A client that stopped reading (a suspended tab, a dead connection): its backlog is dropped and one

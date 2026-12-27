@@ -16,12 +16,13 @@ def test_identity_knows_repo_and_version():
     assert "```mermaid" in text  # diagrams go to Mermaid, not generate_image
 
 
-def test_near_duplicate_searches_stop_on_third():
+def test_the_same_words_stop_on_the_fourth_search():
     run = SimpleNamespace(queries=[])
-    assert near_duplicate_search(run, "AI IQ 300 GitHub") is None
-    assert near_duplicate_search(run, "AI IQ 300 model GitHub") is None
-    msg = near_duplicate_search(run, "GitHub AI IQ 300 model repository")
-    assert msg and "gh search repos" in msg
+    for shop in ("trendyol", "hepsiburada", "amazon", "n11"):  # another shop is another search
+        assert near_duplicate_search(run, f"iphone 17 fiyat {shop}") is None
+    for q in ("AI IQ 300 model", "model AI IQ 300", "300 AI IQ model"):
+        assert near_duplicate_search(run, q) is None
+    assert near_duplicate_search(run, "IQ AI 300 model")
     # a really different search still goes through
     assert near_duplicate_search(run, "istanbul weather tomorrow") is None
 

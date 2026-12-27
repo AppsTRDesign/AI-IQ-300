@@ -1,72 +1,93 @@
 {
- "_comment": "Words of languages other than Turkish and English (those two have hand-tuned patterns in checks.py). announce / failure: what a model writes about its own work. lang_words / lang_stems: tell the language of a message. No entry opens a tool or adds an instruction. A language file languages/<code>.json may add its own under the key \"ai_intents\" with the same shape.",
- "announce": {
-  "de": [
-   "jetzt werde ich",
-   "als nächstes",
-   "ich werde"
-  ],
-  "fr": [
-   "maintenant je vais",
-   "ensuite je vais",
-   "je vais"
-  ],
-  "es": [
-   "ahora voy a",
-   "a continuación voy",
-   "voy a"
-  ],
-  "it": [
-   "ora vado a",
-   "adesso",
-   "procedo a"
-  ],
-  "pt": [
-   "agora vou",
-   "em seguida vou",
-   "vou "
-  ],
-  "nl": [
-   "nu ga ik",
-   "vervolgens ga ik",
-   "ik ga"
-  ],
-  "ru": [
-   "теперь я",
-   "сейчас я",
-   "далее я"
-  ],
-  "uk": [
-   "тепер я",
-   "зараз я"
-  ],
-  "ar": [
-   "الآن سأ",
-   "سأقوم"
-  ],
-  "fa": [
-   "حالا",
-   "اکنون"
-  ],
-  "zh": [
-   "现在我将",
-   "接下来我",
-   "我将"
-  ],
-  "ja": [
-   "次に",
-   "これから"
-  ],
-  "ko": [
-   "이제",
-   "다음으로"
-  ],
-  "hi": [
-   "अब मैं",
-   "आगे मैं"
-  ]
- },
+ "_comment": "Words that tell the language of a message, for every language the app knows (lang_words: whole words, lang_stems: word starts). They choose the reply language only: no entry opens a tool, adds an instruction or reads what a model says about its work. A language file languages/<code>.json may add its own under the key \"ai_intents\" with the same shape.",
  "lang_words": {
+  "tr": [
+   "merhaba",
+   "selam",
+   "nasıl",
+   "nasılsın",
+   "bana",
+   "bir",
+   "ve",
+   "ile",
+   "için",
+   "mısın",
+   "misin",
+   "musun",
+   "yap",
+   "yaz",
+   "oluştur",
+   "kur",
+   "neden",
+   "nedir",
+   "lütfen",
+   "teşekkür",
+   "evet",
+   "hayır",
+   "şunu",
+   "bunu",
+   "dosya",
+   "klasör",
+   "araştır",
+   "ben",
+   "sen",
+   "bu",
+   "şu",
+   "ne",
+   "var",
+   "yok",
+   "gibi",
+   "daha",
+   "çok",
+   "olarak",
+   "olan",
+   "sana",
+   "size",
+   "kodu",
+   "kod"
+  ],
+  "en": [
+   "the",
+   "and",
+   "you",
+   "your",
+   "with",
+   "this",
+   "that",
+   "there",
+   "here",
+   "is",
+   "are",
+   "was",
+   "be",
+   "to",
+   "of",
+   "in",
+   "on",
+   "for",
+   "please",
+   "what",
+   "how",
+   "why",
+   "who",
+   "create",
+   "write",
+   "make",
+   "build",
+   "can",
+   "could",
+   "would",
+   "should",
+   "thanks",
+   "hello",
+   "hi",
+   "i",
+   "i'm",
+   "am",
+   "it",
+   "my",
+   "me"
+  ],
   "de": [
    "der",
    "die",
@@ -177,91 +198,6 @@
    "wat",
    "kun",
    "alsjeblieft"
-  ]
- },
- "failure": {
-  "de": [
-   "fehlgeschlagen",
-   "nicht erstellt",
-   "konnte nicht",
-   "nicht möglich",
-   "nicht abgeschlossen",
-   "funktioniert nicht"
-  ],
-  "fr": [
-   "échoué",
-   "échec",
-   "n'a pas pu",
-   "impossible de",
-   "pas été créé",
-   "ne fonctionne pas"
-  ],
-  "es": [
-   "falló",
-   "fallido",
-   "no se pudo",
-   "no pude",
-   "no funciona",
-   "no se ha creado"
-  ],
-  "it": [
-   "fallit",
-   "non è stato possibile",
-   "non sono riuscit",
-   "non funziona",
-   "non è stato creato"
-  ],
-  "pt": [
-   "falhou",
-   "não foi possível",
-   "não consegui",
-   "não funciona",
-   "não foi criado"
-  ],
-  "nl": [
-   "mislukt",
-   "kon niet",
-   "werkt niet",
-   "niet gemaakt"
-  ],
-  "ru": [
-   "не удалось",
-   "не работает",
-   "не создан"
-  ],
-  "uk": [
-   "не вдалося",
-   "не працює",
-   "не створено"
-  ],
-  "ar": [
-   "فشل",
-   "لم أتمكن",
-   "تعذر"
-  ],
-  "fa": [
-   "ناموفق",
-   "نتوانستم",
-   "شکست"
-  ],
-  "zh": [
-   "失败",
-   "无法",
-   "未能"
-  ],
-  "ja": [
-   "失敗",
-   "できませんでした"
-  ],
-  "ko": [
-   "실패",
-   "할 수 없었",
-   "못했"
-  ],
-  "hi": [
-   "विफल",
-   "नहीं कर सका",
-   "असफल"
   ]
  },
  "lang_stems": {

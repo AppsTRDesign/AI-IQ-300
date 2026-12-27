@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { useT } from "../lib/store";
 
+const STEP = 40;
 const isPhone = () => typeof window !== "undefined" && window.matchMedia?.("(max-width: 639px)").matches;
 
 /**
@@ -12,7 +13,8 @@ const isPhone = () => typeof window !== "undefined" && window.matchMedia?.("(max
  * size: "md" (default) | "sm" (toolbars, filters)
  */
 export default function Select({ value, onChange, options: given, placeholder, searchable, className = "", allowClear, renderValue,
-  mono, size = "md", title, disabled, ariaLabel }) {
+  mono, size = "md", title, disabled, ariaLabel, inline }) {
+  // inline: the badge sits right after the label and a hint wraps (a list of choices with their explanation)
   const t = useT();
   // an option given as { id, label } (the Segmented shape) works too: without this its value was undefined, a pick
   // set the value to undefined and every row showed as chosen
@@ -25,6 +27,7 @@ export default function Select({ value, onChange, options: given, placeholder, s
   const btn = useRef(null);
   const pop = useRef(null);
   const list = useRef(null);
+  const [far, setFar] = useState(STEP);
   const canSearch = searchable ?? options.length > 8;
   const current = options.find((o) => o.value === value);
   const sm = size === "sm";
@@ -33,6 +36,10 @@ export default function Select({ value, onChange, options: given, placeholder, s
     const n = q.trim().toLowerCase();
     return n ? options.filter((o) => `${o.label} ${o.group || ""} ${o.hint || ""} ${o.keywords || ""}`.toLowerCase().includes(n)) : options;
   }, [options, q]);
+
+  // Long lists (400 models) are drawn a stretch at a time; the marked one is always among them
+  const limit = Math.max(far, hi + 20);
+  useEffect(() => { setFar(STEP); }, [q, open]);
 
   useLayoutEffect(() => {
     if (!open || !btn.current) return;
@@ -99,9 +106,9 @@ export default function Select({ value, onChange, options: given, placeholder, s
           <span className="shrink-0 text-[11px] text-subtle">{filtered.length}</span>
         </div>
       )}
-      <div ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5" tabIndex={-1}>
+      <div ref={list} onScroll={(e) => { const x = e.currentTarget; if (limit < filtered.length && x.scrollTop + x.clientHeight > x.scrollHeight - 300) setFar(limit + STEP); }} className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain p-1.5" tabIndex={-1}>
         {filtered.length === 0 && <div className="px-3 py-6 text-center text-xs text-subtle">{t("no_results")}</div>}
-        {filtered.map((o, i) => {
+        {filtered.slice(0, limit).map((o, i) => {
           const header = o.group && o.group !== lastGroup ? (lastGroup = o.group) : null;
           return (
             <div key={`${o.group || ""}:${o.value}`}>
@@ -111,14 +118,15 @@ export default function Select({ value, onChange, options: given, placeholder, s
                 </div>
               )}
               <button type="button" data-i={i} disabled={o.disabled} onMouseEnter={() => setHi(i)} onClick={() => pick(o)}
-                className={`flex w-full items-center gap-2 rounded-xl px-2.5 text-start disabled:opacity-40 ${sheet ? "py-2.5 text-[15px]" : "py-1.5 text-[13px]"} ${i === hi ? "bg-hover" : ""} ${o.value === value ? "font-medium" : ""}`}>
+                className={`flex w-full items-center gap-2 rounded-xl px-2.5 text-start disabled:opacity-40 ${sheet ? "py-2.5 text-[15px]" : "py-1.5 text-[13px]"} ${o.value === value ? "bg-accent-soft font-medium" : i === hi ? "bg-hover" : ""}`}>
                 {lead(o)}
                 <span className="min-w-0 flex-1">
-                  <span className={`block truncate ${mono ? "font-mono text-xs" : ""}`}>{o.label}</span>
-                  {o.hint && <span className="block truncate text-[11px] text-subtle">{o.hint}</span>}
+                  <span className={`flex min-w-0 items-center gap-2 ${mono ? "font-mono text-xs" : ""}`}><span className="truncate">{o.label}</span>
+                    {inline && o.badge && <span className="shrink-0 rounded-md bg-active px-1.5 py-px text-[10.5px] font-normal text-muted">{o.badge}</span>}</span>
+                  {o.hint && <span className={`block text-[11.5px] text-subtle ${inline ? "whitespace-normal font-normal leading-snug" : "truncate"}`}>{o.hint}</span>}
                 </span>
                 {o.icons}
-                {o.badge && <span className="shrink-0 rounded-md bg-hover px-1.5 py-px text-[10px] text-muted">{o.badge}</span>}
+                {!inline && o.badge && <span className="shrink-0 rounded-md bg-hover px-1.5 py-px text-[10px] text-muted">{o.badge}</span>}
                 {o.value === value && <Check size={14} className="shrink-0 text-accent" />}
               </button>
             </div>
@@ -136,9 +144,10 @@ export default function Select({ value, onChange, options: given, placeholder, s
         {current && lead(current)}
         <span className={`min-w-0 flex-1 truncate ${current ? "" : "text-subtle"} ${mono ? "font-mono text-xs" : ""}`}>
           {current ? (renderValue ? renderValue(current) : current.label) : (value || placeholder || t("select"))}
+          {inline && current?.badge && <span className="ms-2 rounded-md bg-active px-1.5 py-px text-[10.5px] text-muted">{current.badge}</span>}
         </span>
         {current?.icons}
-        {current?.badge && <span className="shrink-0 rounded-md bg-hover px-1.5 py-px text-[10px] text-muted">{current.badge}</span>}
+        {!inline && current?.badge && <span className="shrink-0 rounded-md bg-hover px-1.5 py-px text-[10px] text-muted">{current.badge}</span>}
         {allowClear && value && (
           <span role="button" onClick={(e) => { e.stopPropagation(); onChange(""); }} className="rounded p-0.5 text-subtle hover:text-fg"><X size={13} /></span>
         )}

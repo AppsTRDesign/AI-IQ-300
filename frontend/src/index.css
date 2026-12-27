@@ -51,9 +51,47 @@ body { margin: 0; background: var(--bg); color: var(--fg); -webkit-font-smoothin
 .prose-chat h2 { font-size: 1.18rem; font-weight: 650; margin: 0.9rem 0 0.35rem; }
 .prose-chat h3 { font-size: 1.04rem; font-weight: 650; margin: 0.8rem 0 0.3rem; }
 .prose-chat :not(pre) > code { background: var(--hover); padding: 0.1rem 0.35rem; border-radius: 5px; font-size: 0.88em; font-family: var(--font-mono); }
-.prose-chat a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+/* Links: one look in every view. A thin line that wakes up under the pointer, no loud blue underline. */
+:root { --link: #1d4fd7; }
+.dark { --link: #8fb6ff; }
+.prose-chat a, a.text-accent, .text-accent.hover\:underline { color: var(--link); }
+.prose-chat a { font-weight: 500; text-decoration: underline 1px color-mix(in srgb, var(--link) 28%, transparent); text-underline-offset: 3.5px; border-radius: 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: background-color .12s, text-decoration-color .12s; }
+.prose-chat a:hover { text-decoration-color: var(--link); background: color-mix(in srgb, var(--link) 9%, transparent); }
+/* An address on its own: a small plate on one line, the site to read, the rest of the address quiet and cut where the room ends */
+.prose-chat a.link-chip { display: inline-flex; align-items: center; gap: 6px; max-width: min(100%, 26rem); height: 1.75em; padding: 0 9px 0 7px; vertical-align: middle; border-radius: 8px; background: color-mix(in srgb, var(--fg) 4.5%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 9%, transparent); color: var(--fg); font-size: 0.93em; font-weight: 500; line-height: 1; text-decoration: none; white-space: nowrap; transition: background-color .14s, box-shadow .14s, color .14s; }
+.prose-chat a.link-chip:hover { background: color-mix(in srgb, var(--link) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--link) 38%, transparent); color: var(--link); }
+.prose-chat a.link-chip .site-ico { color: var(--subtle); }
+.link-site { flex: 0 0 auto; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis; line-height: 1.5; }
+.link-rest { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--subtle); font-weight: 400; margin-inline-start: -4px; line-height: 1.5; }
+.prose-chat :is(td, th) a.link-chip { max-width: 13.5rem; margin: 1px 0; }
+@media (max-height: 520px) and (min-width: 640px) { /* a phone on its side: room and chat side by side */
+  .ofc-split { flex-direction: row; }
+  .ofc-split > main { height: auto; max-height: none; flex: 1 1 0; }
+  .ofc-split > aside { flex: 0 0 46%; min-width: 0; border-top: 0; border-inline-start: 1px solid var(--line); }
+}
+.hover\:underline:hover, a.underline { text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 55%, transparent); }
+:is(a, button).text-accent:focus-visible, .prose-chat a:focus-visible { outline: 2px solid color-mix(in srgb, var(--link) 55%, transparent); outline-offset: 2px; border-radius: 4px; }
+.dark .site-ico img { background: #fff; padding: 1px; }
 .prose-chat table { border-collapse: collapse; margin: 0.5rem 0; display: block; overflow-x: auto; }
-.prose-chat td, .prose-chat th { border: 1px solid var(--line); padding: 4px 10px; }
+.prose-chat td, .prose-chat th { border: 1px solid var(--line); padding: 4px 10px; overflow-wrap: break-word; }
+.prose-chat td :is(code, a), .prose-chat th :is(code, a) { overflow-wrap: anywhere; } /* a path may break, a word of a narrow column may not */
+/* A table with three or more columns where there is no room for them: each row a card, the column's name beside the value */
+.tbl-fit { container-type: inline-size; }
+@container (max-width: 460px) {
+  .tbl-fit .prose-chat .md-wide table { display: block; overflow: visible; border: 0; font-size: 12.5px; }
+  .tbl-fit .md-wide thead { display: none; }
+  .tbl-fit .md-wide tbody { display: grid; gap: 8px; }
+  .tbl-fit .md-wide tr { display: block; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+  .tbl-fit .prose-chat .md-wide td { display: grid; grid-template-columns: minmax(5.2rem, 30%) minmax(0, 1fr); gap: 10px; align-items: baseline; min-width: 0; border: 0 !important; border-radius: 0 !important; padding: 6px 12px; text-align: start !important; }
+  .tbl-fit .prose-chat .md-wide td.md-no { display: none; }
+  .tbl-fit .prose-chat .md-wide td.md-head { display: block; margin-bottom: 4px; padding: 8px 12px; background: var(--hover); font-weight: 600; }
+  .tbl-fit .md-wide td.md-head::before { content: none; }
+  .tbl-fit .md-wide td.md-head[data-no]::before { content: attr(data-no); display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-inline-end: 8px; padding: 0 5px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600; }
+  .tbl-fit .md-wide tr { padding-bottom: 6px; }
+  .tbl-fit .prose-chat .md-wide td:empty { display: none; }
+  .tbl-fit .md-wide td::before { content: attr(data-label); color: var(--subtle); font-size: 11.5px; overflow-wrap: anywhere; }
+  .tbl-fit .prose-chat .md-wide a.link-chip { justify-self: start; align-self: center; max-width: 100%; min-width: 0; }
+}
 .prose-chat blockquote { border-inline-start: 3px solid var(--line); padding-inline-start: 0.8rem; color: var(--muted); }
 
 /* Mermaid diagrams (Diagram.jsx): chat text rules must not reach the labels; inline ones fit the column */
@@ -156,6 +194,9 @@ input[type="range"].slider::-moz-range-thumb { width: 14px; height: 14px; border
    unless the user scrolled up to read); code in it shows as code blocks. Shown only while the model is thinking. */
 .think-live { max-height: 18rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
   border-radius: 0.6rem; background: color-mix(in srgb, var(--hover) 55%, transparent); padding: 0.35rem 0.6rem; }
+.think-short { max-height: 11rem; }
+/* the line that runs out at the top fades away: it stood there cut in half */
+.think-live[data-cut] { mask-image: linear-gradient(to bottom, transparent, #000 1.4rem); }
 .think-live .prose-chat { font-size: 13.5px; line-height: 1.6; opacity: 0.92; }
 .think-live .prose-chat p { margin: 0.55rem 0; }
 .think-live .prose-chat li, .think-saved .prose-chat li { margin: 0.1rem 0; }
@@ -180,6 +221,10 @@ input[type="range"].slider::-moz-range-thumb { width: 14px; height: 14px; border
 .prose-chat .katex { font-size: 1.07em; }
 .prose-chat .katex-display { margin: 0.6rem 0; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
 .prose-chat .katex-error { color: var(--danger); font-family: var(--font-mono); font-size: 0.88em; }
+
+/* Small round buttons on a touch screen: a finger needs 40 px. */
+@media (pointer: coarse) { .touch-lg { min-width: 40px; min-height: 40px; } }
+@media (pointer: coarse) and (max-width: 380px) { .touch-lg { min-width: 36px; min-height: 36px; } }
 
 /* Message actions (copy / delete / read aloud): on hover, always on touch screens. */
 .msg-actions { opacity: 0; transition: opacity .15s; }
@@ -223,6 +268,11 @@ input[type="range"].slider::-moz-range-thumb { width: 14px; height: 14px; border
 .rich-input pre { background: var(--hover); padding: 0.4rem 0.6rem; border-radius: 8px; font-family: var(--font-mono); font-size: 0.86em; }
 .rich-input a { color: var(--accent); text-decoration: underline; }
 .rich-input .mention { border-radius: 5px; padding: 0 2px; }
+.rich-input .mention-link { color: var(--link); font-weight: 600; padding: 0; overflow-wrap: anywhere; cursor: default; }
+.rich-input .mention-link::before { content: ""; display: inline-block; width: 15px; height: 15px; margin-inline-end: 5px; vertical-align: -2.5px; border-radius: 3px; background: var(--link); -webkit-mask: var(--globe) center / contain no-repeat; mask: var(--globe) center / contain no-repeat;
+  --globe: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20'/%3E%3Cpath d='M2 12h20'/%3E%3C/svg%3E"); }
+.rich-input .mention-link.has-ico::before { -webkit-mask: none; mask: none; background: var(--site) center / contain no-repeat; }
+.dark .rich-input .mention-link.has-ico::before { background-color: #fff; }
 .rich-input .mention-agent { background: rgb(139 92 246 / .15); color: rgb(124 58 237); }
 .dark .rich-input .mention-agent { color: rgb(196 181 253); }
 .rich-input .mention-skill { background: var(--accent-soft); color: var(--accent); }
@@ -291,3 +341,49 @@ video::-webkit-media-text-track-container { transition: transform .2s; }
 .app-tip-head + .app-tip-text { margin-top: 2px; color: var(--muted); }
 @keyframes app-tip-in { from { opacity: 0; transform: translateY(3px); } }
 @media (prefers-reduced-motion: reduce) { .app-tip[data-open] { animation: none; } }
+
+/* The office: texts people write there (messages, reports). The headings of a report stay near the size of its words. */
+.ofc-md .prose-chat { font-size: 13px; line-height: 1.55; }
+.ofc-md .prose-chat > :first-child { margin-top: 0; }
+.ofc-md .prose-chat > :last-child { margin-bottom: 0; }
+.ofc-md .prose-chat h1, .ofc-md .prose-chat h2, .ofc-md .prose-chat h3, .ofc-md .prose-chat h4 { font-size: 13.5px; font-weight: 600; margin: 0.7rem 0 0.2rem; }
+.ofc-md .prose-chat p { margin: 0.3rem 0; }
+.ofc-md .prose-chat ul, .ofc-md .prose-chat ol { margin: 0.25rem 0; padding-inline-start: 1.15rem; }
+.ofc-md .prose-chat li { margin: 0.1rem 0; }
+.ofc-md .prose-chat table { font-size: 12px; margin: 0.6rem 0; }
+/* tables and rules of the office's texts: rounded, a quiet head, lines between rows only */
+:is(.ofc-md, .doc-md) .prose-chat table { border-collapse: separate; border-spacing: 0; max-width: 100%; }
+:is(.ofc-md, .doc-md) .prose-chat :is(td, th) { border: 0; border-bottom: 1px solid var(--line); padding: 7px 10px; text-align: start; vertical-align: top; }
+:is(.ofc-md, .doc-md) .prose-chat th { font-weight: 600; color: var(--muted); border-top: 1px solid var(--line); background: var(--hover); }
+:is(.ofc-md, .doc-md) .prose-chat :is(td, th):first-child { border-inline-start: 1px solid var(--line); }
+:is(.ofc-md, .doc-md) .prose-chat :is(td, th):last-child { border-inline-end: 1px solid var(--line); }
+:is(.ofc-md, .doc-md) .prose-chat thead th:first-child { border-start-start-radius: 10px; }
+:is(.ofc-md, .doc-md) .prose-chat thead th:last-child { border-start-end-radius: 10px; }
+:is(.ofc-md, .doc-md) .prose-chat tbody tr:last-child td:first-child { border-end-start-radius: 10px; }
+:is(.ofc-md, .doc-md) .prose-chat tbody tr:last-child td:last-child { border-end-end-radius: 10px; }
+:is(.ofc-md, .doc-md) .prose-chat hr { border: 0; border-top: 1px solid var(--line); margin: 1rem 0; }
+/* thoughts, code and results in the office's narrow panels: the main chat's look, a size smaller */
+.ofc-think .prose-chat { font-size: 12.5px; line-height: 1.55; }
+.ofc-md .prose-chat > .my-3, .ofc-think .prose-chat > .my-3 { margin: 0.4rem 0; }
+.ofc-code > .my-3 { margin: 0; }
+.ofc-md .code-colorized, .ofc-think .code-colorized, .ofc-code .code-colorized { font-size: 11.5px; line-height: 1.5; }
+.ofc-code > .my-3 > :last-child { max-height: 20rem; }
+/* a whole report in its window: the guide's look, for reading */
+.doc-md .prose-chat { font-size: 14px; line-height: 1.7; }
+.doc-md .prose-chat > :first-child { margin-top: 0; }
+.doc-md .prose-chat > :last-child { margin-bottom: 0; }
+.doc-md .prose-chat p { margin: 0.65rem 0; }
+.doc-md .prose-chat :is(h1, h2) { font-size: 1.08rem; font-weight: 600; margin: 1.6rem 0 0.6rem; }
+.doc-md .prose-chat :is(h3, h4) { font-size: 0.98rem; font-weight: 600; margin: 1.25rem 0 0.45rem; }
+.doc-md .prose-chat :is(ul, ol) { margin: 0.65rem 0; }
+.doc-md .prose-chat li { margin: 0.3rem 0; }
+.doc-md .prose-chat table { display: table; width: 100%; font-size: 13px; line-height: 1.55; margin: 0.9rem 0; }
+.doc-md .prose-chat :is(td, th) { padding: 9px 12px; }
+@media (max-width: 640px) { .doc-md .prose-chat table { display: block; } }
+
+/* Rows of a list (rounded, coloured when pointed at or chosen) never touch each other: two grey rows stuck together read as
+   one shape (user, 2026-12-24). Lists that set their own distance keep it. */
+:not([class*="space-y-"], [class*="gap-"]) > button.w-full[class*="rounded-"][class*="hover:bg-hover"] + button.w-full[class*="rounded-"][class*="hover:bg-hover"] { margin-top: 4px; }
+
+.scroll-none { scrollbar-width: none; }
+.scroll-none::-webkit-scrollbar { display: none; }

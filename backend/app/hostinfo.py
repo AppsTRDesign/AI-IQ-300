@@ -170,12 +170,19 @@ def tz_name() -> str:
 
 
 _LOCALE: str | None = None
+_REGION = ""
+
+
+def region() -> str:
+    """The language and country this computer is set to ('tr-TR'); '' when unknown."""
+    locale_line()
+    return _REGION
 
 
 def locale_line() -> str:
     """'locale tr-TR, code page 1254' - F02 (FINDINGS3): Java's toUpperCase() without a locale turned 'i' into 'İ' on
     this Turkish Windows and cost every agent hundreds of thousands of tokens. Read once; '' when unknown."""
-    global _LOCALE
+    global _LOCALE, _REGION
     if _LOCALE is None:
         name, page = "", ""
         try:
@@ -191,6 +198,7 @@ def locale_line() -> str:
                 name, page = (lang or "").replace("_", "-"), enc or ""
         except (OSError, AttributeError, ValueError):
             pass
+        _REGION = name if re.fullmatch(r"[a-z]{2,3}(?:-[A-Za-z]{4})?-[A-Z]{2}", name) else ""
         _LOCALE = ", ".join(x for x in (f"locale {name}" if name else "", f"code page {page}" if page else "") if x)
     return _LOCALE
 
@@ -236,6 +244,23 @@ def tools_line(short: bool = False) -> str:
         return f"Installed: {', '.join(tools) or 'nothing detected'} (anything else: install it first)."
     return (f"Tools on PATH: {', '.join(f'{k} {v}' for k, v in tools.items()) or 'none detected'}. Tools not listed are "
             "not installed: check or install them first.")
+
+
+def here_line() -> str:
+    """What this computer has, for the request's context: a model looked for javac, mysql or a second PHP by trial.
+    '' until the inventory taken at start is ready."""
+    if _INFO is None:
+        return ""
+    have = [f"{k} {'.'.join(v.split('.')[:2])}" for k, v in _INFO["tools"].items()]
+    if "bash" in _INFO["shells"] and sys.platform == "win32":
+        have.append("Git Bash (shell=bash)")
+    try:
+        from .tools import mobile
+        if (mobile.sdk_root() / "platform-tools").is_dir():
+            have.append("Android SDK, Gradle and emulator (mobile_env; gradle and adb also in run)")
+    except Exception:  # noqa: BLE001 - optional
+        pass
+    return ("Installed here: " + ", ".join(have) + ". Another compiler, server or database is not on PATH.") if have else ""
 
 
 def _own_ports() -> str:

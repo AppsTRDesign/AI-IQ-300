@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronRight, PenLine, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ChevronRight, Copy, Download, ExternalLink, MessageSquarePlus, PenLine, X } from "lucide-react";
 import { copyText } from "../lib/clipboard";
+import { restoreImages } from "../lib/drafts";
 import { useStore, useT } from "../lib/store";
 import { fileType, formatSize } from "../lib/fileTypes";
 
@@ -86,7 +88,7 @@ export function Popover({ children, onClose, className = "", style }) {
 export function MenuItem({ icon: Icon, label, desc, onClick, right, danger, active, shortcut, color }) {
   return (
     <button onClick={onClick}
-      className={`flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-start text-[13px] hover:bg-hover ${danger ? "text-danger" : ""} ${active ? "bg-hover" : ""}`}>
+      className={`flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-start text-[13px] [&+&]:mt-1 ${danger ? "text-danger" : ""} ${active ? "bg-accent-soft" : "hover:bg-hover"}`}>
       {Icon && (color
         ? <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-lg ${color}`}><Icon size={14} /></span>
         : <Icon size={15} className={`mt-0.5 shrink-0 ${danger ? "" : "text-muted"}`} />)}
@@ -150,7 +152,7 @@ export function ContextMenu({ x, y, onClose, children }) {
   );
 }
 
-export function Modal({ title, onClose, children, footer, width = "max-w-lg" }) {
+export function Modal({ title, sub, face, actions, onClose, children, footer, width = "max-w-lg" }) {
   const t = useT();
   const box = useDialogFocus();
   // Escape closes the dialog, unless an inner control (e.g. an open Select) already handled it.
@@ -168,11 +170,13 @@ export function Modal({ title, onClose, children, footer, width = "max-w-lg" }) 
       {/* the width class alone: "max-w-[100vw]" next to it won in the built CSS and every dialog spread over the
           whole window (2026-12-15, MCP tool test); w-full inside the padded overlay already keeps it on screen */}
       <div className={`fade-in flex max-h-[90vh] w-full ${width} flex-col overflow-hidden rounded-t-3xl border border-line bg-elev shadow-2xl sm:rounded-3xl`}>
-        <div className="flex items-center justify-between gap-3 px-5 pb-2 pt-4">
-          <h2 className="min-w-0 break-words text-[15px] font-semibold [overflow-wrap:anywhere]">{title}</h2>
-          <button onClick={onClose} title={t("close")} aria-label={t("close")} className="shrink-0 rounded-lg p-1 text-muted hover:bg-hover"><X size={18} /></button>
+        <div className="flex shrink-0 items-center gap-3 border-b border-line px-5 py-3.5">
+          {face}
+          <div className="min-w-0 flex-1"><h2 className="break-words text-[15px] font-semibold leading-snug">{title}</h2>{sub && <p className="mt-0.5 truncate text-[12px] text-subtle">{sub}</p>}</div>
+          {actions}
+          <button onClick={onClose} title={t("close")} aria-label={t("close")} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted hover:bg-hover hover:text-fg"><X size={18} /></button>
         </div>
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-5 pb-4 [overflow-wrap:anywhere]">{children}</div>
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 py-5 [overflow-wrap:anywhere]">{children}</div>
         {footer && <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
       </div>
     </div>
@@ -202,25 +206,63 @@ export function Toggle({ checked, onChange, disabled, label }) {
 
 export const inputCls = "w-full rounded-xl border border-line bg-bg px-3 py-2 text-[13px] outline-none transition placeholder:text-subtle focus:border-accent focus:ring-2 focus:ring-accent/20";
 
+// A picture in the message box or in a sent message: the picture itself, its actions behind a right click (long press)
+const pngOf = async (src) => {
+  const blob = await (await fetch(src)).blob();
+  if (blob.type === "image/png") return blob;
+  const bmp = await createImageBitmap(blob), c = document.createElement("canvas");
+  c.width = bmp.width; c.height = bmp.height;
+  c.getContext("2d").drawImage(bmp, 0, 0);
+  return new Promise((res) => c.toBlob(res, "image/png"));
+};
+
+function PictureTile({ file, src, onRemove, onEdit, onAdd, onFail }) {
+  const t = useT();
+  const [menu, setMenu] = useState(null);
+  const st = useStore.getState();
+  const copy = async () => {
+    try { await navigator.clipboard.write([new ClipboardItem({ "image/png": pngOf(src) })]); st.notify(t("copied"), "ok"); } catch { st.notify(t("copy_failed"), "warn"); }
+  };
+  const blobUrl = async () => URL.createObjectURL(await (await fetch(src)).blob());
+  const save = async () => { const a = document.createElement("a"); a.href = await blobUrl(); a.download = file.name || "image.png"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+  const openTab = async () => { const w = window.open("", "_blank"); const u = await blobUrl(); if (w) w.location = u; };
+  const view = () => st.viewImages([src]);
+  return (
+    <div className="group relative shrink-0" onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ x: e.clientX, y: e.clientY }); }}>
+      <button type="button" onClick={view} title={file.name} aria-label={file.name} className="block overflow-hidden rounded-2xl border border-line bg-panel transition hover:border-accent/50">
+        <img src={src} alt={file.name} onError={onFail} draggable={false} className={onRemove ? "h-[104px] w-[104px] object-cover" : "h-[132px] min-w-[96px] max-w-[260px] object-cover"} />
+      </button>
+      {onRemove && <button onClick={onRemove} title={t("remove")} aria-label={t("remove")} className="absolute -end-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-fg text-bg shadow-sm ring-2 ring-elev hover:opacity-85"><X size={12} strokeWidth={2.5} /></button>}
+      {onEdit && <button onClick={onEdit} title={t("draw_edit_hint")} aria-label={t("edit")} className={`absolute bottom-1.5 end-1.5 grid h-7 w-7 place-items-center rounded-lg bg-black/60 text-white hover:bg-black/75 ${ON_CARD}`}><PenLine size={14} /></button>}
+      {menu && createPortal(
+        <ContextMenu {...menu} onClose={() => setMenu(null)}>
+          <MenuItem icon={Copy} label={t("img_copy")} onClick={copy} />
+          <MenuItem icon={Download} label={t("img_save")} onClick={save} />
+          <MenuItem icon={ExternalLink} label={t("img_new_tab")} onClick={openTab} />
+          {onEdit && <MenuItem icon={PenLine} label={t("edit")} onClick={onEdit} />}
+          {onAdd && <MenuItem icon={MessageSquarePlus} label={t("add_to_chat")} onClick={onAdd} />}
+          {onRemove && <><MenuSep /><MenuItem icon={X} label={t("remove")} onClick={onRemove} /></>}
+        </ContextMenu>, document.body)}
+    </div>
+  );
+}
+
 export function FileChip({ file, onRemove, onEdit, compact }) {
   const t = useT();
+  const sid = useStore((s) => s.sessionId);
+  const [broken, setBroken] = useState(false);
+  const picture = file.kind === "image" && !broken && (file.b64 ? `data:${file.mime || "image/png"};base64,${file.b64}`
+    : compact && sid ? `/api/sessions/${sid}/upload/raw?name=${encodeURIComponent(file.name)}` : "");
+  if (picture) return <PictureTile file={file} src={picture} onRemove={onRemove} onEdit={onEdit} onFail={() => setBroken(true)}
+    onAdd={compact ? async () => { const add = await restoreImages(sid, [file]); useStore.setState((s) => ({ attachments: [...s.attachments, ...add] })); } : undefined} />;
   const ft = fileType(file.name);
   const Icon = ft.icon;
   return (
     <div className={`group relative flex shrink-0 items-center gap-2 rounded-xl border border-line bg-elev ${compact ? "px-2 py-1" : "w-44 p-2"} ${onEdit ? "cursor-pointer transition hover:border-accent/60" : ""}`}
       onClick={onEdit} title={onEdit ? t("draw_edit_hint") : undefined} role={onEdit && "button"} tabIndex={onEdit && 0} onKeyDown={onEdit && enterKey(onEdit)}>
-      {file.kind === "image" && file.b64 && !compact
-        ? (
-          <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg">
-            <img src={`data:${file.mime || "image/png"};base64,${file.b64}`} className="h-full w-full object-cover" alt="" />
-            {onEdit && <span className="absolute inset-0 grid place-items-center bg-black/45 text-white opacity-0 transition group-hover:opacity-100"><PenLine size={14} /></span>}
-          </div>
-        )
-        : (
-          <div className={`grid shrink-0 place-items-center rounded-lg text-white ${compact ? "h-6 w-6" : "h-9 w-9"}`} style={{ background: ft.color }}>
-            <Icon size={compact ? 13 : 17} />
-          </div>
-        )}
+      <div className={`grid shrink-0 place-items-center rounded-lg text-white ${compact ? "h-6 w-6" : "h-9 w-9"}`} style={{ background: ft.color }}>
+        <Icon size={compact ? 13 : 17} />
+      </div>
       <div className="min-w-0">
         <div className="truncate text-xs font-medium">{file.name}</div>
         {!compact && <div className="text-[11px] text-subtle">{ft.label} · {formatSize(file.size)}</div>}

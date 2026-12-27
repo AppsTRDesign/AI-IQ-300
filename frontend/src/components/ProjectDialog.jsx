@@ -1,3 +1,5 @@
+import { dec } from "../lib/num";
+import { Paged } from "./Pager";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Boxes, Check, FileUp, Folder, FolderPlus, FolderSymlink, FolderUp, HardDrive, Home, Loader2, Plus, X } from "lucide-react";
 import { baseName, pickFolder } from "../lib/folders";
@@ -48,13 +50,13 @@ export function FolderBrowser({ onPick, onCancel }) {
       )}
       <div className="max-h-56 overflow-y-auto p-1">
         {data.dirs.length === 0 && <div className="px-3 py-4 text-center text-xs text-subtle">{t("empty_folder")}</div>}
-        {data.dirs.map((d) => (
+        <Paged items={data.dirs} size={50} sm>{(d) => (
           <button key={d.path} onDoubleClick={() => go(d.path)} onClick={() => go(d.path)}
             className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start text-[13px] hover:bg-hover">
             {data.path ? <Folder size={15} className="text-accent" /> : <HardDrive size={15} className="text-muted" />}
             <span className="truncate">{d.name}</span>
           </button>
-        ))}
+        )}</Paged>
       </div>
       {err && <div className="px-3 pb-2 text-xs text-danger">{err}</div>}
       <div className="flex items-center justify-end gap-2 border-t border-line bg-panel px-2 py-1.5">
@@ -88,7 +90,7 @@ async function droppedFiles(items) {
   return out;
 }
 
-const fmtSize = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+const fmtSize = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${dec(n / 1024, 0)} KB` : `${dec(n / 1048576, 1)} MB`);
 
 export default function ProjectDialog() {
   const t = useT();

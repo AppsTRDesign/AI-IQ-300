@@ -17,6 +17,14 @@ def _flat(text: str) -> str:
     return re.sub(r"\s+", " ", text or "").strip()
 
 
+def _lines_in(old: str, new: str, text: str) -> bool:
+    """The lines the edit really changes stand in the file. The edit tool also takes a passage whose untouched lines were quoted a little wrong
+    and writes only the changed ones: such an edit was called failed, and its model doubted a file that was right (2026-12-26)."""
+    was, now = {_flat(x) for x in (old or "").splitlines()}, {_flat(x) for x in text.splitlines()}
+    changed = [x for x in map(_flat, (new or "").splitlines()) if x and x not in was]
+    return bool(changed) and all(x in now for x in changed)
+
+
 def verify(path: Path, pairs: list, before: str | None = None) -> Result:
     """pairs: [(old, new)] as sent to edit_file; before: the file's text before the edit, when known."""
     path = Path(path)
@@ -41,7 +49,7 @@ def verify(path: Path, pairs: list, before: str | None = None) -> Result:
         # the same edit again (a measured fault of the checker, not of the edit).
         later_old = " ".join(o for o, _ in blocks[i:])
         any_new = " ".join(n for _, n in blocks)
-        if fn and fn not in flat and not (later_old and (fn in later_old or later_old in fn)):
+        if fn and fn not in flat and not _lines_in(*pairs[i - 1], text) and not (later_old and (fn in later_old or later_old in fn)):
             findings.append(Finding("PATCH_NEW_MISSING", "error", fn[:120], "not in the file",
                                     f"{target}: the replacement text of {label} is not in the file"))
         if fo and fo not in fn and fo not in any_new and fo in flat:

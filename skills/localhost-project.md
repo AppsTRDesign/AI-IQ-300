@@ -6,6 +6,7 @@ title_en: Run and test any project on localhost
 description: Finds or takes any project that needs a local server (Node, Python, PHP, Ruby, Java, Go, Rust, .NET / ASP, static sites, Docker Compose), installs every missing runtime, package and database on Windows, macOS or Linux, fixes the setup, starts it on localhost and tests it end to end in a real browser with a report.
 description_tr: Yerel sunucu isteyen her projeyi (Node, Python, PHP, Ruby, Java, Go, Rust, .NET / ASP, statik site, Docker Compose) bulur veya alır; Windows, macOS ya da Linux'ta eksik çalışma ortamını, paketleri ve veritabanını kurar, kurulum hatalarını giderir, localhost'ta başlatır ve gerçek tarayıcıda uçtan uca test edip rapor verir.
 description_en: Finds or takes any project that needs a local server (Node, Python, PHP, Ruby, Java, Go, Rust, .NET / ASP, static sites, Docker Compose), installs every missing runtime, package and database on Windows, macOS or Linux, fixes the setup, starts it on localhost and tests it end to end in a real browser with a report.
+aliases: webapp
 tools: run, start, stop, wsl_env, write_file, read_file, edit_file, list_dir, search_code, web_search, fetch_url, system_info, browser_navigate, browser_snapshot, browser_find, browser_click, browser_form, browser_type, browser_key, browser_wait, browser_inspect, browser_screenshot, browser_batch, browser_check, web_screenshot, make_doc, todo, software_info
 title_de: Jedes Projekt auf localhost ausführen und testen
 description_de: Findet oder übernimmt jedes Projekt, das einen lokalen Server braucht (Node, Python, PHP, Ruby, Java, Go, Rust, .NET / ASP, statische Seiten, Docker Compose), installiert jede fehlende Laufzeit, jedes Paket und jede Datenbank unter Windows, macOS oder Linux, repariert die Einrichtung, startet es auf localhost und testet es durchgehend in einem echten Browser mit Bericht.
@@ -47,6 +48,9 @@ or "passed" without a tool result that shows it (an HTTP 200, a page snapshot, a
 - Long commands (install, build, first migration) run with `run` and a generous timeout; servers and watchers run
   with `start` (they keep running), never with `run`.
 
+## New app from scratch
+No project given and one is to be built: the smallest stack that does the job (one language for server and page when possible, SQLite first), then folder, database with a few real-looking rows, routes, pages, README with the start command. Fix routes and field names before writing both sides. How it looks: `use_skill web-design` with the part that fits (pages with data, admin panel, sign-in). Done means: the README's own command starts it and its tests pass; the pages of what you build here are opened and looked at by the app when you finish, so section 7 is not for it.
+
 ## 1. Plan and the machine (todo)
 `software_info` once (`system_info` for OS/CPU/RAM): which tools are on PATH (git, node/npm/pnpm/yarn/bun, python/pip/uv,
 php/composer, ruby/bundler, java/mvn/gradle, go, cargo, dotnet, docker, mysql/mariadb, psql, mongod, redis-server).
@@ -74,6 +78,8 @@ smoke test, browser tests, automated tests, report.
   `require.php`, `.ruby-version`, `global.json`, `go.mod`, `rust-toolchain`).
 
 ## 3. Detect the stack (list_dir + read the manifest)
+`stack.py <folder>` (Ready tools) reads all of this in one call: stacks, lock file, scripts, versions asked for and
+installed here, env files to copy, the database, install and start commands. The table is what it is based on.
 | Marker | Stack | Install | Start (dev) |
 |---|---|---|---|
 | `docker-compose.yml` / `compose.yaml` | Compose | Docker running | `docker compose up -d --build`, then `docker compose ps` / `logs` |
@@ -101,14 +107,15 @@ both. Front end + back end in one repo: start the API first, point the front end
 |---|---|---|---|
 | Node LTS | `OpenJS.NodeJS.LTS` (other versions: `fnm` / `nvm-windows`) | `node` or `fnm` | NodeSource / `fnm` |
 | pnpm / yarn | `corepack enable` | `corepack enable` | `corepack enable` |
-| Python | `Python.Python.3.12` | `python@3.12` | `python3 python3-venv` (`uv python install 3.12` works everywhere) |
-| PHP + Composer | `PHP.PHP.8.3` (Composer: the app installs it) | `php composer` | `php-cli php-mbstring php-xml php-curl php-zip php-gd php-sqlite3 php-mysql composer` |
-| Ruby | `RubyInstallerTeam.RubyWithDevKit.3.3` | `ruby` (or `rbenv`) | `ruby-full build-essential` |
+| Python | `winget search Python.Python` | `python` | `python3 python3-venv` (`uv python install <version>` works everywhere) |
+| PHP + Composer | `winget search PHP.PHP` (Composer: the app installs it) | `php composer` | `php-cli php-mbstring php-xml php-curl php-zip php-gd php-sqlite3 php-mysql composer` |
+| Ruby | `winget search RubyWithDevKit` | `ruby` (or `rbenv`) | `ruby-full build-essential` |
 | Java | `EclipseAdoptium.Temurin.21.JDK` | `temurin@21` (cask) | `openjdk-21-jdk` |
 | Go | `GoLang.Go` | `go` | `golang` |
 | Rust | `Rustlang.Rustup` | `rustup` | `curl https://sh.rustup.rs -sSf \| sh -s -- -y` |
-| .NET SDK | `Microsoft.DotNet.SDK.8` | `dotnet-sdk` (cask) | `dotnet-sdk-8.0` |
+| .NET SDK | `winget search Microsoft.DotNet.SDK` | `dotnet-sdk` (cask) | `dotnet-sdk-<version>` |
 | Docker | `Docker.DockerDesktop` (needs WSL2) | Docker Desktop / `colima` | `curl -fsSL https://get.docker.com \| sh` |
+Several versions: the one the project names (`.nvmrc`, `composer.json`, `global.json`, `pyproject.toml`), else the newest stable one the search shows.
 After an install, check in a fresh `run` (`node -v`, `php -v`, `dotnet --info`...). Not on PATH yet: use the full
 path of the new binary (winget: `%LOCALAPPDATA%\Microsoft\WinGet\Packages\...`) or reopen the shell.
 
@@ -141,8 +148,9 @@ path of the new binary (winget: `%LOCALAPPDATA%\Microsoft\WinGet\Packages\...`) 
   only the jar runs.
 
 ## 6. Start it
-- `start` the dev command, bound to 127.0.0.1 and a free port (busy: the next one; read the port the server
-  prints). Then poll `fetch_url http://127.0.0.1:<port>/` (or the health route) until 200 or a clear error;
+- `start` the dev command, bound to 127.0.0.1 and a free port (`ports.py free 8000`; `ports.py who <port>` names what
+  holds a busy one; read the port the server prints). Then `ports.py wait http://127.0.0.1:<port>/` (or the health
+  route) until it answers or a clear error;
   read the server output for stack traces, PHP warnings, failed migrations, missing env.
 - Several processes (API + web + worker + queue): start each with its own `start`, in dependency order.
 - Classic ASP / ASP.NET Framework (Windows only): IIS Express `winget install Microsoft.IISExpress`, then
@@ -152,7 +160,7 @@ path of the new binary (winget: `%LOCALAPPDATA%\Microsoft\WinGet\Packages\...`) 
 - Fix loop: an error → find the cause in the log → fix config / install / code the setup broke → restart → check
   again. Three failed attempts on the same error: stop, report it with the log lines and the options.
 
-## 7. Test
+## 7. Test (a project that was there already, or when the user asks for a test)
 1. Smoke: home, health and main routes return 200; static assets load (no 404s).
 2. Fast crawl (`run` python with httpx, parallel): every same-site link, status, response time, broken images.
 3. Real browser (browser_* tools, batch where possible): navigation, search, forms and validation, sign-up and
@@ -165,7 +173,7 @@ path of the new binary (winget: `%LOCALAPPDATA%\Microsoft\WinGet\Packages\...`) 
 6. API projects: call the main endpoints (`fetch_url` / a python script) with valid and invalid input; check
    status codes and JSON shape; OpenAPI at `/docs` or `/swagger`.
 
-## 8. Report (make_doc or Markdown)
+## 8. Report (in your answer; a file only when the user wants one)
 - Summary: works / partly / does not, the URL(s), how to start again (exact commands), test login if created.
 - What was installed (name + version) and what was changed in config (files and keys, no secret values).
 - A table: area, check, result, evidence (status code, screenshot, log line), severity for failures.

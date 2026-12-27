@@ -9,7 +9,7 @@ import katex from "katex";
 // links, inline code) and code - shown in the Monaco code frame. A code block still being written is plain text
 // until its fence closes, so the highlighter does not run on every token.
 
-const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); // the quote too: a link's address stands inside one
 
 // LaTeX ($..$, $$..$$, \(..\), \[..\]) with KaTeX - only when the text has a math marker, so plain reasoning costs
 // nothing. Currency ("$5 and $10") stays text. A formula still being written renders when it closes.

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import re
+import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -20,17 +21,18 @@ log = logging.getLogger("aiiq.syntax")
 LANG = {".py": "python", ".js": "javascript", ".jsx": "javascript", ".mjs": "javascript", ".cjs": "javascript",
         ".ts": "typescript", ".tsx": "tsx", ".php": "php", ".java": "java", ".go": "go", ".rs": "rust",
         ".rb": "ruby", ".c": "c", ".h": "c", ".cpp": "cpp", ".cc": "cpp", ".hpp": "cpp", ".cs": "csharp",
-        ".kt": "kotlin", ".swift": "swift", ".lua": "lua", ".sh": "bash"}
+        ".kt": "kotlin", ".swift": "swift", ".dart": "dart", ".lua": "lua", ".sh": "bash"}
 MAX_BYTES = 400_000
 MAX_FILES = 4000
 # Languages whose grammar may call a file broken. Measured on shipped files (2026-12-20): .jsx 0 of 66, .tsx 0 of 64,
 # .php 0 of 286, .kt 0 of 21, .lua 0 of 22, .java 0 of 926; .ts 37 of 1501, so Node has the last word
 # there. C / C++ is wrong for most files (macros: .h 7620 of 7773) and .sh for 1 of 48; the others had no files to
-# measure. Those are used for definitions and references only.
-TELLS_ERRORS = {".jsx", ".ts", ".tsx", ".php", ".kt", ".lua", ".java"}
+# measure. Those are used for definitions and references only. Measured 2026-12-26: .go 0 of 62, .rb 0 of 36, .rs 0 of 5,
+# .dart 1 of 400 (Dart itself has the last word there), .swift 9 of 400 (left out).
+TELLS_ERRORS = {".jsx", ".ts", ".tsx", ".php", ".kt", ".lua", ".java", ".go", ".rs"}
 PAGES = {".html", ".htm", ".php", ".phtml", ".vue", ".svelte", ".twig", ".ejs", ".hbs"}  # can call code of another language
 FAMILIES = ({".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"}, {".c", ".h", ".cpp", ".cc", ".hpp"}, {".java", ".kt"},
-            *({e} for e in (".py", ".php", ".go", ".rs", ".rb", ".cs", ".swift", ".lua", ".sh")))
+            *({e} for e in (".py", ".php", ".go", ".rs", ".rb", ".cs", ".swift", ".lua", ".sh", ".dart")))
 
 # node type -> kind; methods are classes' functions
 DEF_KINDS = {
@@ -41,7 +43,9 @@ DEF_KINDS = {
     "interface_declaration": "interface", "trait_declaration": "trait", "trait_item": "trait", "enum_declaration": "enum",
     "enum_item": "enum", "struct_item": "struct", "struct_specifier": "struct", "type_alias_declaration": "type",
     "type_spec": "type", "module": "module", "object_declaration": "object", "protocol_declaration": "protocol",
-    "record_declaration": "class", "abstract_class_declaration": "class",
+    "function_signature": "function", "getter_signature": "method", "mixin_declaration": "class", "extension_declaration": "object",
+    "record_declaration": "class", "abstract_class_declaration": "class", "struct_declaration": "struct",
+    "record_struct_declaration": "struct",
 }
 # Node kinds that never contain definitions worth listing (saves walking every expression in Python).
 SKIP_INTO = ("expression", "call", "argument", "string", "comment", "literal", "parameters", "return", "binary",
@@ -134,12 +138,16 @@ def check_syntax(path: Path, wait: float = 3.0, limit: int = 3) -> list[tuple[in
             return [(e.lineno or 0, f"{e.msg}: {line_text(e.lineno or 0)}")]
         except ValueError:  # null bytes
             return None
+    if path.suffix.lower() == ".php" and (said := _php_lint(path)) is not None:
+        return [(n, f"{why}{_at_token(lines, n, why)}: {line_text(n)}") for n, why in said]
     # JavaScript - a .js file or a page's inline <script> blocks - is compiled by Node (exact, with the line), see
     # jscheck: the grammar below let `x?.y = 1` through.
     from .jscheck import JS_EXT, file_errors
     js = file_errors(path, src.decode("utf-8", errors="replace"))
     if js is not None and (js or path.suffix.lower() in JS_EXT):
         return js[:limit]
+    if path.suffix.lower() == ".dart":
+        return _dart_parses(path, limit)
     lang = LANG.get(path.suffix.lower())
     if not lang:
         return js  # a page without a grammar: its inline scripts were compiled (or there is no Node: None)
@@ -167,6 +175,88 @@ def check_syntax(path: Path, wait: float = 3.0, limit: int = 3) -> list[tuple[in
         if n.has_error:
             stack.extend(reversed(n.children))
     return out
+
+
+def _dart_parses(path: Path, limit: int) -> list[tuple[int, str]] | None:
+    """Dart's formatter reads a file in a tenth of a second and names each place it cannot read."""
+    from .langserver import dart_bin
+    st = _stamp(path)
+    if (hit := _LINTED.get(str(path))) and hit[0] == st:
+        return hit[1]
+    if not (dart := dart_bin()):
+        return None
+    try:
+        p = subprocess.run([dart, "--suppress-analytics", "format", "--output=none", str(path)], capture_output=True, timeout=20,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    out: list[tuple[int, str]] = []
+    if p.returncode:
+        for m in re.finditer(r"(?m)^line (\d+), column \d+ of .*?: (.+)\n(?:[^\n]*\n)?[ \d]*[\u2502|] ?(.*)$", p.stdout.decode("utf-8", "replace").replace("\r", "") + p.stderr.decode("utf-8", "replace").replace("\r", "")):
+            out.append((int(m[1]), f"{m[2].rstrip('.')}: {m[3].strip()[:160]}"))
+        if not out:
+            return None
+    _LINTED[str(path)] = (st, out[:limit])
+    return out[:limit]
+
+
+def _at_token(lines: list[bytes], n: int, why: str) -> str:
+    """The place of the token PHP did not expect, outside the strings of its line: a model looked at
+    ['t'=>'hata','m':'...'] for five turns and did not see the colon (2026-12-24)."""
+    m = re.search(r'unexpected (?:token |identifier |variable )"([^"]+)"', why)
+    row = lines[n - 1].decode("utf-8", errors="replace") if 0 < n <= len(lines) else ""
+    if not m or not row:
+        return ""
+    bare = re.sub(r"""'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*\"""", lambda s: "\0" * len(s[0]), row)
+    spots = [x.start() for x in re.finditer(re.escape(m[1]) + (r"(?!:)(?<!::)" if m[1] == ":" else ""), bare)]
+    if len(spots) != 1:
+        return ""
+    at = spots[0]
+    return f" [here: {row[max(0, at - 18):at].lstrip()}>>>{m[1]}<<<{row[at + len(m[1]):at + len(m[1]) + 14]}]"
+
+
+_LINTED: dict[str, tuple] = {}
+
+
+_ARGS = r"\((?:[^()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*\)"
+_CHAIN = re.compile(r"->\s*prepare\s*" + _ARGS + r"\s*->\s*execute\s*" + _ARGS + r"\s*->\s*(\w+)")
+
+
+def _php_chain(path: Path) -> list[tuple[int, str]]:
+    """$db->prepare(...)->execute(...)->fetch(): execute() gives true or false, so the page stops there each time. A model wrote it in five places in
+    two runs, and a teammate had to tell it (2026-12-26)."""
+    from .code_links import _php_code
+    raw = _read(path)
+    if not raw or b"execute" not in raw:
+        return []
+    code = _php_code(raw.decode("utf-8", errors="replace"))
+    return [(code.count("\n", 0, m.start(1)) + 1, f"execute() returns true or false, not the statement: ->{m[1]}() on it stops the page. "
+             f"Write $s = $db->prepare(...); $s->execute(...); then $s->{m[1]}()") for m in _CHAIN.finditer(code)][:20]
+
+
+def _php_lint(path: Path) -> list[tuple[int, str]] | None:
+    """PHP's own word on a PHP file ([] = parses), None without PHP. The grammar below only knew that something is wrong
+    somewhere: a page with one bad line was reported as "line 1: <?php" and written again (120B, 2026-12-24)."""
+    import shutil
+    php, stamp = shutil.which("php"), _stamp(path)
+    if not php or not stamp:
+        return None
+    if (hit := _LINTED.get(str(path))) and hit[0] == stamp:
+        return hit[1]
+    try:
+        r = subprocess.run([php, "-n", "-d", "display_errors=1", "-d", "log_errors=0", "-d", "short_open_tag=1", "-l", str(path)], capture_output=True, timeout=10,
+                           stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    out = (r.stdout + r.stderr).decode("utf-8", errors="replace")
+    m = re.search(r"(?:Parse|Fatal) error:\s*(.+?) in .+? on line (\d+)", out, re.S)
+    if r.returncode and not m:
+        return None  # PHP itself has a problem
+    found = [(int(m[2]), re.sub(r"\s+", " ", m[1])[:200])] if m and r.returncode else _php_chain(path)
+    if len(_LINTED) > 500:
+        _LINTED.clear()
+    _LINTED[str(path)] = (stamp, found)
+    return found
 
 
 def _read(path: Path) -> bytes | None:

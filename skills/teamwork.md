@@ -26,23 +26,26 @@ You lead. The members do parts; the result is yours.
 A team costs several times the tokens of doing it alone. It pays when two or more parts need nothing from each other and each is real work: separate modules, separate sources to read, separate documents. One file, one bug, or steps that each need the one before: do it yourself.
 
 ## 1. Cut
-- 2-4 parts are usually right, 6 is the limit. A part is something one agent finishes and can check alone.
+- 2-4 parts are usually right, 6 is the limit. A part is something one agent finishes alone.
 - Two parts never write the same file.
-- Decide what the parts share BEFORE you hand them out: file names, function names with their parameters, fields, routes, colours. Write the same list into every task that touches it.
+- Decide what the parts share BEFORE you hand them out: file names, function names with their parameters, fields, routes, colours. Write it once, in the call's `shared`: every part gets it word for word.
 
 ## 2. Hand out with ONE `team` call
 For each part:
-- `task`: the goal, the exact paths, the shared names, what must not be touched, and how the member checks its own work (a command, a page).
+- `task`: the goal and what must not be touched.
+- `files`: the files this part writes, with what each gives the others. Teammates see them at once.
+- `skill`: the skill its work needs; its text goes along. A connected MCP server it needs is named the same way.
 - `kind`: the kind of work (the tool lists them). The app gives it to the model with the best record for that kind.
-- `after`: the titles of the parts whose result it needs. It starts the moment they are done. Leave it out when it needs nothing.
+- `after`: the titles of the parts whose result it needs. It starts the moment their files are there. Leave it out when it needs nothing.
 - `role`: coder, tester, researcher, writer or reviewer when its way of working helps.
 - `agent`: only when the user named who does it, or `list_models` shows a good reason.
-Work that matters gets a last part with role=reviewer, after the others, on another model than the one that made it.
+A reviewer part only when the user wants a review: the app tests the finished pages and checks the code by itself.
 
-## 3. Check and join
-- A report says what a member believes. Read the files, run the tests, open the page yourself.
-- Repair small things yourself. Something larger goes back as a new part with the exact error, to another model than the one that failed.
+## 3. Join
+- The app has checked the code and opened the pages; its list stands in the result. Work without pages: its tests or one real run, once.
+- The members hand their parts over; nothing goes back to them. Go over the whole project: every file asked for is there and they fit together.
+- What is wrong you put right yourself, in the files.
 - A part marked skipped waited for one that failed: do both, or say so.
 
 ## 4. Answer
-What was made and how to use it, what you checked and how, what is open, and who did which part, exactly as the results list it.
+What was made and how to use it, what is open, and who did which part, exactly as the results list it.

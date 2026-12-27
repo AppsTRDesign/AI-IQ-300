@@ -193,6 +193,10 @@ class CliAgent:
 def _brief(name, args) -> str:
     """'Read src/app.py', 'Bash npm test': a sub-agent's tool call as one short line (team cards, the process tail)."""
     args = args if isinstance(args, dict) else {}
-    what = next((str(args[k]) for k in ("file_path", "path", "Path", "TargetFile", "command", "CommandLine", "pattern",
-                                         "url", "Url", "query", "Query", "description") if args.get(k)), "")
+    if (srv := args.get("server") or args.get("ServerName")) and (one := args.get("tool") or args.get("ToolName")):  # which server's which tool
+        return f"{name or 'tool'} {srv} · {one}"[:200]
+    if str(name or "").endswith("team_message") and args.get("text"):  # to whom, a tab, and what: the card showed only "Can" (finding 1425)
+        return f"{name} {' '.join(str(args.get('to') or '').split())[:60]}\t{' '.join(str(args['text']).split())[:1500]}"
+    what = next((str(args[k]) for k in ("file_path", "path", "Path", "AbsolutePath", "TargetFile", "command", "CommandLine", "pattern",
+                                         "url", "Url", "query", "Query", "description", "name", "to", "code", "text", "content") if args.get(k)), "")
     return f"{name or 'tool'} {' '.join(what.split())[:140]}".strip()

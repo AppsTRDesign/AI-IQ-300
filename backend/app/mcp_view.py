@@ -380,13 +380,18 @@ def _look(p: Path, limit: int = 1_500_000) -> tuple[str, bool]:
     if ext == ".docx" and p.stat().st_size < 8_000_000:
         import docx
         out = []
-        for x in islice(docx.Document(str(p)).iter_inner_content(), 400):
+        cut = False
+        for n, x in enumerate(docx.Document(str(p)).iter_inner_content()):
+            if n >= 400:
+                cut = True
+                break
             if hasattr(x, "rows"):
+                cut = cut or len(x.rows) > MAX_ROWS
                 out.append(_table([[c.text for c in r.cells] for r in x.rows][:MAX_ROWS], False)[0])
             elif x.text.strip():
                 tag = "h3" if (x.style.name or "").startswith(("Heading", "Title")) else "p"
                 out.append(f"<{tag}>{e(x.text)}</{tag}>")
-        return f'<div class="doc">{"".join(out)}</div>', len(out) >= 400
+        return f'<div class="doc">{"".join(out)}</div>', cut
     if ext == ".zip":
         import zipfile
         with zipfile.ZipFile(p) as z:
@@ -396,11 +401,12 @@ def _look(p: Path, limit: int = 1_500_000) -> tuple[str, bool]:
     if ext == ".pptx" and p.stat().st_size < 20_000_000:
         from pptx import Presentation
         out = []
-        for i, s in enumerate(islice(Presentation(str(p)).slides, 60), 1):
+        slides = Presentation(str(p)).slides
+        for i, s in enumerate(islice(slides, 60), 1):
             words_ = [t for sh in s.shapes if sh.has_text_frame and (t := sh.text_frame.text.strip())]
             out.append(f'<div class="doc slide"><div class="mut">{i}</div>' + "".join(
                 f"<{'h3' if not k else 'p'}>{e(t)}</{'h3' if not k else 'p'}>" for k, t in enumerate(words_)) + "</div>")
-        return f'<div class="deck">{"".join(out)}</div>', False
+        return f'<div class="deck">{"".join(out)}</div>', len(slides) > 60
     return "", False
 
 

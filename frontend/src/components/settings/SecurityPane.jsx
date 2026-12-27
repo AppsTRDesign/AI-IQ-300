@@ -3,21 +3,21 @@ import { useStore, useT } from "../../lib/store";
 import { formatTokens } from "../../lib/fileTypes";
 import { Button, Toggle } from "../ui";
 import RangeField from "../RangeField";
-import { Advanced, Card, Col, Cols, Page, Row, Segmented, SliderRow } from "./parts";
+import { Advanced, Card, Page, Row, Segmented, SliderRow } from "./parts";
 
 // Settings page: Agent and security. The permission mode, what a task may use, and (closed) the fine limits.
 
 // The fine limits as they ship (backend config.DEFAULT_SETTINGS.agent): shown until one is changed, and what "back to
 // defaults" writes.
 const FINE = {
-  max_tool_calls: 400, server_ttl_minutes: 0, max_debug_attempts: 3, unlimited_debug: false, split_write_chars: 0, prompt_mode: "auto",
+  max_tool_calls: 400, server_ttl_minutes: 0, approval_minutes: 120, max_debug_attempts: 3, unlimited_debug: false, split_write_chars: 0, prompt_mode: "auto",
   first_token_timeout: 300, stream_timeout: 300, local_stream_timeout: 0, provider_retries: 5,
-  probe_first: 45, probe_after: 30, probe_cut: 90, stall_floor: 90, midcall_stall: 150, silent_tool_limit: 75,
+  probe_first: 45, probe_after: 30, probe_cut: 90, stall_floor: 90, midcall_stall: 150,
 };
 const DISK_GB = 20; // limits.command_disk_gb as it ships
 // The silence limits of a cloud stream, in the order they act: key, lowest, highest, step
 const SILENCE = [["probe_first", 10, 600, 5], ["probe_after", 5, 300, 5], ["probe_cut", 10, 600, 10], ["stall_floor", 30, 900, 10],
-  ["midcall_stall", 30, 900, 10], ["silent_tool_limit", 20, 600, 5]];
+  ["midcall_stall", 30, 900, 10]];
 
 const Group = ({ children }) => <div className="bg-hover/40 px-4 py-2 text-xs font-semibold text-muted @md:px-5">{children}</div>;
 
@@ -32,8 +32,7 @@ export default function Security() {
   const changed = disk !== DISK_GB || Object.keys(FINE).some((k) => (a[k] || 0) !== (FINE[k] || 0));
   return (
     <Page>
-      <Cols>
-      <Col><Card title={t("default_permission")} desc={t("default_permission_desc")}>
+      <Card title={t("default_permission")} desc={t("default_permission_desc")}>
         {["ask", "auto", "full"].map((m) => (
           <button key={m} aria-pressed={s.permission_mode === m} onClick={() => st.updateSettings({ permission_mode: m })} className="flex w-full items-start gap-3 px-4 py-3.5 text-start hover:bg-hover @md:px-5">
             <div className="min-w-0 flex-1"><div className="text-[13px] font-medium">{t(`perm_${m}`)}</div><div className="mt-0.5 text-xs text-muted">{t(`perm_${m}_desc`)}</div></div>
@@ -48,8 +47,8 @@ export default function Security() {
             </div>
           </Row>
         </Advanced>
-      </Card></Col>
-      <Col><Card title={t("agent_limits")} desc={t("agent_limits_desc")}>
+      </Card>
+<Card title={t("agent_limits")} desc={t("agent_limits_desc")}>
         <SliderRow label={t("max_iterations")} desc={t("max_iterations_desc")} value={a.unlimited_iterations ? 0 : a.max_iterations} min={0} max={300}
           zeroLabel={t("budget_unlimited")} onCommit={(v) => save(v ? { max_iterations: v, unlimited_iterations: false } : { unlimited_iterations: true })} />
         <SliderRow label={t("task_budget_tokens")} desc={t("task_budget_tokens_desc")} value={a.max_task_tokens ?? 5000000} min={0} max={100000000} log
@@ -57,14 +56,16 @@ export default function Security() {
         <SliderRow label={t("task_budget_minutes")} desc={t("task_budget_minutes_desc")} value={a.max_task_minutes ?? 0} min={0} max={1440} log
           unit={t("unit_m")} zeroLabel={t("budget_unlimited")} onCommit={set("max_task_minutes")} />
         <SliderRow label={t("command_timeout")} desc={t("command_timeout_desc")} value={a.command_timeout} min={10} max={3600} step={10} unit={t("unit_s")} onCommit={set("command_timeout")} />
+        <Row tight label={t("auto_resume")} desc={t("auto_resume_desc")}>
+          <Toggle checked={a.auto_resume === true} label={t("auto_resume")} onChange={set("auto_resume")} />
+        </Row>
         <Row tight label={t("parallel_tools")} desc={t("parallel_tools_desc")}>
           <Toggle checked={a.parallel_tools !== false} label={t("parallel_tools")} onChange={set("parallel_tools")} />
         </Row>
         <Row tight label={t("guard_card")} desc={t("sec_guard_desc")}>
           <Button className="!px-2.5 !py-1 text-xs" onClick={() => useStore.setState({ settingsTab: "providers" })}><Server size={13} />{t("providers")}</Button>
         </Row>
-      </Card></Col>
-      </Cols>
+      </Card>
 
       <Card>
         <Advanced desc={t("sec_fine_desc")}>
@@ -74,6 +75,8 @@ export default function Security() {
           {/* "Unlimited debugging" was this same limit at 6: nothing ever stopped a task for its errors, so it is one slider now */}
           <SliderRow label={t("max_debug")} desc={t("max_debug_desc")} value={a.unlimited_debug ? 6 : Math.min(10, Math.max(2, a.max_debug_attempts || 3))} min={2} max={10}
             onCommit={(v) => save({ max_debug_attempts: v, unlimited_debug: false })} />
+          <SliderRow label={t("approval_minutes")} desc={t("approval_minutes_desc")} value={a.approval_minutes} min={0} max={1440} step={5} unit={t("unit_m")} zeroLabel={t("budget_unlimited")}
+            onCommit={set("approval_minutes")} />
           <SliderRow label={t("command_disk")} desc={t("command_disk_desc")} value={disk} min={1} max={500} log unit="GB"
             onCommit={(v) => st.updateSettings({ limits: { command_disk_gb: v } })} />
           <SliderRow label={t("server_ttl")} desc={t("server_ttl_desc")} value={a.server_ttl_minutes} min={0} max={120} unit={t("unit_m")} zeroLabel={t("vs_off")}

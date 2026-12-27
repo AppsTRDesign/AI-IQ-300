@@ -272,4 +272,4 @@ def test_a_server_started_with_a_trailing_ampersand_stays_tracked(monkeypatch, t
         except Exception:  # noqa: BLE001 - only the command handed over matters here
             pass
     assert seen and not any(s.rstrip().endswith("&") and not s.rstrip().endswith("&&") for s in seen)
-    assert seen[-1].startswith("php -S") and seen[-1].endswith("2>&1")
+    assert seen[-1] == "php -S localhost:8000 -t public"  # the app keeps the output itself; "> s.log 2>&1" is taken off and noted

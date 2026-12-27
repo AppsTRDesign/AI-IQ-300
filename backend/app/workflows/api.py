@@ -118,10 +118,19 @@ def switch(wid: str, body: SwitchIn):
 
 
 @router.delete("/{wid}")
-def remove(wid: str):
-    if rid := engine.running_for(wid):
-        engine.stop(rid)
-    return {"ok": store.delete(wid)}
+async def remove(wid: str):
+    """The automation with its history, wherever it stands: its runs, the office's tasks it gave and their chats."""
+    from .. import gone
+    if not store.get(wid):
+        return {"ok": False}
+    return {"ok": True, "gone": await gone.wipe(wids=[wid])}
+
+
+@router.delete("/{wid}/runs/{rid}")
+async def remove_run(wid: str, rid: str):
+    from .. import gone
+    _need(wid)
+    return {"ok": True, "gone": await gone.wipe(runs=[(wid, rid)])}
 
 
 @router.post("/{wid}/run")
@@ -281,6 +290,9 @@ Node shapes (ids: short lowercase words, unique):
   a Google sheet, one line per row; only when the user gave the sheet's address.
 - {"id": "...", "type": "condition", "label": "...", "params": {"match": "all|any", "rules": [{"left": "{{id.output}}", "op": "contains|not_contains|equals|not_equals|not_empty|empty|gt|lt|ai|regex", "right": "..."}]}}
   then edges with "cond": "true" or "false" choose the branch. Op "ai": a model answers the yes / no question in "right" about "left".
+- {"id": "...", "type": "team", "label": "...", "params": {"task": "..."}} the user's office team (several agents that write files, run
+  commands and research together) does one whole job from this text; its answer is {{id.output}}, its files {{id.files}}. For a job that
+  needs many steps; not for a single text (ai) or a single tool.
 - {"id": "...", "type": "delay", "params": {"seconds": 60}} or {"until": "HH:MM"}
 - {"id": "...", "type": "notify", "label": "...", "params": {"title": "...", "text": "..."}} a notification on the computer and paired phones
   (the channels of Settings > Notifications); only when the request names channels add "channels": a list of

@@ -41,6 +41,13 @@ def _add_path(folder: str | Path) -> None:
 def setup_paths() -> None:
     BIN.mkdir(parents=True, exist_ok=True)
     _add_path(BIN)
+    # any dotnet a command runs, the C# module's or one installed on the computer: its first-run welcome, telemetry and
+    # certificate text went to the model as the command's output (finding 1350)
+    os.environ.setdefault("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
+    os.environ.setdefault("DOTNET_NOLOGO", "1")
+    if (DOTNET_HOME / ("dotnet.exe" if sys.platform == "win32" else "dotnet")).is_file():  # the C# module (toolchain._dotnet)
+        _add_path(DOTNET_HOME)
+        os.environ.setdefault("DOTNET_ROOT", str(DOTNET_HOME))
     if (BIN / "php.ini").exists():  # written by an earlier start (see _php_ini); refreshed by ensure()
         os.environ["PHPRC"] = str(BIN)
     if (BIN / "php.d" / "aiiq-extensions.ini").exists():  # the extensions a PHP's own php.ini leaves off
@@ -151,10 +158,17 @@ async def _phpstan() -> str:
 KOTLINC = ("2.5.0", "eed3e0c994d7588d27f74e80c5623a97118006d78ed2c5bb756af97903815a27")
 
 
+def kotlin_home() -> Path | None:
+    """The app's own Kotlin compiler, else one that is already on this computer."""
+    from . import find_tools
+    own = BIN / "kotlinc"
+    return own if (own / "lib" / "kotlin-compiler.jar").is_file() else find_tools.first("kotlin")
+
+
 async def _kotlinc() -> str:
     from .tools.mobile import java_home
     home = BIN / "kotlinc"
-    if (home / "lib" / "kotlin-compiler.jar").is_file():
+    if kotlin_home():
         return "kotlinc"
     if not java_home():
         return "no-jdk"
@@ -179,7 +193,142 @@ async def _kotlinc() -> str:
     return "kotlinc"
 
 
-CHECKERS = {"php": _phpstan, "kotlin": _kotlinc}
+# The .NET SDK for the code check of .cs files (tools/langserver.py: Roslyn's csc, no package restore) and for the
+# model's own dotnet commands: Microsoft's zip / tar.gz of a fixed LTS release, checked against the SHA-512 of
+# Microsoft's release list (builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json). A dotnet with an
+# SDK that is already on this computer is used as it is.
+DOTNET = ("10.0.405", {
+    "win-x64": "0f6f74b00a3a610520f722ae54ef00fdd5039df797eae23f42ed705a0d7d156759ca4aedbf888f5039d60d75e9a547e330e03e3f73a567a06c519fb09237c282",
+    "win-arm64": "a96be4113967276934d3824b673339ed64eb1ec5420b101540453b7d47a235597885541de1cd0aba92d6b7ddb287d98681dbc9fa017cf431a66ec7dd20e6b8be",
+    "linux-x64": "04194d97c08e371b9a91fa0617ad23dc6b228d3f7c776201c01af1433d569f95f3f30c88c6617c3bbc70f54eb8b4c4333a8b02bdb3ec80fb684dce54e2a37da5",
+    "linux-arm64": "edd11c67120c01ca567547f5eaf018fbff6dad7f3bf09b2528b81f4e52c99aec931be3a486552578b988937ef3fabf7a097e9d9fdc91473c79503ae3cee8d7bb",
+    "osx-x64": "7bfabbb3225bf94932bbc22e2bd736b4198c4411845de25e0f20c890acc018d3748932e243110a378d328e4fef46869e484d74078b180fbf596f5ded22db77e5",
+    "osx-arm64": "4930fde3d05c805ea811953d18fdad639dc5b06d865a24a5cbfa19552ec136b5cd30795d73c9cac5df4ec7e3f8c9236df154d2edb3ee3adbee0156f674cf4543",
+})
+DOTNET_HOME = BIN / "dotnet"
+
+
+def dotnet_exe() -> str | None:
+    """The dotnet program with an SDK in it: the app's own, else one on PATH (a dotnet with only a runtime cannot build)."""
+    name = "dotnet.exe" if sys.platform == "win32" else "dotnet"
+    for exe in (DOTNET_HOME / name, Path(shutil.which("dotnet") or "")):
+        if exe.name and exe.is_file() and any((Path(os.path.realpath(exe)).parent / "sdk").glob("*/Roslyn/bincore/csc.dll")):
+            return str(exe)
+    return None
+
+
+def _rid() -> str:
+    import platform
+    arm = platform.machine().lower() in ("arm64", "aarch64")
+    osname = "win" if sys.platform == "win32" else "osx" if sys.platform == "darwin" else "linux"
+    return f"{osname}-{'arm64' if arm else 'x64'}"
+
+
+async def _dotnet() -> str:
+    if dotnet_exe():
+        return "dotnet"
+    import tarfile
+    import tempfile
+    import zipfile
+    version, hashes = DOTNET
+    rid = _rid()
+    if rid not in hashes:
+        return f"no-build-for-{rid}"
+    ext = "zip" if rid.startswith("win") else "tar.gz"
+    BIN.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=BIN, prefix="dotnet-") as tmp:
+        apath, sha = Path(tmp) / f"sdk.{ext}", hashlib.sha512()
+        with open(apath, "wb") as f:
+            await _download(f"https://builds.dotnet.microsoft.com/dotnet/Sdk/{version}/dotnet-sdk-{version}-{rid}.{ext}",
+                            f".NET SDK {version}", lambda chunk: (f.write(chunk), sha.update(chunk)))
+        if sha.hexdigest() != hashes[rid]:
+            return "checksum-mismatch"
+        out = Path(tmp) / "dotnet"
+
+        def unpack() -> None:
+            if ext == "zip":
+                zipfile.ZipFile(apath).extractall(out)
+            else:
+                with tarfile.open(apath) as t:
+                    t.extractall(out, filter="data")
+        await asyncio.to_thread(unpack)
+        await aside.remove(DOTNET_HOME)
+        out.replace(DOTNET_HOME)
+    if sys.platform != "win32":
+        (DOTNET_HOME / "dotnet").chmod(0o755)
+    return "dotnet"
+
+
+# The free local image engine: stable-diffusion.cpp (its CPU build: runs on any computer, no GPU driver needed) with
+# Stability AI's SD-Turbo (one step, 512 px). The program's zip and the model are checked against the SHA-256 that
+# GitHub and Hugging Face publish for them. tools/imagegen.py uses it after the keyed and free web services.
+SDCPP = ("master-1307-0a45f1e", {
+    "win-x64": ("sd-master-0a45f1e-bin-win-cpu-x64.zip", "c607a9bff99c0c654561e666a26d95d266e559fca16b997b6eae28b244c137d8"),
+    "linux-x64": ("sd-master-0a45f1e-bin-Linux-Ubuntu-24.04-x86_64.zip", "f260e334c67355a7b40f97121d188c55a683cdb94571ff79c7d8b64293bf99d1"),
+    "osx-arm64": ("sd-master-0a45f1e-bin-Darwin-macOS-26.7.3-arm64.zip", "01c76ce533a1b1071a6e9c790de6a48f0cbdf254b19f039948e4b94caa6b3b11"),
+})
+SD_MODEL = ("https://huggingface.co/stabilityai/sd-turbo/resolve/main/sd_turbo.safetensors",
+            "3f067a1b943cf162f2b8f8588f6cf5824bd5b4c7d1d88d87164b9ca123616549")
+SD_HOME = BIN / "sdcpp"
+
+
+def sd_program() -> tuple[str, str] | None:
+    """(program, model) of the local image engine when both are here."""
+    model = SD_HOME / "sd_turbo.safetensors"
+    if not model.is_file():
+        return None
+    for name in ("sd-cli", "sd"):
+        exe = SD_HOME / (name + (".exe" if sys.platform == "win32" else ""))
+        if exe.is_file():
+            return str(exe), str(model)
+    return None
+
+
+async def _sdcpp() -> str:
+    if sd_program():
+        return "sdcpp"
+    import tempfile
+    import zipfile
+    tag, builds = SDCPP
+    rid = _rid()
+    if rid not in builds:
+        return f"no-build-for-{rid}"
+    name, want = builds[rid]
+    SD_HOME.mkdir(parents=True, exist_ok=True)
+    if not any((SD_HOME / (n + (".exe" if sys.platform == "win32" else ""))).is_file() for n in ("sd-cli", "sd")):
+        with tempfile.TemporaryDirectory(dir=BIN, prefix="sdcpp-") as tmp:
+            zpath, sha = Path(tmp) / name, hashlib.sha256()
+            with open(zpath, "wb") as f:
+                await _download(f"https://github.com/leejet/stable-diffusion.cpp/releases/download/{tag}/{name}",
+                                "stable-diffusion.cpp", lambda chunk: (f.write(chunk), sha.update(chunk)))
+            if sha.hexdigest() != want:
+                return "checksum-mismatch"
+
+            def unpack() -> None:
+                with zipfile.ZipFile(zpath) as z:
+                    for m in z.infolist():
+                        if m.is_dir():
+                            continue
+                        dst = SD_HOME / Path(m.filename).name  # the zip may hold a folder: its files go side by side
+                        with z.open(m) as src, open(dst, "wb") as out:
+                            shutil.copyfileobj(src, out)
+                        if sys.platform != "win32":
+                            dst.chmod(0o755)
+            await asyncio.to_thread(unpack)
+    model = SD_HOME / "sd_turbo.safetensors"
+    if not model.is_file():
+        url, want = SD_MODEL
+        part, sha = model.with_suffix(".part"), hashlib.sha256()
+        with open(part, "wb") as f:
+            await _download(url, "SD-Turbo", lambda chunk: (f.write(chunk), sha.update(chunk)))
+        if sha.hexdigest() != want:
+            part.unlink(missing_ok=True)
+            return "checksum-mismatch"
+        part.replace(model)
+    return "sdcpp" if sd_program() else "no-program-in-zip"
+
+
+CHECKERS = {"php": _phpstan, "kotlin": _kotlinc, "csharp": _dotnet, "image": _sdcpp}
 
 
 def install_checkers(kinds: list[str]) -> dict[str, str]:
@@ -213,5 +362,10 @@ async def ensure() -> dict[str, str]:
             STATUS["kotlinc"] = await _kotlinc()
         except Exception as e:  # noqa: BLE001
             STATUS["kotlinc"] = f"error: {e}"
+    try:  # AIQ_ANDROID_HOME, AIQ_JAVA_HOME, AIQ_NODE...: the user's environment follows what is installed now
+        from . import tool_homes
+        STATUS["paths"] = f"{len(await asyncio.to_thread(tool_homes.publish))} AIQ_*"
+    except Exception as e:  # noqa: BLE001
+        STATUS["paths"] = f"error: {e}"
     log.info("toolchain: %s", STATUS)
     return STATUS

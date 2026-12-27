@@ -303,7 +303,6 @@ def test_a_readable_build_that_misses_request_parts_is_written(tmp_path):
     bad = f"<h1>Python Report</h1><h2>Introduction</h2><p>{PARA * 9}</p>"  # Strengths and Conclusion missing
     res = _make(_ctx(tmp_path), {"path": "report.docx"}, bad)
     assert res.ok and good.read_bytes() != before and "kept" not in res.output
-    assert res.data["verification"]["status"] == "PARTIAL"
 
 
 def test_a_crash_during_generation_leaves_the_old_file_and_no_temp(tmp_path, monkeypatch):
@@ -325,9 +324,8 @@ def test_a_new_file_that_misses_request_parts_is_written_and_marked(tmp_path):
     ctx = _ctx(tmp_path)
     res = _make(ctx, {"path": "docs/new.docx"}, f"<h1>Python Report</h1><h2>Introduction</h2><p>{PARA * 9}</p>")
     assert res.ok and (tmp_path / "docs" / "new.docx").is_file() and "NOT AS ASKED" not in res.output
-    # the findings stay in the step's data (the user sees them); "problems" keeps its key and holds only errors
-    assert res.data["verification"]["status"] == "PARTIAL" and res.data["problems"] == []
-    assert ctx.doc_results["docs/new.docx"]["status"] == "PARTIAL"
+    # nothing is read out of the request's words (2026-12-26)
+    assert res.data["verification"]["status"] != "PARTIAL" and res.data["problems"] == []
 
 
 # ---- 12: no per-file repair limit (Sorun 7, 2026-12-09) ------------------------------------------------------------

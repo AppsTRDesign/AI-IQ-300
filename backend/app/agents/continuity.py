@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:  # annotations only (runstate imports this module's neighbours)
     from .runstate import Run  # noqa: F401
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, SCREENSHOT_RULE, ENV_SECTION, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import error_playbook, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, CORE_TOOLS, GROUP_TOOLS, GROUPED, FENCE, CMD_START, FILE_NAME, ANNOUNCE, PROMISE, is_promise, is_announcement, ACTION_ECHO, CLAIMED_FILE, _shown_files, missing_deliverables, FOREIGN_SCRIPT, LATIN_LANGS, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .checks import error_playbook, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, CORE_TOOLS, GROUP_TOOLS, GROUPED, FENCE, CMD_START, FILE_NAME, ACTION_ECHO, CLAIMED_FILE, FOREIGN_SCRIPT, LATIN_LANGS, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 
 
 # --- crash-safe progress (run_state.json) ---------------------------------------------------------------------
@@ -74,12 +74,14 @@ def _checkpoint(run: "Run", messages: list[dict], first: int, request: str, stat
                  "ts": time.time(), "request": request[:4000], "model": run.model, "todos": run.todos,
                  "team": _team_board(run),
                  "calls": (run.carried_calls + run.done_calls + _calls_done(messages, first))[-150:],
+                 "origin": run.__dict__.get("first_request") or "",
                  "results": _results_kept(run.carried_results, messages, first),
                  "files": list(dict.fromkeys([*getattr(run, "prior_files", []), *files,
                                               *getattr(run, "progress_files", [])]))[-80:],
                  "receipts": getattr(run, "receipts", {}),
                  "proofs": getattr(run, "proofs", {}),
                  "scratch": getattr(getattr(run, "live_ctx", None), "scratch", None),
+                 "opts": run.__dict__.get("opts_keep") or {}, "auto_tries": run.__dict__.get("auto_tries", 0),
                  "steps": [{k: s.get(k) for k in ("id", "kind", "title", "status", "ts")} | {
                      "detail": (s.get("detail") or "")[:400], "data": {k: v for k, v in (s.get("data") or {}).items()
                                                                         if isinstance(v, (str, int, float, bool))}}
@@ -89,6 +91,7 @@ def _checkpoint(run: "Run", messages: list[dict], first: int, request: str, stat
             state["spend"] = spend(run)
             state["budget_stop"] = (run.end or {}).get("limit") == "tokens"
         from . import handoff
+        state["failed"] = list(dict.fromkeys([*run.__dict__.get("prior_failed", []), *(s.get("title", "") for s in run.steps if s.get("status") == "error" and s["kind"] != "budget")]))[-15:]
         state["attempts"] = handoff.attempts(run.steps, getattr(run, "prior_attempts", []))
         if ctx := getattr(run, "live_ctx", None):
             state["local_origin"] = getattr(ctx, "local_origin", False)
@@ -96,8 +99,15 @@ def _checkpoint(run: "Run", messages: list[dict], first: int, request: str, stat
         tmp = f.with_suffix(f".{run.id}.tmp")
         tmp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
         tmp.replace(f)  # atomic: a power cut never leaves half a file
+        from . import standing
+        standing.keep(run, "" if status == "running" else status)
     except (OSError, ValueError, TypeError):
         pass
+
+
+# What a resumed task gets again as text: lookups outside the project. A file or a command's output is as old as the break (a broken search
+# that had answered "NavigationBar: none" came back as "use this, do not search again", 2026-12-26): the project itself is read again.
+ONCE_TOOLS = {"research", "web_search", "fetch_url", "read_document", "places", "mcp", "ask_model"}
 
 
 def _results_kept(carried: list, messages: list[dict], first: int, budget: int = 9000) -> list[dict]:
@@ -109,12 +119,12 @@ def _results_kept(carried: list, messages: list[dict], first: int, budget: int =
     for m in messages[first:]:
         if m["role"] == "tool" and m.get("tool_call_id") in names:
             name, a = names[m["tool_call_id"]]
-            if name in EVIDENCE_TOOLS and (m.get("content") or "").strip():
+            if name in ONCE_TOOLS and (m.get("content") or "").strip():
                 what = a.get("path") or a.get("url") or a.get("query") or a.get("command") or ""
                 found.append({"call": f"{name} {str(what)[:120]}".strip(), "output": (m["content"] or "")[:2500]})
         elif m["role"] == "user" and (m.get("content") or "").startswith("Tool results:"):
             for name, ok, body in re.findall(r'<result tool="([\w.-]+)" ok="(\w+)">\n?(.*?)\n?</result>', m["content"], re.S):
-                if name in EVIDENCE_TOOLS and ok == "true" and body.strip():
+                if name in ONCE_TOOLS and ok == "true" and body.strip():
                     found.append({"call": name, "output": body[:2500]})
     out, used = [], 0
     for r in reversed(found):
@@ -344,6 +354,12 @@ def save_partial(root, tool: str, args: dict, append: bool) -> tuple[str, int] |
         if Path(root).resolve() not in target.parents:
             return None
         if tool == "make_doc":
+            have = target.parent / ".doc-sources" / f"{target.name}.md"
+            if str(args.get("add") or "").lower() in ("true", "1", "yes") and have.is_file() \
+                    and not (target.parent / ".doc-sources" / f"{target.name}.partial.md").is_file():
+                # a cut-off add= holds only the new part: kept alone as "the document's text" it replaced the document (finding 1313)
+                from ..tools.doc_tools import _put_in
+                content = _put_in(have.read_text(encoding="utf-8", errors="replace"), content)
             # The extension says what the text is: HTML content kept as ".partial.md" made the model unsure what to
             # append (2026-12-09). An earlier part keeps its own name (the continuation goes into the same file).
             md = target.parent / ".doc-sources" / f"{target.name}.partial.md"
@@ -408,9 +424,9 @@ def _stage_partial(root, rel: str, target: Path, old: str, content: str, append:
             text, mode = prev["text"] + trim_overlap(prev["text"], content)[0], prev["mode"]
     elif not old.strip():
         text, mode = content, "new"
-    elif not append and starts_over(old, content):
+    elif not append:  # a plain write replaces the file, cut or not: the starter's own test file stood in front of the new one (2026-12-26)
         text, mode = content, "rewrite"
-    else:  # appending (or a plain write that continues the file): the part goes after the file's end
+    else:  # appending: the part goes after the file's end
         text, mode = trim_overlap(old, content)[0], "append"
     staging.save(root, rel, text, mode, staging.target_sha(target))
     return rel, len(text), "staged"
@@ -596,8 +612,9 @@ def _carry_thinking(run: "Run", messages: list[dict]) -> bool:
     run.last_thinking = ""
     if len(text) < 400:
         return False
-    if len(text) > CARRY_MAX:
-        text = text[:3500] + "\n[...]\n" + text[-(CARRY_MAX - 3500):]
+    most = CARRY_MAX if cut != "long" or router.is_local(run.model or "") else 2 * CARRY_MAX  # a whole app's plan, thought out over minutes
+    if len(text) > most:
+        text = text[:3500] + "\n[...]\n" + text[-(most - 3500):]
     run.carry_thinking = text
     secs = int(run.think_secs or 0)
     took = f" for about {secs // 60} min {secs % 60} s" if secs >= 30 else ""
@@ -606,7 +623,7 @@ def _carry_thinking(run: "Run", messages: list[dict]) -> bool:
                 "you left it. What it says about file contents is from memory: read a file before you rely on it. Settle "
                 "the open point in a sentence, then make the next tool call, or give the answer if nothing is left to do."
                 f"\n<previous_reasoning>\n{text}\n</previous_reasoning>")
-        run.__dict__["carry_cut"] = True
+        run.__dict__["carry_cut"] = 4  # turns it may stay while the model only looks things up
     elif cut:
         # The app cut the reasoning because it went on without an action - mostly the same question weighed again and
         # again. Carried as "your plan, still valid" (below), its wrong beliefs became the next turn's facts: a live
@@ -652,9 +669,13 @@ def _ledger(run: "Run") -> str:
     reads: list[str] = []
     cmds: list[str] = []
     looks: list[str] = []
+    bad: list[str] = []  # what did not work: it stood under "all of this is DONE, do not run it again"
+    broken: dict[str, str] = {}
     for st in run.steps:
         d = st.get("data") or {}
         tool, ok, path = d.get("tool"), st.get("status") == "done", str(d.get("path") or "")
+        if tool in ("write_file", "edit_file") and path:
+            broken[path] = next((ln.strip()[:200] for ln in str(d.get("output") or "").splitlines() if "SYNTAX ERROR" in ln), "syntax error" if d.get("syntax") == "error" else "") if ok else broken.get(path, "")
         if tool in ("write_file", "edit_file", "make_doc") and ok and path:
             files[path] = "edited" if tool == "edit_file" and files.get(path) != "written" else "written"
         elif tool == "delete_file" and ok and st.get("title"):
@@ -663,11 +684,14 @@ def _ledger(run: "Run") -> str:
             reads.append(path)
         elif tool in ("run", "start") and st.get("status") in ("done", "error"):
             cmd = re.sub(r"\s+", " ", str(d.get("command") or st.get("title") or ""))[:110]
-            cmds.append(f"{cmd} -> {'ok' if ok else 'FAILED'}")
+            (cmds if ok else bad).append(cmd)
         elif tool in LOOK_TOOLS and ok:
             looks.append(f"{tool} {str(st.get('title') or '')[:70]}".strip())
         elif tool == "team" and d.get("members"):
             looks.append("team: " + ", ".join(f"{c.get('title')} [{c.get('state')}]" for c in d["members"]))
+    for path in list(files):  # written, but the app found it broken and nothing has changed it since
+        if broken.get(path):
+            bad.append(f"{path}: {broken[path]}")
     lines = []
     if run.carried_calls:
         lines.append("Done by the interrupted earlier task (still valid): " + "; ".join(run.carried_calls[-25:]))
@@ -676,17 +700,22 @@ def _ledger(run: "Run") -> str:
     if reads:
         lines.append("Files already read: " + ", ".join(reads[-25:]))
     if cmds:
-        lines.append("Commands: " + "; ".join(cmds[-15:]))
+        lines.append("Commands that went well: " + "; ".join(cmds[-15:]))
     if looks:
         lines.append("Lookups: " + "; ".join(looks[-15:]))
     if run.todos:
         lines.append("To-do: " + "; ".join(
             f"[{'x' if t['status'] == 'completed' else '>' if t['status'] == 'in_progress' else ' '}] {t['content']}"
             for t in run.todos))
+    if run.file_plan and (ctx_ := getattr(run, "live_ctx", None)):
+        from . import fileplan
+        lines.append("Your file plan:\n" + fileplan.as_lines(run.file_plan, ctx_.root)[:2500])
     if not lines:
         return ""
     todo_rule = (" To-do items: [x] done, [>] the current one, [ ] still open - an open item is NOT done." if run.todos
                  else "")
+    if bad:
+        todo_rule = "\nStill wrong, this is not done: " + "; ".join(bad[-8:]) + "." + todo_rule
     if not (run.carried_calls or files or reads or cmds or looks):
         # Only the to-do list: "All of this is DONE" over a list of open stages (live factory run 2026-12-17, the
         # first break of the task) made the model puzzle over an "empty folder although everything is done".
@@ -695,8 +724,8 @@ def _ledger(run: "Run") -> str:
     # "Do not read any of it again" made models invent file contents after a break: the earlier read was no longer in
     # the (trimmed or handed-over) conversation and reading was forbidden, so they edited from memory and failed.
     return (f"{RECORD_TAG}\n" + "\n".join(lines)[:3500] + "\nThe files, reads, commands and lookups listed are DONE and "
-            "stay valid." + todo_rule + " Do not write, run or "
-            "look up any of it again; change a written file only with edit_file. A file whose content is not in this "
+            "stay valid." + todo_rule + " What is listed as DONE is not written, run or "
+            "looked up again; change a written file only with edit_file. A file whose content is not in this "
             "conversation any more is read again before you change or describe it (never from memory). Go on with the "
             "first step that is not done yet.")
 
@@ -758,12 +787,14 @@ def resume_note(state: dict) -> str:
         f"{c['title']} ({c.get('model') or '?'}; files: {', '.join(c.get('files') or []) or '-'})" for c in team_done)
         + "\n") if team_done else ""
     results = "\n\n".join(f"### {r['call']}\n{r['output']}" for r in state.get("results") or [])
-    return (f"{RESUME_TAG}\nRequest of that task: {state.get('request', '')[:1500]}\n"
+    origin = str(state.get("origin") or "")
+    origin = f"The work it belongs to was asked for with these words: {origin[:1500]}\n" if origin and origin != state.get("request") else ""
+    return (f"{RESUME_TAG}\n{origin}Request of that task: {state.get('request', '')[:1500]}\n"
             f"It stopped early ({state.get('status')}; it may have run on another model - the record is the same). "
             f"Steps recorded before interruption:\n"
             f"{calls or '- none'}\n" + (f"Recorded file paths: {files}\n" if files else "")
             + (f"To-do list: {todos}\n" if todos else "") + team
-            + (f"\nResults those steps already returned - use them, do NOT search or fetch the same things again:\n"
+            + (f"\nWhat those lookups returned (still good, no need to fetch it again):\n"
                f"{results}\n\n" if results else "")
             + "If the latest message asks to continue (or is about that task): go on from the first unfinished step with "
               "what is above. Check the current file before using or editing it if its contents are missing from the "
@@ -806,12 +837,14 @@ def recover_interrupted() -> int:
                          (sid, state.get("user_msg_id") or 0))
         if not later:
             lang = reply_language(state.get("request", ""), load_settings().get("language"))
-            note = ui_text(lang, "ai_interrupted", "The task was interrupted (the app or computer stopped). The steps "
-                           "it completed are kept; type \"continue\" to resume where it stopped.")
-            steps = [{**s, "status": "error" if s.get("status") == "running" else s.get("status")} for s in state.get("steps") or []]
+            note = ui_text(lang, "ai_interrupted")
+            from .runstate import cut_step
+            steps = [cut_step(s) for s in json.loads(json.dumps(state.get("steps") or []))]  # a copy: the resumed task still reads the board as it stood
             db.add_message(sid, "assistant", note, {"steps": steps, "status": "interrupted", "model": state.get("model"),
                                                     "todos": state.get("todos") or [], "resumable": bool(state.get("request"))})
         state["status"] = "interrupted"
+        from . import auto_resume
+        auto_resume.found(state)
         try:
             from ..config import atomic_write
             atomic_write(f, json.dumps(state, ensure_ascii=False))
@@ -918,11 +951,16 @@ def todo_line(run: "Run") -> str:
     items = todo_states(run, 0)
     if all(t["state"] == "completed" for t in items):
         return ""
+    # with every result it was one more instruction beside the work (2026-12-26): when the list or the step has changed, and
+    # again after eight rounds
+    now, said = [(t["content"], t["state"]) for t in items] + [bool(getattr(run, "todo_closed", False))], run.__dict__.get("list_said")
+    if said and said[0] == now and getattr(run, "turn_idx", 0) - said[1] < 8:
+        return ""
+    run.__dict__["list_said"] = (now, getattr(run, "turn_idx", 0))
     cur = next((t["content"] for t in items if t["state"] == "in_progress"), None) or \
         next((t["content"] for t in items if t["state"] != "completed"), "")
     done = sum(t["state"] == "completed" for t in items)
     if getattr(run, "todo_closed", False):
         # Plan 36: the list is the app's now - no "call todo" next to "do not call todo again"
         return f"\n[To-do {done}/{len(items)} done (kept by the app); next: {cur}.]"
-    return (f"\n[To-do {done}/{len(items)} done; now: {cur}. When this item is finished: todo advance=true "
-            "(never retype the list; add=[...] for new work found on the way).]")
+    return f"\n[To-do {done}/{len(items)} done; now: {cur}.]"

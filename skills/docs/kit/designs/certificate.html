@@ -1,0 +1,39 @@
+<!-- Certificate, one A4 page lying down: double frame, title, the person's name large, what it is for, date and signature lines. Fill with fill.py; make_doc landscape=true for PDF. -->
+<!doctype html>
+<html lang="{{lang|tr}}">
+<head>
+<meta charset="utf-8">
+<style>
+  @page { size: A4 landscape; margin: 0; }
+  body { margin: 0; background: {{ground|#FBF8F1}}; font-family: "Segoe UI", Arial, sans-serif; color: {{ink|#1F2A44}}; }
+  table.frame { width: 257mm; height: 170mm; margin: 18mm auto 0 auto; border-collapse: collapse; background: #FFFFFF; border: 2.2mm double {{colour|#1F4E79}}; }
+  td.inside { padding: 12mm 20mm; text-align: center; vertical-align: middle; }
+  p.org { font-size: 13pt; font-weight: bold; letter-spacing: 2pt; text-transform: uppercase; color: {{colour|#1F4E79}}; margin: 0 0 6mm 0; text-align: center; }
+  img.logo { width: 26mm; height: 26mm; }
+  h1 { font-family: Georgia, "Times New Roman", serif; font-size: 38pt; color: {{colour|#1F4E79}}; margin: 4mm 0 2mm 0; text-align: center; }
+  p.given { font-size: 13pt; color: {{muted|#5B6475}}; margin: 0 0 4mm 0; text-align: center; }
+  p.person { font-family: Georgia, "Times New Roman", serif; font-size: 32pt; font-style: italic; color: {{ink|#1F2A44}}; margin: 0 0 3mm 0; text-align: center; }
+  div.rule { width: 120mm; height: 0.6mm; background: {{accent|#C9A227}}; margin: 0 auto 6mm auto; }
+  p.reason { font-size: 14pt; line-height: 1.5; margin: 0 0 12mm 0; text-align: center; }
+  table.sign { width: 100%; border-collapse: collapse; }
+  table.sign td { width: 50%; padding: 0 12mm; text-align: center; vertical-align: bottom; }
+  p.line { font-size: 12pt; font-weight: bold; border-top: 0.4mm solid {{ink|#1F2A44}}; padding-top: 2mm; margin: 0; text-align: center; }
+  p.what { font-size: 10pt; color: {{muted|#5B6475}}; margin: 1mm 0 0 0; text-align: center; }
+</style>
+</head>
+<body>
+<table class="frame"><tr><td class="inside">
+  <img class="logo" src="{{logo}}" alt="{{org}}">
+  <p class="org">{{org}}</p>
+  <h1>{{title|Başarı Sertifikası}}</h1>
+  <p class="given">{{given|Bu sertifika}}</p>
+  <p class="person">{{person}}</p>
+  <div class="rule"></div>
+  <p class="reason">{{reason}}</p>
+  <table class="sign"><tr>
+    <td><p class="line">{{date}}</p><p class="what">{{date_label|Tarih}}</p></td>
+    <td><p class="line">{{signer}}</p><p class="what">{{signer_role}}</p></td>
+  </tr></table>
+</td></tr></table>
+</body>
+</html>

@@ -6,12 +6,14 @@
 Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsamlı yazılım geliştirme ve komuta merkezi.
 
 ## Mevcut Durum
-- **Tarih:** 2026-12-24
-- **Güncel sürüm:** v1.7.5 (2026-12-24, `VERSION` ve frontend paket dosyaları).
+- **Tarih:** 2026-12-28
+- **Güncel sürüm:** v1.7.7 (2026-12-28, `VERSION` ve frontend paket dosyaları).
 - **`eval/`:** benchmark ve test düzeneği yalnızca geliştiricinin bilgisayarında kalır: depoya ya da sürüme hiç girmez (2026-12-16). Bulduklarının özeti aşağıdaki sürüm bölümlerinde.
-- **Aktif görev:** açık görev yok. Benchmark bulgularının koşuya bağlı bütün maddeleri kapandı; F13 (iki NVIDIA anahtarının tek kotayı paylaşıp paylaşmadığı) yalnızca hesapta denetlenebilir. Sunucunun bildirdiği 429 beklemesi (N2) yerinde ama henüz canlı koşulmadı.
-- **Son sürüm:** v1.7.5 (2026-12-24): gerçek modül anahtarları, geniş ayarlar, düşünceleri gösteren canlı kart (bulgu 378–459).
+- **Aktif görev:** v1.7.7'nin açık kalanları: bulgu 1233, 1360 ve 1368, gerçek telefon, ngrok adresinin kendisi, Kimi ve MiniMax (NVIDIA yanıt vermedi). F13 (iki NVIDIA anahtarının tek kotayı paylaşıp paylaşmadığı) yalnızca hesapta denetlenebilir; sunucunun bildirdiği 429 beklemesi (N2) yerinde ama henüz canlı koşulmadı.
+- **Son sürüm:** v1.7.7 (2026-12-28): iş sürerken ulaşan mesajlar, kendi tasarımı olan belgeler, sesli konuşma (bulgu 809–1442). Ayrıca yayımlanmayan v1.7.6'yı da taşır.
 - **Son sürümler:**
+  - v1.7.7 (2026-12-28): iş sürerken ulaşan mesajlar, kendi tasarımı olan belgeler, sesli konuşma
+  - v1.7.6 (2026-12-25, ayrıca yayımlanmadı): sanal ofis, görüntüyle denetlenen sayfalar, unutmayan modeller
   - v1.7.5 (2026-12-24): gerçekten çalışan anahtarlar, geniş ayarlar, düşünceleri gösteren canlı kart
   - v1.7.4 (2026-12-23): takım daha az bekler, resim görevi durdurmaz
   - v1.7.3 (2026-12-23): öğrenen ve ölçülen ajan takımları
@@ -34,6 +36,29 @@ Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsaml
 - **v0.16.0 ve öncesi:** v0.16.0 tamamlandı (susan akışlarda bağlantı denetimi, ücretli + ücretsiz AI video, medya model seçiciler, gömme / kapatılmış modelsiz canlı listeler, MCP sekmeleri, kurulum ilerlemesi). v0.15.1 tamamlandı (internet kesintisi: algılanır, gösterilir, görev bekleyip aynı modelle kaldığı yerden sürer; kurulumda çevrimdışı / proxy desteği). v0.15.0 tamamlandı (adım kaydı düzeltmeleri, modüler orkestratör / registry, profesyonel kurulum). v0.12.0 tamamlandı (zayıf modeller: düz metin araç çağrıları çalıştırılır, istenen dosya diskte denetlenir, system_info, sohbet araması, model kaydı, LM Studio bellek koruması, test paketi, orkestratör bölündü); v0.11.0 tamamlandı (kapsamlı tarama: yalın istem, kopma ve model değişiminde süreklilik, modeli kapatmayan RAM / VRAM koruması, eksiksiz WebSocket yeniden bağlanma, yarış düzeltmeleri); v0.10.7 tamamlandı (toplu seçme/silme, ilk mesajda yetenekler, 14 dilde araç algılama, bölmeden yazım); v0.10.6 tamamlandı (web tasarımı + stock_photo, sayfa JS/kırık görsel testi, gerçek sayıya çapalı bağlam, yerel pencere büyütme, Markdown canlı yanıt); v0.10.5 tamamlandı (gerçek token verisi, görsel model, ayar denetimi); v0.10.4 tamamlandı (ayarlar, yerel GPU, MCP, araç zinciri, beceriler); v0.10.3 tamamlandı (canlı test: Evren auto, NVIDIA Nemotron 3 Ultra 550B, Groq)
 - **v0.10.0** ile gelenler: profesyonel belge motoru (Chromium PDF/HTML + KaTeX, tasarımlı DOCX/PPTX/XLSX), ayarlanabilir akış zaman aşımları ve parçalı yazma, run_state.json ile kesinti sonrası devam, paralel araç yürütme, canlı todos, çok dilli niyet tablosu, zengin mesaj kutusu, mesaj sayfalama/kopyala/sil/alıntı, sağ tık menüleri, gruplu değişiklik kartı, medya oynatıcılar, servis kartları, kota/bakiye ekranı.
 - **v0.6** ile gelenler: kesintisiz orkestrasyon (devam ettirme, sessiz araç yazımında heartbeat, görev içi bağlam kırpma/özetleme, canlı bağlam sayımı, takılı adım temizliği, tekrar eden çağrı koruması, asılsız dosya iddiası koruması), todo aracı + canlı yapılacaklar listesi, otomatik yetenek algılama (use_skill), bilgi sorularında salt-okuma araçlar, arama alaka filtresi + Bing URL çözümü, canlı gruplu adımlar, model seçiciden bağlam düzenleme (ayarlarla senkron), aç/kapat popover'lar, çizim ekranı, klasör yükleme, hedef modu, belge kartları ve önizleme (xlsx/docx/pdf/pptx), kökteki gereksiz docs/ kaldırıldı.
+
+## v1.7.7 (2026-12-28): iş sürerken ulaşan mesajlar, kendi tasarımı olan belgeler, sesli konuşma
+
+- **Mesajlar:** `agents/steering.py` (`news`, `reach`, `beside_team`) mesajı süren CLI müdüre Claude Code kancasıyla (`agent_bridge.py`) ya da araç sonucuyla (`external_main.py`) verir; "Hemen oku" turu yalnız ekip yokken ve 20 sn adım gelmezse keser.
+- **Durdurma:** `runstate.cut_step` adımı ve üyeleri kapatır; eski kayıtlar için `office._member` ve `TaskBoard.jsx`.
+- **Müdür kuralı:** `agents/lead_rule.py`, `fileplan.py`, `factory.py`: 1. aşama kısa plan, ortak dosyalar üyelerin, geri verme yok (`team.LEAD_RETURNS = 0`), sonda müdür dener ve onarır.
+- **CLI oturumları** iş sürerken saklanır (`external_main.keep_place`), sessizlik programın son satırından sayılır.
+- **Belgeler:** `docs_gen.py`, `tools/word_look.py`: kendi tasarımı (`plain`), `pages`, `add`; Word'de iç içe tablo, kutu ve SVG.
+- **look_over** (`tools/look_tools.py`): model kendisi çağırır; resim ve sayfalar hakkında kendiliğinden çalışan görüşler kaldırıldı.
+- **Kitler:** `skills/<ad>/kit`, `agents/<ad>/kit`; bütün model yolları `catalog._parse` üzerinden okur. Video programları: `video_packs.py`.
+- **Denetimler:** C# (`langserver._Csc`) ve Dart; `code_links.py`, `code_place.py`.
+- **Kanıt:** `docs/BULGULAR_2026-12-24.md` (809–1442), `docs/CANLI_KOSU_BULGULARI_2026-12-26.md` (koşu 1–52). Açık: 1233, 1360, 1368. Denenmedi: gerçek telefon, macOS, yeni mesaj yolu gerçek Claude Code programıyla.
+
+## v1.7.6 (2026-12-25): sanal ofis, görüntüyle denetlenen sayfalar, unutmayan modeller
+
+- **Ofis:** `backend/app/office*.py` işi, takvimi, toplantıyı ve konuşmaları yürütür (`office_talk.py`), `frontend/src/office/` 3B sahneyi yalnız bir şey değişince çizer. Plan ve ölçümler: `SANAL_OFIS_PLANI_2026-12-24.md`.
+- **Görüntüyle denetim:** `tools/pagewalk.py` (siteler) ve `tools/appwalk.py` (Android ekranları) görüntüleri alır, `design()` gören modele sorar. Yolu: yapan kişi, ikinci bakış, müdür. MCP'de `look_over`.
+- **Araç ve düşünme kararı tek yerde:** `families.py`; çağrı biçimi modelin kendi şablonundan okunur. gpt-oss kendi biçiminde yazılır ve okunur.
+- **Bağlam:** modelin yazdığı dosyalar, pencere gerçekten dolana kadar bütün kalır; model değişince de, ekipte de.
+- **Kod denetimi:** PHP, Java, Kotlin, JavaScript, TypeScript, Python; yerleştirilen 31 hatanın 31'i bulundu, üç büyük açık projede yanlış alarm yok.
+- **Kabuk:** kendi başlattığı süreci durdurmak onay istemez, PHP adıyla toplu kapatma nedeni söylenerek reddedilir; arka plan sunucuları PowerShell'de de ayrı başlar.
+- **Hakkında:** `content/pages.js` sekiz dilde; `docs/BULGULAR_2026-12-24.md` 460–808 arası bulguları tutar.
+- **Gerçekten denenenler:** bulut ekipleri (NVIDIA, EVREN), Claude Code, bu bilgisayarda gpt-oss 20B, MCP, Android emülatörü. Son koşu: üç sayfalık site, iki kişi, 710 saniye, hatalı araç çağrısı yok. Denenmeyenler: gerçek telefon, ngrok adresi, macOS.
 
 ## v1.7.5 (2026-12-24): gerçekten çalışan anahtarlar, geniş ayarlar, düşünceleri gösteren canlı kart
 

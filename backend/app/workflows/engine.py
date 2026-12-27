@@ -361,6 +361,10 @@ async def _exec(wf: dict, node: dict, ctx: dict, root: Path, run: dict, cancel: 
             run["nodes"][node["id"]]["model"] = mid
             _publish_node(run, node["id"])
         return await _ai(p, cancel, at_work)
+    if t == "team":  # the office's team does it: a task on its board, with its people, its folder and its memory
+        from .. import office_team
+        return await office_team.work(str(p.get("task") or ""), p, str(p.get("model") or ""), wf.get("permission_mode") or "auto", N.ui_lang(), cancel,
+                                      wf["id"], root, name=node.get("label") or wf["name"])
     if t in N.GOOGLE_STEPS:
         from . import steps
         return await steps.google(t, p, lambda tool, args: _tool(wf, node, {"tool": tool, "args": args}, root, run, cancel))
@@ -456,7 +460,7 @@ async def _ai_once(p: dict, cancel: asyncio.Event, not_these: set[str], at_work=
         return e
     try:
         text = (await router.complete(mid, [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
-                                      {}, cancel)).strip()
+                                      {"effort": str(p["effort"])} if p.get("effort") else {}, cancel)).strip()
     except Exception as e:  # noqa: BLE001
         raise bad(e)
     if cancel.is_set():

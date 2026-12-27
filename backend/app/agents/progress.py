@@ -11,10 +11,14 @@ the same content written again, the same error again, a file back to a content i
 from __future__ import annotations
 
 import hashlib
+import time
 from pathlib import Path
 
 MAX_FILES = 300
 MAX_BYTES = 4_000_000
+
+
+_SHA: dict[str, tuple[int, int, bytes]] = {}  # path -> (size, time, digest): 300 unchanged files were read again after every reply
 
 
 def state_fingerprint(root, paths) -> str:
@@ -30,8 +34,18 @@ def state_fingerprint(root, paths) -> str:
                 if stat.st_size > MAX_BYTES - total:
                     h.update(f"stat:{stat.st_size}:{stat.st_mtime_ns}".encode())
                     continue
+                was = _SHA.get(str(p))
+                # a file changed in the last 2 s is read again: two writes of the same size in one tick of the file
+                # clock have the same size and time, and A -> B -> A was taken for "no change" (flaky test, 2026-12-26)
+                if was and was[:2] == (stat.st_size, stat.st_mtime_ns) and time.time_ns() - stat.st_mtime_ns > 2_000_000_000:
+                    total += stat.st_size
+                    h.update(was[2])
+                    continue
                 with p.open("rb") as stream:
                     data = stream.read(min(stat.st_size, MAX_BYTES - total))
+                if len(_SHA) > 5000:
+                    _SHA.clear()
+                _SHA[str(p)] = (stat.st_size, stat.st_mtime_ns, hashlib.sha1(data).digest())
             else:
                 data = b"<absent>"
         except OSError:

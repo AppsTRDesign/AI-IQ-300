@@ -8,6 +8,7 @@ import time
 import uuid
 from collections import deque
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from .. import approvals
 from .evidence import Evidence
@@ -19,8 +20,29 @@ from ..tools.browser_tools import BROWSER_TOOLS
 from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, SCREENSHOT_RULE, ENV_SECTION, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import error_playbook, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, CORE_TOOLS, GROUP_TOOLS, GROUPED, FENCE, CMD_START, FILE_NAME, ANNOUNCE, PROMISE, is_promise, is_announcement, ACTION_ECHO, CLAIMED_FILE, _shown_files, missing_deliverables, FOREIGN_SCRIPT, LATIN_LANGS, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .checks import error_playbook, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, CORE_TOOLS, GROUP_TOOLS, GROUPED, FENCE, CMD_START, FILE_NAME, ACTION_ECHO, CLAIMED_FILE, FOREIGN_SCRIPT, LATIN_LANGS, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 
+
+
+def cut_step(s: dict, status: str = "error") -> dict:
+    """A step the end of its task cut off: closed, and with it the members on its board. They stood there as "working" in the chat and in
+    the office after the user had stopped the task (2026-12-28)."""
+    if s.get("status") == "running":
+        s["status"], s["data"] = status, {**(s.get("data") or {}), "cut": True}  # no fault of its own
+    for c in (s.get("data") or {}).get("members") or []:
+        if isinstance(c, dict) and c.get("state") in ("running", "queued"):
+            now = time.time()
+            c.update(state="error" if c["state"] == "running" else "skipped", stopped=True, finished=now, doing="", act="")
+            if c.get("started") and not c.get("secs"):
+                c["secs"] = round(now - c["started"], 1)
+            for k in ("waiting", "handed", "meet"):
+                c.pop(k, None)
+    return s
+
+
+def _queue(run) -> list[dict]:
+    from .steering import view
+    return view(run)
 
 
 @dataclass
@@ -76,6 +98,7 @@ class Run:
     written_names: set = field(default_factory=set)  # file names written in this task (to-do items naming several)
     overthought: int = 0  # turns cut for reasoning far too long without acting (THINK_CAP)
     search_hinted: bool = False  # the "web_search this error" hint was given (once per task)
+    file_plan: list[dict] = field(default_factory=list)  # the files of this task as the model settled them (todo files=, fileplan.py)
     todos_auto: bool = False  # the list was opened by the app (from the request / the written plan), not the model
     auto_ticked: int = 0  # items the app ticked itself since the model's last todo call (its advance means those)
     todo_noops: int = 0  # todo calls in a row that changed nothing
@@ -102,7 +125,6 @@ class Run:
     carried_results: list = field(default_factory=list)  # and what those steps found (so nothing is fetched twice)
     carried_team: list = field(default_factory=list)  # team parts of that task (finished ones are not run again)
     started: float = field(default_factory=time.time)  # wall clock, for the live "1 min 30 s" in the chat
-    budget_boost: float = 1.0  # adaptive growth of the per-request cap (orchestrator.request_cap)
     steer: list = field(default_factory=list)  # messages the user sent while the task runs, not read yet (steering.py)
     # background jobs of the chat that ended while the task runs: (process, note) - told to the model at its next turn,
     # so it carries on with the result at once (agents.jobs.on_exit)
@@ -120,9 +142,7 @@ class Run:
     cache_checked: bool = False  # KV plan 1.5: the prefix of this task was compared with the previous task's
     cache_diag: dict | None = None  # ... and the result, written into the first turn of the trace
     live_at: float = 0.0  # last live write of the streaming file
-    silent_writer: bool = False  # the provider sends tool calls only at the end (no live progress)
     tps: float | None = None  # output speed of the last model turn (tokens per second)
-    whole_calls: bool = False  # a big native tool call arrived in one piece at the end (no streamed arguments)
     # The reasoning of the last model turn and how long it took: a turn that breaks off (provider pause, timeout,
     # drop) hands it to the retry, which acts on it instead of thinking the whole plan through again (minutes).
     last_thinking: str = ""
@@ -143,7 +163,7 @@ class Run:
         return {"run_id": self.id, "session_id": self.session["id"], "text": self.text, "steps": self.steps,
                 "role": self.role, "todos": self.todos, "started": self.started, "factory": self.factory,
                 "approvals": approvals.pending_for(self.id), "seq": bus.last_seq, "budget": getattr(self, "budget", None),
-                "queue": [{k: h[k] for k in ("id", "mid", "text", "attachments", "at", "now")} for h in self.steer]}
+                "queue": _queue(self)}
 
 
 # The timing of recent tasks, for /api/perf (percentiles of first answer, model waits, tools, overhead).
@@ -225,7 +245,85 @@ def _timing(run: "Run") -> dict:
 RUNS: dict[str, Run] = {}
 
 
+def clear_tries(run: "Run") -> None:
+    """The .tmp/ folder of the project is for trying things out (external_main._machine): what this task made of it goes with the task. A copy of the
+    site, a test script and its report stayed in a delivered page (2026-12-26). One that was there before is the user's."""
+    import shutil
+    from .. import workspace
+    try:
+        at = Path(workspace.session_root(run.session)) / ".tmp"
+        if not at.is_dir() or at.is_symlink() or any(r is not run and Path(workspace.session_root(r.session)) == at.parent for r in RUNS.values()):
+            return
+        st = at.stat()
+        if getattr(st, "st_birthtime", st.st_ctime) >= run.started - 1:
+            shutil.rmtree(at, ignore_errors=True)
+            return
+        for f in at.iterdir():  # it was there: only what this task made in it
+            st = f.stat()
+            if getattr(st, "st_birthtime", st.st_ctime) >= run.started - 1:
+                shutil.rmtree(f, ignore_errors=True) if f.is_dir() and not f.is_symlink() else f.unlink(missing_ok=True)
+    except Exception:  # noqa: BLE001 - tidying up is never a reason to fail
+        pass
+
+
+def settings_changed() -> None:
+    """What the user changes in Settings counts for the tasks that are running, at once: "unlimited" was chosen for the token
+    budget and the task went on with the old one (2026-12-26). The task's own copies are renewed in place, so every place
+    that holds them sees the new values; the model it was started with stays."""
+    from ..config import load_settings
+    fresh = load_settings()
+
+    def follow(ctx, was: str, now: str) -> None:
+        if ctx.mode == was:
+            ctx.mode = now
+        for sub in list(ctx.__dict__.get("subs") or ()):  # the members of a team work on copies of it
+            follow(sub, was, now)
+    for run in list(RUNS.values()):
+        was_mode, now_mode, ctx = run.__dict__.get("mode_was"), fresh.get("permission_mode"), getattr(run, "live_ctx", None)
+        if ctx is not None and was_mode and now_mode and was_mode != now_mode:
+            follow(ctx, was_mode, now_mode)
+            run.__dict__["mode_was"] = now_mode
+        if not (mine := run.__dict__.get("settings")):  # a coding program as the main model: its limits are its own
+            continue
+        limits, now = mine["agent"], fresh["agent"]
+        was, base = int(limits.get("max_task_tokens") or 0), int(now.get("max_task_tokens") or 0)
+        more = max(0, int(getattr(run, "token_cap", 0) or 0) - was) if was else 0  # what "continue" had added to it
+        limits.clear()
+        limits.update(now)
+        mine.update({**fresh, "agent": limits})
+        if base != was:
+            run.token_cap = base + more if base else 0
+            run.__dict__.pop("budget_warned", None)
+            from .task_record import spend
+            run.budget = spend(run)
+            from .. import background
+            if background.LOOP and background.LOOP.is_running():
+                background.LOOP.call_soon_threadsafe(lambda r=run: _emit(r, "budget", **r.budget))
+
+
+def release(run: Run, show: bool = True) -> None:
+    """The text of a coding program that was kept back (its pages are opened before its last words are shown): it goes to the
+    screen because work goes on after it, or, show=False, only to the run's text: the answer comes with the end."""
+    kept, run.__dict__["later"] = "".join(run.__dict__.get("later") or []), None
+    if sid := run.__dict__.pop("later_step", ""):
+        run.steps = [s for s in run.steps if s["id"] != sid]
+        _emit(run, "step_remove", step_id=sid)
+    if kept and show:
+        _emit(run, "delta", text=kept)
+        run.__dict__["later"] = []
+    elif not show:
+        run.text += kept
+
+
 def _emit(run: Run, type_: str, **payload) -> None:
+    if type_ == "delta" and run.__dict__.get("later") is not None:
+        run.__dict__["later"].append(payload["text"])
+        if not run.__dict__.get("later_step"):
+            run.__dict__["later_step"] = "writing"  # before the call: _step comes back through here
+            run.__dict__["later_step"] = _step(run, "prepare", "answer", "running", "", {"phase": "writing"})
+        return
+    if type_ == "step" and run.__dict__.get("later") and payload["step"]["kind"] not in ("thinking", "prepare", "note", "handover"):
+        release(run)
     if type_ == "delta":
         run.text += payload["text"]
     elif type_ == "reset_text":
@@ -240,6 +338,9 @@ def _emit(run: Run, type_: str, **payload) -> None:
         else:
             run.__dict__["ctx_shown"] = now
     bus.publish("run", type_, {"run_id": run.id, "session_id": run.session["id"], **payload})
+    if type_ in ("todos", "done"):  # the list also stands in the project: the next task there goes on from it
+        from . import standing
+        standing.keep(run, payload.get("status") or "" if type_ == "done" else "")
 
 
 def _step(run: Run, kind: str, title: str, status: str = "done", detail: str = "", data: dict | None = None,
@@ -279,9 +380,9 @@ TOOL_TITLES = {"render_diagram": "diagram", "write_file": "file", "read_file": "
                "make_doc": "document", "doc_template": "document", "delete_file": "delete", "use_skill": "skill", "edit_file": "edit",
                "search_code": "grep", "symbols": "grep", "ask_model": "delegate", "remember": "memory", "recall": "memory",
                "impact": "grep", "mcp": "mcp", "mcp_add": "mcp", "google": "google", "team": "team", "web_screenshot": "screenshot", "stock_photo": "photo", "generate_image": "image_gen", "edit_video": "video_edit", "animate_image": "video_gen", "generate_video": "video_gen", "mobile_env": "command", "wsl_env": "command", "mcp_search": "mcp", "inspect_media": "inspect", "speech_to_text": "transcribe", "text_to_speech": "speech","save_catalog": "catalog",
-               "places": "places", "external_agent": "external", "need_tools": "tools_open", "todo": "todo",
+               "places": "places", "external_agent": "external", "office": "office", "need_tools": "tools_open", "todo": "todo",
                **{n: "browser" for n in BROWSER_TOOLS}}
 
 
 # Step kinds that are actions worth remembering in later turns (see _history).
-ACTION_KINDS = {"photo", "image_gen", "video_gen", "video_edit", "inspect", "speech", "transcribe", "file", "edit", "delegate", "memory", "mcp", "google", "team", "command", "process", "document", "delete", "skill", "search", "fetch", "visual", "screenshot", "catalog", "browser", "external"}
+ACTION_KINDS = {"photo", "image_gen", "video_gen", "video_edit", "inspect", "speech", "transcribe", "file", "edit", "delegate", "memory", "mcp", "google", "team", "command", "process", "document", "delete", "skill", "search", "fetch", "visual", "screenshot", "catalog", "browser", "external", "office"}

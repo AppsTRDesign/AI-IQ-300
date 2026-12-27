@@ -53,6 +53,8 @@ def _tracked(root: Path) -> set:
 
 def prepare(root: Path, command: str) -> dict | None:
     calls = parts(command)
+    if re.search(r"\bgit(?:\.exe)?\s+(?:-c\s+\S+\s+)*(?:-C\s|--git-dir|--work-tree)|(?:^|[;&|(\n])\s*(?:cd|chdir|pushd|set-location|sl)\s", command or "", re.M) and "cd ." != (command or "").strip():
+        return None  # it works in another folder than the one looked at here: "no new commit" was said of a commit that stood (2026-12-26)
     if not calls or _git(root, "rev-parse", "--is-inside-work-tree") != "true":
         return None
     return {"head": _git(root, "rev-parse", "HEAD"), "branch": _git(root, "branch", "--show-current"),
@@ -79,6 +81,7 @@ def verify(root: Path, command: str, ok: bool, before: dict | None) -> Result:
         return Result.of("git", [], not_checked=["git state (no repository or no git part)"], target=target)
     findings, checked = [], []
     head, branch = _git(root, "rev-parse", "HEAD"), _git(root, "branch", "--show-current")
+    last = next((c for c in reversed(before["calls"]) if c[0] in ("checkout", "switch") and _wanted_branch(c, before["branches"])), None)  # where it ends counts
     for call in before["calls"]:
         sub = call[0]
         if sub == "commit" and not {"--dry-run", "-h", "--help"} & set(call):
@@ -88,7 +91,7 @@ def verify(root: Path, command: str, ok: bool, before: dict | None) -> Result:
                                         "failed) - HEAD did not move"))
             else:
                 checked.append("new commit")
-        elif sub in ("checkout", "switch") and (want := _wanted_branch(call, before["branches"])):
+        elif call is last and (want := _wanted_branch(call, before["branches"])):
             if branch != want:
                 findings.append(Finding("GIT_WRONG_BRANCH", "error", want, str(branch or "detached HEAD"),
                                         f"the current branch is '{branch or 'detached HEAD'}', not '{want}'"))

@@ -33,6 +33,57 @@ THEMES = {  # accent, dark accent, light tint
     "dark": ("#0EA5E9", "#0B1220", "#E0F2FE"),
 }
 DEFAULT_THEME = "corporate"
+
+
+def brand(theme: str | None) -> str:
+    """The theme's name; a colour (#5B6B2F) becomes a theme of its own: an olive house got navy blue invitations (2026-12-26)."""
+    import colorsys
+    if not (m := re.fullmatch(r"#?([0-9a-fA-F]{6})", (theme or "").strip())):
+        return theme if theme in THEMES else DEFAULT_THEME
+    key = f"#{m[1].upper()}"
+    h, li, s = colorsys.rgb_to_hls(*(int(m[1][i:i + 2], 16) / 255 for i in (0, 2, 4)))
+    of = lambda light, sat: "#" + "".join(f"{round(c * 255):02X}" for c in colorsys.hls_to_rgb(h, light, sat))  # noqa: E731
+    THEMES[key] = (key if li <= 0.5 else of(0.42, s), of(min(li * 0.55, 0.2), min(s, 0.6)), of(0.96, min(s, 0.5)))
+    return key
+
+
+_NAMED = {"white": "FFFFFF", "black": "000000", "gray": "808080", "grey": "808080", "red": "FF0000", "green": "008000", "blue": "0000FF", "gold": "FFD700", "beige": "F5F5DC", "ivory": "FFFFF0", "olive": "808000", "navy": "000080", "maroon": "800000", "teal": "008080", "silver": "C0C0C0", "orange": "FFA500", "brown": "A52A2A"}
+
+
+def _colour(v: str) -> str:
+    """A CSS colour as RRGGBB, "" when it is none (or see-through)."""
+    v = v.strip().lower()
+    if m := re.search(r"#([0-9a-f]{6}|[0-9a-f]{3})\b", v):
+        return (m[1] if len(m[1]) == 6 else "".join(c * 2 for c in m[1])).upper()
+    if m := re.search(r"rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:[\s,/]+([\d.]+%?))?", v):
+        return "" if m[4] in ("0", "0%", "0.0") else "".join(f"{min(255, int(m[i])):02X}" for i in (1, 2, 3))
+    return next((_NAMED[w] for w in re.findall(r"[a-z]+", v) if w in _NAMED), "")
+
+
+def _points(v: str, base: float = 10.5) -> float | None:
+    """The first length of a CSS value in pt."""
+    m = re.search(r"(-?[\d.]+)\s*(pt|px|mm|cm|in|rem|em|%)", v)
+    try:
+        return float(m[1]) * {"pt": 1, "px": 0.75, "mm": 2.835, "cm": 28.35, "in": 72, "em": base, "rem": base, "%": base / 100}[m[2]] if m else None
+    except ValueError:
+        return None
+
+
+NO_LINE = re.compile(r"\s*(none\b|0(?:px|pt|mm)?(?![\d.]))")  # no line; "0.4mm solid" is one
+
+
+def _css_of(node) -> dict:
+    """What the element's own style attribute says: {property: value}. margin / padding are also given side by side: "margin: 8mm 0 3mm 0"
+    was read by nothing, and an invitation's lines stood close together in Word (2026-12-27)."""
+    said = getattr(node, "attrs", None) and node.get("style")
+    out = {k.strip().lower(): v.replace("!important", "").strip() for k, _, v in (x.partition(":") for x in str(said or "").split(";")) if v.strip()}
+    for k in ("margin", "padding"):
+        if (parts := out.get(k, "").split()) and len(parts) <= 4:
+            t, r, b, left = (parts * 4)[:1] * 4 if len(parts) == 1 else (parts[0], parts[1], parts[0], parts[1]) if len(parts) == 2 else \
+                (parts[0], parts[1], parts[2], parts[1]) if len(parts) == 3 else tuple(parts)
+            for side, v in (("top", t), ("right", r), ("bottom", b), ("left", left)):
+                out.setdefault(f"{k}-{side}", v)
+    return out
 FONT_STACK = ('"Segoe UI", "Noto Sans", "DejaVu Sans", Arial, "Nirmala UI", "Leelawadee UI", "Segoe UI Historic", '
               '"Microsoft YaHei", "Yu Gothic", "Malgun Gothic", "Noto Sans CJK SC", "Noto Sans Arabic", sans-serif')
 MONO_STACK = '"Cascadia Mono", Consolas, "DejaVu Sans Mono", "Courier New", monospace'
@@ -91,13 +142,19 @@ class Source:
             # (P0-5, 2026-12-09).
             text = _page_body(text)
             self.full_page, self.unstyled_page = False, True
-        self.is_html = self.full_page or self.unstyled_page or bool(re.match(r"\s*<(div|section|article|h[1-6]|p|table|ul|ol|header|main|body|style)\b", text, re.I))
+        self.is_html = self.full_page or self.unstyled_page or not _markdown_inside(text) and bool(re.match(r"\s*<(div|section|article|h[1-6]|p|table|ul|ol|header|main|body|style)\b", text, re.I))
         if self.is_html:
+            text = _md_pictures(text)
             self.html = self._protect_html(text if self.full_page else repair_html(text))
         else:
-            self.html = self._markdown(text)
+            # ![](logo.png) inside a <div align="center"> stays raw HTML to Markdown and came out as words (finding 1311)
+            self.html = _md_pictures(self._markdown(text))
+        if not self.full_page:  # a tick box is the item's own mark: "- [ ] ..." was printed as typed, and "☐ ..." got a bullet in front of it too
+            box = lambda m: f"<li class=\"tick\" style=\"list-style:none\">{m[1]}{'☑' if m[2] in ('[x]', '[X]', '☑', '☒') else '☐'} "  # noqa: E731
+            self.html = re.sub(r"<li>(\s*(?:<p>)?\s*)(\[[ xX]\]|[☐☑☒□])\s+", box, self.html)
         self.missing: list[str] = []
         self.images = 0
+        self.drawings: list[str] = []  # the SVG files that stand in the document
         self._verify_images()
         # charts drawn in the HTML itself (inline SVG, the .bars component) are real visuals too
         self.images += len(re.findall(r'<svg\b|class="[^"]*\bbars\b', self.html))
@@ -114,6 +171,10 @@ class Source:
             sm = re.search(r'src\s*=\s*["\']([^"\']+)["\']', tag, re.I)
             src = sm.group(1) if sm else ""
             data = _image_bytes(src, self.base_dir) if src else None
+            if data and _is_svg(data):  # a drawing: as it is in PDF and HTML, a picture of it in Word and PowerPoint (svg_pictures)
+                self.images += 1
+                self.drawings.append("the inline drawing" if src.startswith("data:") else src)
+                return tag.replace(sm.group(0), f'src="{SVG_URL}{base64.b64encode(data).decode()}"')
             ready = _png_ready(data) if data else None
             if not ready:
                 self.missing.append(src or "(no src)")
@@ -153,6 +214,8 @@ class Source:
             stash.append(m.group(0))
             return f"CODEPH{len(stash) - 1}X"
         masked = re.sub(r"```.*?```|~~~.*?~~~|`[^`\n]+`", keep, text, flags=re.S)
+        # D:\work\.venv: Markdown takes the backslash before a sign away, and the path in the document was wrong (2026-12-26)
+        masked = re.sub(r"(?<!\w)[A-Za-z]:\\[^\n|<>\"*?]+", lambda m: re.sub(r"(?<!\\)\\(?=[^\w\s\\]|_)", r"\\\\", m[0]), masked)
         masked = self._math(masked)
         # bare URLs become links (commonmark autolinks); ones already inside [text](url) or <...> stay as they are
         masked = re.sub(r"(?<![<(\[\"'=/\w])(https?://[^\s<>()\[\]\"']+[^\s<>()\[\]\"'.,;:!?])", r"<\1>", masked)
@@ -163,7 +226,7 @@ class Source:
                         masked, flags=re.M)
         md = MarkdownIt("commonmark", {"html": True, "typographer": False}).enable(
             ["table", "strikethrough"])
-        return self._restore(md.render(masked))
+        return self._restore(_sized(md.render(masked)))
 
     def _protect_html(self, text: str) -> str:
         parts = re.split(r"(<(pre|code|script|style|textarea)\b.*?</\2>)", text, flags=re.S | re.I)
@@ -205,6 +268,7 @@ body {{ font-family: {FONT_STACK}; font-size: 10.5pt; line-height: 1.6; color: #
   background: linear-gradient(135deg, {d} 0%, {a} 100%); position: relative; overflow: hidden; break-inside: avoid; }}
 .hero::after {{ content: ""; position: absolute; right: -40pt; top: -40pt; width: 160pt; height: 160pt; border-radius: 50%;
   background: rgba(255,255,255,.08); }}
+.hero ~ * {{ position: relative; }} /* drawn after the title: whoever copies or reads the text aloud got the title last */
 .hero h1 {{ font-size: 25pt; line-height: 1.18; margin: 0; color: #fff; letter-spacing: -0.3pt; position: relative; }}
 .hero .lead {{ margin: 8pt 0 0; font-size: 11pt; color: rgba(255,255,255,.88); position: relative; }}
 .hero strong, .hero a {{ color: #fff; }}
@@ -275,7 +339,7 @@ p > img:only-child {{ display: block; margin: 6pt auto; }}
 HERO_DATE = {"tr": "%d.%m.%Y", "de": "%d.%m.%Y", "fr": "%d/%m/%Y", "es": "%d/%m/%Y", "it": "%d/%m/%Y", "en": "%B %d, %Y"}
 
 
-def _hero(html: str, lang: str) -> str:
+def _hero(html: str, lang: str, dated: bool = True) -> str:
     """The first # title (and the paragraph right after it) becomes the coloured cover band of the document."""
     m = re.match(r"\s*<h1[^>]*>(.*?)</h1>\s*(<p>(?:(?!<p>).){0,400}?</p>)?", html, re.S)
     if not m:
@@ -283,13 +347,16 @@ def _hero(html: str, lang: str) -> str:
     lead = m.group(2) or ""
     if lead and re.search(r"<(img|table|div)", lead):
         lead = ""
-    date = time.strftime(HERO_DATE.get(lang, "%Y-%m-%d"))
+    date = time.strftime(HERO_DATE.get(lang, "%Y-%m-%d")) if dated else ""  # only a chosen template dates a page by itself
     lead_html = f'<p class="lead">{lead[3:-4]}</p>' if lead else ""
-    return (f'<header class="hero"><h1>{m.group(1)}</h1>{lead_html}<div class="meta">{date}</div></header>'
+    return (f'<header class="hero"><h1>{m.group(1)}</h1>{lead_html}{f'<div class="meta">{date}</div>' if date else ""}</header>'
             + html[m.end() if lead else m.end(1) + len("</h1>"):])
 
 
-def _page(src: Source, theme: str, lang: str, title: str) -> str:
+BODY_GROUND = re.compile(r"<body[^>]*style=[^>]*background", re.I)  # the page's own ground reaches the paper's edge
+
+
+def _page(src: Source, theme: str, lang: str, title: str, plain: bool = False) -> str:
     """The full HTML page: the user's own page as is, or the fragment inside the designed template."""
     katex_css = (KATEX / "katex.min.css").as_uri()
     head_extra = f'<link rel="stylesheet" href="{katex_css}">'
@@ -303,12 +370,15 @@ def _page(src: Source, theme: str, lang: str, title: str) -> str:
     from html import escape
     body = _num_cells(_kpi_fit(src.html))
     spec = TEMPLATE_SPEC.get(theme)
+    if plain:
+        return (f'<!doctype html><html lang="{lang}" dir="{"rtl" if src.rtl else "ltr"}"><head><meta charset="utf-8"><title>{escape(title)}</title>{head_extra}'
+                f"<style>{_css(theme)} h1, h2 {{ border: 0; padding: 0; }} strong {{ color: inherit; }}{' @page { margin: 0; } body { padding: 18mm 16mm; box-sizing: border-box; min-height: 297mm; }' if BODY_GROUND.search(src.html) else ''}</style></head><body>{body}</body></html>")
     if spec:  # the template's own layout (letter, memo, academic, magazine...) instead of the coloured cover
         from .doc_templates import layout_body
         body = layout_body(spec, body, lang, _hero)
         lay = spec.get("layout") or "report"
     else:
-        body, lay = _hero(body, lang), "report"
+        body, lay = _hero(body, lang, False), "report"
     return (f'<!doctype html><html lang="{lang}" dir="{"rtl" if src.rtl else "ltr"}"><head><meta charset="utf-8">'
             f"<title>{escape(title)}</title>{head_extra}<style>{_css(theme)}</style></head>"
             f'<body class="layout-{lay}"><main class="doc">{body}</main></body></html>')
@@ -415,7 +485,7 @@ def _footer(title: str, lines: list[str] | None = None, side: str = "16mm") -> s
             '<span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>')
 
 
-async def _pdf(src: Source, target: Path, theme: str, lang: str, landscape: bool) -> dict:
+async def _pdf(src: Source, target: Path, theme: str, lang: str, landscape: bool, plain: bool = False) -> dict:
     title = src.title() or target.stem
     opts: dict = {}
     if spec := TEMPLATE_SPEC.get(theme):
@@ -423,15 +493,15 @@ async def _pdf(src: Source, target: Path, theme: str, lang: str, landscape: bool
         opts = page_options(spec)
     margin = opts.get("margin") or {"top": "18mm", "bottom": "20mm", "left": "16mm", "right": "16mm"}
     async with _Browser() as b:
-        page, tmp = await b.open(_page(src, theme, lang, title), src.maths)
+        page, tmp = await b.open(_page(src, theme, lang, title, plain), src.maths)
         try:
             await page.emulate_media(media="print")
             if landscape:  # the template's @page { size: A4 } wins over the pdf() option: say it in CSS too
                 await page.add_style_tag(content="@page { size: A4 landscape; }")
             await page.pdf(path=str(target), format="A4", landscape=landscape, print_background=True,
-                           display_header_footer=not src.full_page, header_template="<div></div>",
+                           display_header_footer=not (src.full_page or plain), header_template="<div></div>",
                            footer_template=_footer(title, opts.get("footer_lines"), margin["left"]),
-                           prefer_css_page_size=True, margin=None if src.full_page else margin)
+                           prefer_css_page_size=True, margin=None if src.full_page or plain and BODY_GROUND.search(src.html) else margin)
         finally:
             await page.close()
             _rm(tmp)
@@ -443,11 +513,11 @@ def _katex_version() -> str:
     return re.search(r'version:"([\d.]+)"', (KATEX / "katex.min.js").read_text(encoding="utf-8")).group(1)
 
 
-async def _html_out(src: Source, target: Path, theme: str, lang: str) -> dict:
+async def _html_out(src: Source, target: Path, theme: str, lang: str, plain: bool = False) -> dict:
     """A standalone HTML file: formulas typeset in place, KaTeX styles from the CDN for viewing anywhere."""
     title = src.title() or target.stem
     async with _Browser() as b:
-        page, tmp = await b.open(_page(src, theme, lang, title), src.maths)
+        page, tmp = await b.open(_page(src, theme, lang, title, plain), src.maths)
         try:
             html = await page.content()
         finally:
@@ -623,6 +693,36 @@ def tex_text(tex: str) -> str:
 
 
 # ---------------------------------------------------------------- images in documents
+SVG_URL = "data:image/svg+xml;base64,"
+
+
+def _is_svg(data: bytes) -> bool:
+    return data.lstrip(b"\xef\xbb\xbf \r\n\t")[:1] == b"<" and b"<svg" in data[:4000]
+
+
+async def svg_pictures(src: Source) -> None:
+    """Word and PowerPoint take no SVG through python-docx / python-pptx: each drawing becomes a sharp PNG of the width it is shown with.
+    It was reported as "the file does not exist" (2026-12-26)."""
+    from .shot import _drawing
+    for tag in dict.fromkeys(re.findall(r"<img\b[^>]*>", src.html, re.I)):
+        if not (m := re.search(re.escape(SVG_URL) + r"([\w+/=]+)", tag)):
+            continue
+        folder = Path(tempfile.mkdtemp(prefix="aiiq-doc-"))
+        try:
+            (folder / "d.svg").write_bytes(base64.b64decode(m[1]))
+            info = await _drawing(folder / "d.svg", folder / "d.png", 1400, None)
+            new = tag.replace(m[0], "data:image/png;base64," + base64.b64encode((folder / "d.png").read_bytes()).decode())
+            if not re.search(r"(?<![\w-])width\s*[=:]", tag, re.I):
+                new = re.sub(r"\s*/?>$", f' style="width:{info["own"][0]}px">', new)
+            src.html = src.html.replace(tag, new)
+        except Exception:  # noqa: BLE001 - no browser: said like any picture that could not go in
+            src.html = src.html.replace(tag, "")
+            src.missing.append("an SVG drawing (no browser here to turn it into a picture)")
+        finally:
+            (folder / "d.png").unlink(missing_ok=True)
+            _rm(folder / "d.svg")
+
+
 def _image_bytes(src: str, base_dir: Path | None) -> bytes | None:
     if not src:
         return None
@@ -637,12 +737,57 @@ def _image_bytes(src: str, base_dir: Path | None) -> bytes | None:
             from urllib.parse import urlsplit
             from urllib.request import url2pathname
             src = url2pathname(urlsplit(src).path)
-        p = Path(src)
-        if not p.is_absolute() and base_dir:
-            p = base_dir / p
-        return p.read_bytes() if p.is_file() else None
+        from urllib.parse import unquote
+        for name in dict.fromkeys((src, unquote(src))):  # Markdown writes görsel.png as g%C3%B6rsel.png (finding 1311)
+            p = Path(name)
+            if not p.is_absolute() and base_dir:
+                p = base_dir / p
+            if p.is_file():
+                return p.read_bytes()
+        return None
     except Exception:
         return None
+
+
+_WIDE = r"width\s*[=:]\s*[\"']?\s*([\d.]+)\s*(cm|mm|in|pt|px|%)?"
+
+
+def _markdown_inside(text: str) -> bool:
+    """Markdown that only begins with a tag (<div align="center"> around the logo): headings and tables of Markdown and none of HTML. Read as HTML the
+    whole document came out as typed, "# Title" and all (2026-12-26)."""
+    bare = re.sub(r"<(pre|code|script|style)\b.*?</\1>|```.*?```", "", text, flags=re.S | re.I)
+    return bool(re.search(r"^ {0,3}(?:#{1,6} \S|\|.*\|[ \t]*$)", bare, re.M)) and not re.search(r"<(?:h[1-6]|table|ul|ol)\b", bare, re.I)
+
+
+def _md_pictures(html: str) -> str:
+    """![alt](a.svg){width=6cm} between HTML tags is a picture as well: slides came out with that line as words and without the drawing (2026-12-26)."""
+    parts = re.split(r"(<(pre|code|script|style)\b.*?</\2>)", html, flags=re.S | re.I)
+    from html import escape
+    out = []
+    for k, p in enumerate(parts):
+        if k % 3 == 2:
+            continue  # the tag's name, caught by the inner group
+        out.append(p if k % 3 == 1 else re.sub(r"!\[([^\]\n]*)\]\(\s*<?([^)\s>]+)>?[^)\n]*\)", lambda m: f'<img src="{escape(m[2], quote=True)}" alt="{escape(m[1], quote=True)}">', p))
+    return _sized("".join(out))
+
+
+def _sized(html: str) -> str:
+    """![](logo.png){width=3cm}: the width a picture is given in Markdown."""
+    def one(m):
+        w = re.search(_WIDE, m[2], re.I)
+        return f'{m[1]} style="width:{w[1]}{w[2] or "px"};height:auto">' if w else m[0]
+    return re.sub(r"(<img\b[^>]*?)\s*/?>\{([^{}\n]*)\}", one, html)
+
+
+def _wide_cm(node, full: float) -> float | None:
+    """The width an <img> asks for (style or attribute) in cm, at most the text's width; None: its own size."""
+    m = re.search(r"(?<![\w-])" + _WIDE, str(node.get("style") or ""), re.I) or re.match(r"\s*([\d.]+)\s*(cm|mm|in|pt|px|%)?", str(node.get("width") or ""), re.I)
+    try:
+        n = float(m[1]) if m else 0
+    except ValueError:
+        return None
+    n *= {"cm": 1, "mm": 0.1, "in": 2.54, "pt": 2.54 / 72, "%": full / 100}.get((m[2] or "").lower(), 2.54 / 96) if m else 0
+    return min(n, full) if n > 0.1 else None
 
 
 def _png_ready(data: bytes) -> tuple[io.BytesIO, int, int] | None:
@@ -672,7 +817,49 @@ TBLPR_ORDER = ["tblStyle", "tblpPr", "tblOverlap", "bidiVisual", "tblStyleRowBan
                "jc", "tblCellSpacing", "tblInd", "tblBorders", "shd", "tblLayout", "tblCellMar", "tblLook"]
 
 
-def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
+def _about(props, src: Source) -> None:
+    """The file's own details as the user sees them: they said "python-docx", "generated by python-docx", made in 2013."""
+    from datetime import datetime, timezone
+    props.title = src.title()[:200]
+    props.author = props.last_modified_by = props.comments = ""
+    props.created = props.modified = datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+LAYOUT_TAGS = ["table", "img", "svg", "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol"]
+
+
+def _style_rules_inline(soup) -> None:
+    """The page's own <style> rules written onto its elements (the element's own style= still wins): Word read only style=,
+    and an invitation laid out with classes came out uncentred, without its colours or its yellow ground (2026-12-27)."""
+    import tinycss2
+    found: list[tuple[tuple[int, int, int], int, object, str]] = []
+    order = 0
+    for tag in soup.find_all("style"):
+        for rule in tinycss2.parse_stylesheet(tag.get_text(), skip_comments=True, skip_whitespace=True):
+            if rule.type != "qualified-rule":
+                continue
+            decls = tinycss2.serialize(rule.content).strip()
+            for sel in tinycss2.serialize(rule.prelude).split(","):
+                sel = sel.strip()
+                if not sel or ":" in sel or "@" in sel:
+                    continue
+                try:
+                    hits = soup.select(sel)
+                except Exception:  # noqa: BLE001  a selector soupsieve does not know
+                    continue
+                spec = (sel.count("#"), sel.count(".") + sel.count("["), len(re.findall(r"(?:^|[\s>+~])[a-zA-Z]", sel)))
+                for el in hits:
+                    order += 1
+                    found.append((spec, order, el, decls))
+    mine: dict[int, tuple[object, list[str]]] = {}
+    for _, _, el, decls in sorted(found, key=lambda x: (x[0], x[1])):
+        mine.setdefault(id(el), (el, []))[1].append(decls)
+    for el, parts in mine.values():
+        own = str(el.get("style") or "")
+        el["style"] = ";".join([*parts, own]).replace(";;", ";")
+
+
+def _docx(src: Source, target: Path, imgs: dict, theme: str, plain: bool = False) -> dict:
     from bs4 import BeautifulSoup, NavigableString, Tag
     from docx import Document
     from docx.enum.table import WD_TABLE_ALIGNMENT
@@ -693,6 +880,7 @@ def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
         page_opt = page_options(spec)
     doc = Document()
     for s in doc.sections:
+        s.page_width, s.page_height = Cm(21), Cm(29.7)  # A4 like the PDFs: python-docx's own sample is US Letter (2026-12-26)
         s.top_margin = s.bottom_margin = Cm(2)
         s.left_margin = s.right_margin = Cm(2.2)
         if mg := page_opt.get("margin"):
@@ -718,6 +906,11 @@ def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
 
     st = doc.styles
     fonts(st["Normal"], size=10.5, color="1F2933")
+    # the sample file's own default is its theme's font (Cambria): the app's preview showed plain text and tables in it, lists in ours
+    if (rf := st.element.find(".//" + qn("w:rPrDefault") + "//" + qn("w:rFonts"))) is not None:
+        rf.attrib.clear()
+        for k in ("w:ascii", "w:hAnsi", "w:cs", "w:eastAsia"):
+            rf.set(qn(k), BASE)
     st["Normal"].paragraph_format.space_after = Pt(6)
     st["Normal"].paragraph_format.line_spacing = 1.2
     fonts(st["Title"], BASE if BASE != "Calibri" else "Calibri Light", 30, "FFFFFF", False)
@@ -728,6 +921,8 @@ def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
     for i, (sz, col, before, after) in enumerate([(20, dark, 20, 6), (15.5, dark, 18, 6), (12.5, accent, 12, 4),
                                                    (11, dark, 10, 3), (10.5, dark, 8, 2), (10.5, dark, 8, 2)], 1):
         fonts(st[f"Heading {i}"], None, sz, col, True)
+        if f"Heading {i} Char" in st:  # its linked character style kept the sample's blue: the app's own preview showed that one (2026-12-26)
+            fonts(st[f"Heading {i} Char"], None, sz, col, True)
         st[f"Heading {i}"].paragraph_format.space_before = Pt(before)
         st[f"Heading {i}"].paragraph_format.space_after = Pt(after)
         st[f"Heading {i}"].paragraph_format.keep_with_next = True
@@ -796,17 +991,46 @@ def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
         h.append(r)
         par._p.append(h)
 
-    def picture(par, data: bytes, width_px: int, height_px: int, max_w_cm=16.5, scale=1.0, inline_h_pt=None):
+    def picture(par, data: bytes, width_px: int, height_px: int, max_w_cm=16.5, scale=1.0, inline_h_pt=None, node=None):
         ready = _png_ready(data)
         if not ready:
             return False
         stream, w, h = ready
         if inline_h_pt:  # formulas: CSS px at 96 dpi
             emu_w = Emu(int(width_px / 96 * 914400 * scale))
+        elif asked := _wide_cm(node, max_w_cm) if node is not None else None:
+            emu_w = Cm(asked)
         else:
             emu_w = Emu(int(min(Cm(max_w_cm), Emu(int(w / 96 * 914400)))))
         par.add_run().add_picture(stream, width=emu_w)
         return True
+
+    def dressed(run, node, fmt=None):
+        """The look written on the element itself or around it (style="color:...; font-size:..."): it was dropped without a word."""
+        got: dict = {}
+        while node is not None and getattr(node, "attrs", None) is not None:
+            for k, v in _css_of(node).items():
+                got.setdefault(k, v)
+            node = node.parent
+        if not got:
+            return
+        if (c := _colour(got.get("color", ""))) and not (fmt or {}).get("color"):
+            run.font.color.rgb = rgb(c)
+        if (z := _points(got.get("font-size", ""))) and 4 < z < 200:
+            run.font.size = Pt(round(z * 2) / 2)
+        if w := got.get("font-weight"):
+            run.font.bold = w in ("bold", "bolder") or w.isdigit() and int(w) >= 600
+        if "italic" in got.get("font-style", ""):
+            run.font.italic = True
+        if f := re.split(r",", got.get("font-family", ""))[0].strip(" '\""):
+            if f not in ("serif", "sans-serif", "cursive", "fantasy", "inherit", "monospace"):
+                run.font.name = f
+        if got.get("text-transform") == "uppercase":
+            run.font.all_caps = True
+        if (sp := _points(got.get("letter-spacing", ""))) and 0 < sp < 30:
+            e = OxmlElement("w:spacing")
+            e.set(qn("w:val"), str(round(sp * 20)))
+            put(run._r.get_or_add_rPr(), e, ["spacing", "w", "kern", "position", "sz", "szCs", "highlight", "u", "effect", "bdr", "shd", "fitText", "vertAlign", "rtl", "cs", "em", "lang", "eastAsianLayout", "specVanish", "oMath"])
 
     def inline(par, node, fmt=None):
         fmt = fmt or {}
@@ -815,6 +1039,8 @@ def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
                 text = str(ch)
                 if not fmt.get("pre"):
                     text = re.sub(r"\s+", " ", text)
+                    if isinstance(ch.previous_sibling, Tag) and ch.previous_sibling.name == "br":
+                        text = text.lstrip()  # the line end after a <br> ("  " at a Markdown line end) began the next line with a space (finding 1396)
                 if not text:
                     continue
                 if fmt.get("href"):
@@ -835,6 +1061,7 @@ def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
                     run.font.color.rgb = rgb("9B1C1C")
                 if fmt.get("color"):
                     run.font.color.rgb = rgb(fmt["color"])
+                dressed(run, ch.parent, fmt)
                 continue
             if not isinstance(ch, Tag):
                 continue
@@ -860,7 +1087,7 @@ def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
                 par.add_run().add_break()
             elif name == "img":
                 data = _image_bytes(ch.get("src", ""), src.base_dir)
-                if not (data and picture(par, data, 0, 0)):
+                if not (data and picture(par, data, 0, 0, node=ch)):
                     par.add_run(ch.get("alt") or "")
             elif name in ("strong", "b"):
                 inline(par, ch, {**fmt, "b": True})
@@ -887,8 +1114,8 @@ def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
     def restart_numbering(par):
         """A new <ol> starts at 1 (Word would continue the previous list)."""
         try:
-            numbering = doc.part.numbering_part.numbering_definitions._numbering
-            style_num = doc.styles["List Number"].element.pPr.numPr.numId.val
+            numbering = whole.part.numbering_part.numbering_definitions._numbering
+            style_num = whole.styles["List Number"].element.pPr.numPr.numId.val
             abstract = numbering.num_having_numId(style_num).abstractNumId.val
             num = numbering.add_num(abstract)
             ov = num.add_lvlOverride(ilvl=0)
@@ -974,20 +1201,44 @@ def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
         doc_title[0] = ch.get_text(" ", strip=True)
         first_h1[0] = False
 
+    def placed(p, node):
+        """align="center" / text-align on the element or around it: Word took it from pictures only, and a member opened the file by hand to
+        learn why its poster was not centred (2026-12-26)."""
+        own = _css_of(node)
+        for k, side in (("margin-top", "space_before"), ("margin-bottom", "space_after")):
+            if (n := _points(own.get(k, ""))) is not None or own.get(k) == "0" or re.match(r"0(\s|$)", own.get("margin", "")):
+                setattr(p.paragraph_format, side, Pt(max(0, min(n or 0, 200))))
+        if re.fullmatch(r"[\d.]+", own.get("line-height", "")) and 0.7 <= float(own["line-height"]) <= 4:
+            p.paragraph_format.line_spacing = float(own["line-height"])
+        if (g := _colour(own.get("background-color") or own.get("background", ""))) and node.name not in ("td", "th"):
+            shade(p._p, g)
+        for side in ("top", "bottom"):  # a line above or under a paragraph: the signature line of a certificate, a heading's rule
+            line = own.get(f"border-{side}", "")
+            if line and not NO_LINE.match(line) and node.name not in ("td", "th", "table"):
+                border(p, side, _colour(line) or dark, max(4, min(48, round((_points(line) or 0.75) * 8))))
+        while node is not None and getattr(node, "attrs", None) is not None:
+            said = str(node.get("align") or "").strip().lower() or next(iter(re.findall(r"text-align\s*:\s*(\w+)", str(node.get("style") or "").lower())), "") or ("center" if node.name == "center" else "")
+            if said in ("left", "center", "right", "justify"):
+                p.alignment = getattr(WD_ALIGN_PARAGRAPH, said.upper())
+                return
+            node = node.parent
+
     def block(node, level=0, quote=False):
+        nonlocal doc
         for ch in node.children:
             if id(ch) in skip:
                 continue
             if isinstance(ch, NavigableString):
-                if str(ch).strip():
+                if str(ch).strip():  # text straight in a styled div (an invitation's title): its size, colour and centring were lost (2026-12-27)
                     p = doc.add_paragraph()
-                    p.add_run(str(ch).strip())
+                    dressed(p.add_run(re.sub(r"\s+", " ", str(ch).strip())), node)
+                    placed(p, node)
                 continue
             if not isinstance(ch, Tag):
                 continue
             name = ch.name.lower()
             cls = " ".join(ch.get("class") or [])
-            if "callout" in cls.split() and name not in ("h1", "h2", "h3", "h4", "h5", "h6", "table"):
+            if "callout" in cls.split() and not plain and not ch.find(["h1", "h2", "img", "table"]) and name not in ("h1", "h2", "h3", "h4", "h5", "h6", "table"):
                 # Y1 (2026-12-09): a callout is real, shaded Word text with an accent bar - no longer a picture. As a
                 # picture its text was missing from the file, the verifier said "fix the source", and models
                 # rewrote their callouts as plain <p> three times.
@@ -1017,13 +1268,18 @@ def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
                         else:
                             p.add_run(re.sub(r"\s+", " ", str(it)).strip())
                         rtl(p)
+                        if isinstance(it, Tag) and it is not ch:
+                            placed(p, it)
                 if doc.paragraphs:
                     doc.paragraphs[-1].paragraph_format.keep_with_next = False
                     doc.paragraphs[-1].paragraph_format.space_after = Pt(8)
                 continue
             if name in ("h1", "h2", "h3", "h4", "h5", "h6"):
                 lvl = int(name[1])
-                if lvl == 1 and first_h1[0] and not doc.paragraphs and lay != "report":
+                if plain:
+                    p = doc.add_paragraph(style=f"Heading {min(lvl, 6)}")
+                    inline(p, ch)
+                elif lvl == 1 and first_h1[0] and not doc.paragraphs and lay != "report":
                     plain_cover(ch)
                     p = doc.paragraphs[-1]
                 elif lvl == 1 and first_h1[0] and not doc.paragraphs:
@@ -1039,28 +1295,32 @@ def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
                             border(par, side, dark, 48)
                         par.paragraph_format.space_before, par.paragraph_format.space_after = Pt(top), Pt(bottom)
                         par.paragraph_format.keep_with_next = True
+                    # no space between these paragraphs: the app's own view (and some readers) shows it as a white stripe through the block (2026-12-26)
                     pad = doc.add_paragraph()  # the block's top padding
                     band(pad, 0, 0)
                     pad.add_run(" ").font.size = Pt(10)
                     p = doc.add_paragraph(style="Heading 1")
-                    band(p, 0, 4)
+                    band(p, 0, 0)
                     inline(p, ch, {"color": "FFFFFF"})
                     for r in p.runs:
                         r.font.color.rgb, r.font.size, r.font.bold = rgb("FFFFFF"), Pt(26), True
                     nxt = ch.find_next_sibling()
                     if nxt is not None and nxt.name == "p" and not nxt.find("img") and len(nxt.get_text(strip=True)) < 400:
                         lead = doc.add_paragraph()
-                        band(lead, 4, 0)
+                        band(lead, 0, 0)
                         inline(lead, nxt, {"color": "D9E2EC"})
                         for r in lead.runs:
                             r.font.size, r.font.color.rgb = Pt(11.5), rgb("D9E2EC")
                         skip.add(id(nxt))
                     meta = doc.add_paragraph()
-                    band(meta, 8, 0)
+                    band(meta, 0, 0)
                     meta.paragraph_format.keep_with_next = False
-                    mr = meta.add_run(time.strftime("%d.%m.%Y").upper())
-                    mr.font.size, mr.font.color.rgb, mr.font.bold = Pt(8.5), rgb("9FB3C8"), True
-                    meta.add_run("\n").font.size = Pt(10)  # the block's bottom padding
+                    meta.paragraph_format.line_spacing = 1.0
+                    # today's date belongs to a chosen template, not to an invitation or a menu nobody dated: a lead took it out of the file by hand (2026-12-26)
+                    if spec:
+                        mr = meta.add_run(time.strftime("%d.%m.%Y") + "\n")
+                        mr.font.size, mr.font.color.rgb, mr.font.bold = Pt(8.5), rgb("9FB3C8"), True
+                    meta.add_run(" ").font.size = Pt(10)  # the block's bottom padding
                     rule = doc.add_paragraph()
                     rule.paragraph_format.space_after = Pt(10)
                     border(rule, "top", accent, 24)
@@ -1081,6 +1341,7 @@ def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
                     if lvl in (1, 2):  # section headings: a thin accent rule under the whole line
                         border(p, "bottom", accent if lvl == 1 else "C7D2E0", 8 if lvl == 1 else 6)
                 rtl(p)
+                placed(p, ch)
             elif name == "p":
                 if "math-display" in cls:
                     continue
@@ -1097,6 +1358,7 @@ def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
                     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
                 inline(p, ch, {"i": True} if quote else None)
                 rtl(p)
+                placed(p, ch)
             elif "math-display" in cls and ch.get("data-i") is not None:
                 i = int(ch["data-i"])
                 p = doc.add_paragraph()
@@ -1111,6 +1373,9 @@ def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
                 for li in ch.find_all("li", recursive=False):
                     style = ("List Number" if name == "ol" else "List Bullet") + (f" {min(level + 1, 3)}" if level else "")
                     p = doc.add_paragraph(style=style)
+                    if "tick" in (li.get("class") or []):  # no bullet, the same indent
+                        num = p._p.get_or_add_pPr().get_or_add_numPr()
+                        num.get_or_add_ilvl().val, num.get_or_add_numId().val = 0, 0
                     if name == "ol" and first and level == 0:
                         numbered[0] += 1
                         if numbered[0] > 1:
@@ -1136,16 +1401,24 @@ def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
                         wrap.append(sub.__copy__())
                         block(wrap, level + 1)
             elif name == "table":
-                rows = ch.find_all("tr")
+                # its own rows and cells only: a table inside a cell gave its rows to the outer one, an invitation's one-cell
+                # page became a 2x6 grid with every line twice and a member rebuilt it for 19 minutes (2026-12-27)
+                rows = [r for r in ch.find_all("tr") if r.find_parent("table") is ch]
                 if not rows:
                     continue
-                ncols = max(len(r.find_all(["td", "th"])) for r in rows)
+                own = [r.find_all(["td", "th"], recursive=False) for r in rows]
+                ncols = max(len(c) for c in own)
+                # a cell holding a picture, a table or paragraphs is a page laid out in a table: its content goes in whole, without grid lines
+                layout = any(c.find(LAYOUT_TAGS) for cs in own for c in cs)
                 t = doc.add_table(rows=0, cols=ncols)
                 t.style = "Table Grid"
                 t.alignment = WD_TABLE_ALIGNMENT.CENTER
+                texts = [[c.get_text(" ", strip=True) for c in cs] for r, cs in zip(rows, own) if r.find("td")]
+                numeric = {ci for ci in range(ncols) if (col := [x[ci] for x in texts if ci < len(x)])  # as in the PDF: the whole column, its header too
+                           and sum(bool(NUM_CELL.match(x) and re.search(r"\d", x)) for x in col) >= max(1, len(col) * 0.6)}
                 for ri, r in enumerate(rows):
-                    cells = r.find_all(["td", "th"])
-                    head = all(c.name == "th" for c in cells) and ri == 0
+                    cells = own[ri]
+                    head = all(c.name == "th" for c in cells) and ri == 0 and not layout
                     row = t.add_row()
                     if head:
                         trpr = row._tr.get_or_add_trPr()
@@ -1158,22 +1431,61 @@ def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
                         par.paragraph_format.space_after = Pt(2)
                         if ci < len(cells):
                             txt = cells[ci].get_text(" ", strip=True)
-                            if re.fullmatch(r"[-+]?[\d.,\s%₺$€£¥]+(\s?(TL|USD|EUR|GBP|%))?", txt) and re.search(r"\d", txt):
+                            if ci in numeric or re.fullmatch(r"[-+]?[\d.,\s%₺$€£¥]+(\s?(TL|USD|EUR|GBP|%))?", txt) and re.search(r"\d", txt):
                                 par.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-                            inline(par, cells[ci], {"b": True, "color": "FFFFFF" if tstyle == "solid" else dark} if head else None)
+                            placed(par, cells[ci])
+                            if layout and cells[ci].find(LAYOUT_TAGS):
+                                td = _css_of(cells[ci])  # the cell's own room and where its content stands
+                                if (va := (td.get("vertical-align") or str(cells[ci].get("valign") or "")).lower()) in ("middle", "center", "bottom"):
+                                    e = OxmlElement("w:vAlign")
+                                    e.set(qn("w:val"), "center" if va in ("middle", "center") else "bottom")
+                                    put(cell._tc.get_or_add_tcPr(), e, TCPR_ORDER)
+                                if any(f"padding-{x}" in td for x in ("top", "left", "bottom", "right")):
+                                    mar = OxmlElement("w:tcMar")
+                                    for side in ("top", "left", "bottom", "right"):
+                                        e = OxmlElement(f"w:{side}")
+                                        e.set(qn("w:w"), str(round(min(_points(td.get(f"padding-{side}", "")) or 0, 120) * 20)))
+                                        e.set(qn("w:type"), "dxa")
+                                        mar.append(e)
+                                    put(cell._tc.get_or_add_tcPr(), mar, TCPR_ORDER)
+                                around, doc = doc, cell
+                                block(cells[ci], level, quote)
+                                doc = around
+                                if len(cell.paragraphs) > 1 and not par.text and not par.runs and cell._tc.index(par._p) == cell._tc.index(cell._tc.xpath("./w:p|./w:tbl")[0]):
+                                    par._p.getparent().remove(par._p)
+                                if cell._tc[-1].tag != qn("w:p"):  # Word wants a paragraph at the end of a cell
+                                    cell.add_paragraph()
+                            else:
+                                inline(par, cells[ci], {"b": True, "color": "FFFFFF" if tstyle == "solid" else dark} if head else None)
                         if head and tstyle == "solid":
                             shade(cell._tc, accent)
                         elif head and tstyle == "soft":
                             shade(cell._tc, tint)
                         elif head:  # lines: no fill, a strong rule under the header
                             border(par, "bottom", dark, 12)
-                        elif ri % 2 == 0 and tstyle == "solid":
+                        elif ri % 2 == 0 and tstyle == "solid" and not layout:
                             shade(cell._tc, tint)
+                        if (g := _colour(_css_of(cells[ci]).get("background-color") or _css_of(cells[ci]).get("background", "")) if ci < len(cells) else ""):
+                            shade(cell._tc, g)
+                        elif layout and (g := _colour(_css_of(ch).get("background-color") or _css_of(ch).get("background", ""))):
+                            shade(cell._tc, g)  # the table's own ground: the invitation's white card
+                if layout and len(t.rows) == 1:
+                    if (hm := re.match(r"\s*([\d.]+)\s*(mm|cm|pt|px)\b", _css_of(ch).get("height", ""))):
+                        cm = float(hm[1]) * {"mm": 0.1, "cm": 1, "pt": 2.54 / 72, "px": 2.54 / 96}[hm[2]]
+                        if 1 < cm < 27:  # a page laid out in one cell keeps the height it asked for (the invitation's card)
+                            t.rows[0].height = Cm(cm)
                 tbl_pr = t._tbl.tblPr
                 borders = OxmlElement("w:tblBorders")
                 for side in ("top", "left", "bottom", "right", "insideH", "insideV"):
                     e = OxmlElement(f"w:{side}")
-                    e.set(qn("w:val"), "single")
+                    frame = _css_of(ch).get("border", "") if layout and side in ("top", "left", "bottom", "right") else ""
+                    if frame and not NO_LINE.match(frame):  # a layout table's own frame (border: 1.6mm solid #F9B800)
+                        e.set(qn("w:val"), "single")
+                        e.set(qn("w:sz"), str(max(4, min(96, round((_points(frame) or 0.75) * 8)))))
+                        e.set(qn("w:color"), _colour(frame) or "D9E2EC")
+                        borders.append(e)
+                        continue
+                    e.set(qn("w:val"), "nil" if layout else "single")
                     e.set(qn("w:sz"), "4")
                     e.set(qn("w:color"), "D9E2EC")
                     borders.append(e)
@@ -1196,15 +1508,93 @@ def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
                 p = doc.add_paragraph()
                 p.alignment = WD_ALIGN_PARAGRAPH.CENTER
                 data = _image_bytes(ch.get("src", ""), src.base_dir)
-                if not (data and picture(p, data, 0, 0)):
+                if not (data and picture(p, data, 0, 0, node=ch)):
                     p.add_run(ch.get("alt") or "")
             elif name in ("script", "style", "head", "title", "meta", "link"):
                 continue
+            elif (name == "div" and not ch.get_text(strip=True) and not ch.find(["img", "svg", "table"])
+                  and (g := _colour(_css_of(ch).get("background-color") or _css_of(ch).get("background", "")))):
+                # an empty coloured div is a drawn line (a divider under a title): as a panel it was a 50 pt yellow block (2026-12-27)
+                p = doc.add_paragraph()
+                p.paragraph_format.space_after = Pt(_points(_css_of(ch).get("margin-bottom", "")) or 6)
+                if (wide := _wide_cm(ch, 16)) and wide < 15:
+                    side = Cm((16 - wide) / 2)
+                    p.paragraph_format.left_indent = p.paragraph_format.right_indent = side
+                border(p, "bottom", g, max(4, min(48, round((_points(_css_of(ch).get("height", "")) or 1) * 8))))
+            elif name in ("div", "section", "article", "header", "footer", "main", "aside") and (box := boxed(ch)):
+                around, doc = doc, box
+                block(ch, level, quote)
+                doc = around
+                if len(box.paragraphs) > 1 and not box.paragraphs[0].text and not box.paragraphs[0].runs:
+                    box.paragraphs[0]._p.getparent().remove(box.paragraphs[0]._p)
+                if box._tc[-1].tag != qn("w:p"):  # Word wants a paragraph at the end of a cell
+                    box.add_paragraph()
+                end = doc.add_paragraph() if doc is whole else doc.paragraphs[-1]
+                end.paragraph_format.space_after, end.paragraph_format.line_spacing = Pt(0), 0.5
             else:
                 block(ch, level, quote)
 
+    def boxed(node):
+        """A div with a ground or a frame of its own (style="background:...; border:...") as a table of one cell: a coloured panel on the page."""
+        own = _css_of(node)
+        ground = _colour(own.get("background-color") or own.get("background", ""))
+        if "callout" in (node.get("class") or []):  # a whole invitation stood in one: its title and picture want the panel, not a note's lines
+            ground, own = ground or tint, {"border-left": f"3pt solid #{accent}", **own}
+        frame = next((own[k] for k in ("border", "border-top", "border-left") if k in own and not NO_LINE.match(own[k])), "")
+        if not ground and not frame:
+            return None
+        t = doc.add_table(rows=1, cols=1)
+        t.alignment = WD_TABLE_ALIGNMENT.CENTER
+        cell, pad = t.rows[0].cells[0], _points(own.get("padding", "")) or 14
+        borders = OxmlElement("w:tcBorders")
+        for side in ("top", "left", "bottom", "right"):
+            line = own.get(f"border-{side}") or own.get("border") or ""
+            e = OxmlElement(f"w:{side}")
+            on = line and not NO_LINE.match(line)
+            e.set(qn("w:val"), ("double" if "double" in line else "dashed" if "dashed" in line else "dotted" if "dotted" in line else "single") if on else "nil")
+            if on:
+                e.set(qn("w:sz"), str(max(4, min(96, round((_points(line) or 0.75) * 8)))))
+                e.set(qn("w:color"), _colour(line) or dark)
+            borders.append(e)
+        put(cell._tc.get_or_add_tcPr(), borders, TCPR_ORDER)
+        if ground:
+            shade(cell._tc, ground)
+        mar = OxmlElement("w:tcMar")
+        for side in ("top", "left", "bottom", "right"):
+            e = OxmlElement(f"w:{side}")
+            e.set(qn("w:w"), str(round((_points(own.get(f"padding-{side}", "")) or pad) * 20)))
+            e.set(qn("w:type"), "dxa")
+            mar.append(e)
+        put(cell._tc.get_or_add_tcPr(), mar, TCPR_ORDER)
+        return cell
+
     soup = BeautifulSoup(src.html, "lxml")
+    _style_rules_inline(soup)
+    if re.search(r"@page\s*\{[^}]*size\s*:[^;}]*landscape", src.html, re.I):  # the document's own page: a certificate lies down
+        from docx.enum.section import WD_ORIENT
+        for sec in doc.sections:
+            sec.orientation, sec.page_width, sec.page_height = WD_ORIENT.LANDSCAPE, Cm(29.7), Cm(21)
+    whole = doc
+    # words, <b> and <a> straight in a div are one line of text: each became a paragraph of its own and the bold was gone (2026-12-26)
+    soft = {"b", "strong", "i", "em", "u", "s", "del", "span", "a", "code", "sup", "sub", "br", "small", "font", "mark", "label"}
+    for box in soup.find_all(["body", "div", "section", "article", "header", "footer", "main", "aside", "blockquote"]):
+        run: list = []
+        for c in [*box.children, None]:
+            if c is not None and (type(c) is NavigableString or isinstance(c, Tag) and c.name in soft and "math-display" not in (c.get("class") or [])):
+                run.append(c)
+                continue
+            if any((c0.get_text(strip=True) if isinstance(c0, Tag) else str(c0).strip()) for c0 in run) and (len(run) > 1 or isinstance(run[0], Tag)):
+                line = soup.new_tag("p")
+                run[0].insert_before(line)
+                for c0 in run:
+                    line.append(c0.extract())
+            run = []
     block(soup.body or soup)
+    if (page := _colour(_css_of(soup.body).get("background-color") or _css_of(soup.body).get("background", "")) if soup.body else ""):
+        e = OxmlElement("w:background")
+        e.set(qn("w:color"), page)
+        doc.element.insert(0, e)
+        doc.settings.element.insert(0, OxmlElement("w:displayBackgroundShape"))
     def field(par, code):
         for kind, text in (("begin", None), (None, code), ("end", None)):
             r = par.add_run()
@@ -1220,8 +1610,9 @@ def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
                 r._r.append(it)
 
     # Running header (the document title, from page 2) and "page x / y" in the footer.
-    for sec in doc.sections:
+    for sec in () if plain else doc.sections:
         sec.different_first_page_header_footer = True
+        sec.first_page_header.is_linked_to_previous = False  # empty, but there: without it a viewer put the title's running line above the title
         hp = sec.header.paragraphs[0]
         hr_ = hp.add_run((doc_title[0] or src.title())[:90])
         hr_.font.size, hr_.font.color.rgb = Pt(8), rgb("829AB1")
@@ -1245,7 +1636,7 @@ def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
             sep = p.add_run(" / ")
             sep.font.size, sep.font.color.rgb = Pt(8), rgb("829AB1")
             field(p, "NUMPAGES")
-    doc.core_properties.title = src.title()[:200]
+    _about(doc.core_properties, src)
     doc.save(target)
     return {"engine": "python-docx"}
 
@@ -1282,6 +1673,8 @@ def _pptx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
         for ch in node.children:
             if isinstance(ch, NavigableString):
                 t = re.sub(r"\s+", " ", str(ch))
+                if isinstance(ch.previous_sibling, Tag) and ch.previous_sibling.name == "br":
+                    t = t.lstrip()
                 if not t:
                     continue
                 r = par.add_run()
@@ -1310,7 +1703,7 @@ def _pptx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
             elif n == "a" and ch.get("href", "").startswith("http"):
                 text_runs(par, ch, {**fmt, "href": ch["href"]})
             elif n == "br":
-                par.add_run().text = " "
+                par.add_line_break()  # a space here ran "Adres / Açılış / Sizi bekliyoruz" into one line (finding 1396)
             elif n not in ("ul", "ol"):
                 text_runs(par, ch, fmt)
 
@@ -1342,6 +1735,9 @@ def _pptx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
             cur["blocks"].append(b)
     if cur["title"] is not None or cur["blocks"]:
         sections.append(cur)
+    if len(sections) > 1 and sections[0]["title"] is None and all(isinstance(b, Tag) and (b.name == "img" or b.find("img")) and not b.get_text(strip=True) for b in sections[0]["blocks"]):
+        logo = sections.pop(0)["blocks"]
+        sections[0]["blocks"][:0] = logo  # a logo above the title belongs to the title, not to a slide without a name
 
     count = [0]
 
@@ -1354,9 +1750,18 @@ def _pptx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
         r.text = str(count[0])
         r.font.size, r.font.color.rgb, r.font.name = Pt(10), muted, FONT
 
-    def title_slide(title: str, subtitle: str):
+    def cover_picture(s, vis, x, y, size):
+        """The drawing or logo of the cover on a white card: a dark line on a dark ground would not be seen."""
+        w_e, h_e = fit(vis, size - Inches(0.4), size - Inches(0.4))
+        x, y = x + (size - w_e) // 2, y + (size - h_e) // 2
+        card = rect(s, x - Inches(0.2), y - Inches(0.2), w_e + Inches(0.4), h_e + Inches(0.4), white, MSO_SHAPE.ROUNDED_RECTANGLE)
+        card.adjustments[0] = 0.05
+        place(s, vis, x, y, w_e, h_e)
+
+    def title_slide(title: str, subtitle: str, vis=None):
+        room = Inches(4.4) if vis else 0  # what the picture takes of the width
         if look in ("minimal", "split", "editorial", "corner"):
-            return light_title(title, subtitle)
+            return light_title(title, subtitle, vis)
         s = prs.slides.add_slide(blank)
         rect(s, 0, 0, W, H, RGBColor(0x0B, 0x12, 0x20) if look == "dark" and spec else accent if look == "hero" else dark)
         c1 = rect(s, W - Inches(5.2), Inches(-2.2), Inches(7.5), Inches(7.5), accent, MSO_SHAPE.OVAL)
@@ -1371,9 +1776,11 @@ def _pptx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
         rect(s, Inches(0.9), Inches(3.55), Inches(1.4), Emu(Inches(0.07)), accent)
         tb_date = s.shapes.add_textbox(Inches(0.9), H - Inches(1.0), Inches(5), Inches(0.4))
         rd = tb_date.text_frame.paragraphs[0].add_run()
-        rd.text = time.strftime("%d.%m.%Y")
+        rd.text = time.strftime("%d.%m.%Y") if spec else ""
         rd.font.size, rd.font.color.rgb, rd.font.name = Pt(12), RGBColor(0xCB, 0xD5, 0xE1), FONT
-        tb = s.shapes.add_textbox(Inches(0.9), Inches(1.6), W - Inches(1.8), Inches(1.9))
+        if vis:
+            cover_picture(s, vis, W - Inches(4.9), Inches(1.7), Inches(4))
+        tb = s.shapes.add_textbox(Inches(0.9), Inches(1.6), W - Inches(1.8) - room, Inches(1.9))
         tf = tb.text_frame
         tf.word_wrap = True
         tf.vertical_anchor = MSO_ANCHOR.BOTTOM
@@ -1382,14 +1789,14 @@ def _pptx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
         r.text = title
         r.font.size, r.font.bold, r.font.color.rgb, r.font.name = Pt(40 if len(title) < 50 else 30), True, white, FONT
         if subtitle:
-            tb2 = s.shapes.add_textbox(Inches(0.9), Inches(3.8), W - Inches(1.8), Inches(1.6))
+            tb2 = s.shapes.add_textbox(Inches(0.9), Inches(3.8), W - Inches(1.8) - room, Inches(1.6))
             tb2.text_frame.word_wrap = True
             r = tb2.text_frame.paragraphs[0].add_run()
             r.text = subtitle[:300]
             r.font.size, r.font.color.rgb, r.font.name = Pt(18), RGBColor(0xCB, 0xD5, 0xE1), FONT
         count[0] += 1
 
-    def light_title(title: str, subtitle: str):
+    def light_title(title: str, subtitle: str, vis=None):
         """A light title slide: a white page with an accent column (split), a top rule (minimal / editorial) or a
         dark corner (corner) - the template's own look instead of the dark default."""
         s = prs.slides.add_slide(blank)
@@ -1404,21 +1811,26 @@ def _pptx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
             tri.rotation = 180
         else:
             rect(s, x, Inches(1.3), Inches(1.6), Emu(Inches(0.08)), accent)
-        tb = s.shapes.add_textbox(x, Inches(1.7), W - x - Inches(0.9), Inches(2.2))
+        room = Inches(4.4) if vis and look != "split" else 0
+        if vis and look == "split":
+            cover_picture(s, vis, Inches(0.55), Inches(2), Inches(3.5))
+        elif vis:
+            cover_picture(s, vis, W - Inches(4.9), Inches(3 if look == "corner" else 1.7), Inches(4))
+        tb = s.shapes.add_textbox(x, Inches(1.7), W - x - Inches(0.9) - room, Inches(2.2))
         tb.text_frame.word_wrap = True
         tb.text_frame.vertical_anchor = MSO_ANCHOR.BOTTOM
         r = tb.text_frame.paragraphs[0].add_run()
         r.text = title
         r.font.size, r.font.bold, r.font.color.rgb, r.font.name = Pt(40 if len(title) < 50 else 30), look != "minimal", dark, FONT
         if subtitle:
-            tb2 = s.shapes.add_textbox(x, Inches(4.05), W - x - Inches(0.9), Inches(1.6))
+            tb2 = s.shapes.add_textbox(x, Inches(4.05), W - x - Inches(0.9) - room, Inches(1.6))
             tb2.text_frame.word_wrap = True
             r = tb2.text_frame.paragraphs[0].add_run()
             r.text = subtitle[:300]
             r.font.size, r.font.color.rgb, r.font.name = Pt(18), muted, FONT
         tb_date = s.shapes.add_textbox(x, H - Inches(1.0), Inches(5), Inches(0.4))
         rd = tb_date.text_frame.paragraphs[0].add_run()
-        rd.text = time.strftime("%d.%m.%Y")
+        rd.text = time.strftime("%d.%m.%Y") if spec else ""
         rd.font.size, rd.font.color.rgb, rd.font.name, rd.font.bold = Pt(12), accent, FONT, True
         count[0] += 1
 
@@ -1460,14 +1872,22 @@ def _pptx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
 
     section_no = [0]
     TOP, BOTTOM, LEFT = Inches(1.6), H - Inches(0.7), Inches(0.7)
-    deck_title = src.title() or target.stem
+    deck_title = src.title()  # never the file's name: "tanitim" stood at the foot of every slide (2026-12-26)
     WIDTH = W - Inches(1.4)
 
     cur_w = [WIDTH]  # width of the text column on the current slide (narrower beside a picture)
 
     def est_lines(text: str, size: int) -> int:
         per = max(20, int(cur_w[0] / Emu(Pt(size * 0.52))))
-        return max(1, math.ceil(len(text) / per))
+        return sum(max(1, math.ceil(len(line) / per)) for line in text.split("\n"))  # a <br> starts a line of its own
+
+    def lined(node) -> str:
+        """The text of a block with its <br> as line ends (get_text made them spaces: the box was a line short, finding 1396)."""
+        if not isinstance(node, Tag):
+            return str(node).strip()
+        bits = ["\n" if isinstance(x, Tag) and x.name == "br" else str(x) for x in node.descendants
+                if isinstance(x, NavigableString) or (isinstance(x, Tag) and x.name == "br")]
+        return "\n".join(re.sub(r"\s+", " ", line).strip() for line in "".join(bits).split("\n")).strip()
 
     def visual(kind, node):
         """(PNG stream, width px, height px) of an image or a formula, or None."""
@@ -1481,25 +1901,36 @@ def _pptx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
         data = _image_bytes(node.get("src", ""), src.base_dir)
         return _png_ready(data) if data else None
 
-    def place(slide, vis, x, y, max_w, max_h):
-        stream, w_px, h_px = vis
+    def fit(vis, max_w, max_h) -> tuple:
+        _, w_px, h_px = vis
         ratio = h_px / max(1, w_px)
         w_e = min(max_w, Emu(int(w_px / 96 * 914400)))
         h_e = Emu(int(w_e * ratio))
         if h_e > max_h:
             h_e = max_h
             w_e = Emu(int(h_e / max(ratio, 0.01)))
+        return w_e, h_e
+
+    def place(slide, vis, x, y, max_w, max_h):
+        stream, (w_e, h_e) = vis[0], fit(vis, max_w, max_h)
         slide.shapes.add_picture(stream, x + (max_w - w_e) // 2, y + (max_h - h_e) // 2 if max_h > h_e else y, w_e, h_e)
         return h_e
 
     for si, sec in enumerate(sections):
         title = sec["title"].get_text(" ", strip=True) if sec["title"] is not None else ""
         blocks = sec["blocks"]
-        if si == 0 and sec["level"] == 1:
+        short = all(isinstance(b, Tag) and b.name in ("p", "img") for b in blocks) and sum(len(b.get_text(strip=True)) for b in blocks if isinstance(b, Tag)) <= 160
+        if si == 0 and (sec["level"] == 1 or title and short and len(sections) > 2):  # a deck written with ## only has a cover too
             # The first # is the title slide; its lead paragraph is the subtitle. Whatever else stands before the
             # first section (KPI cards, a picture, more text) follows on a slide of its own - nothing is dropped.
             lead = blocks[0] if blocks and isinstance(blocks[0], Tag) and blocks[0].name == "p" and not blocks[0].find("img") \
                 and blocks[0].get_text(strip=True) else None
+            # A logo and a line or two belong on the cover: as a slide of their own they made four slides of the three that were asked for (2026-12-26)
+            pics = [im for b in blocks if isinstance(b, Tag) for im in ([b] if b.name == "img" else b.find_all("img"))]
+            says = [b.get_text(" ", strip=True) for b in blocks if isinstance(b, Tag) and b.name == "p" and b.get_text(strip=True)]
+            if len(pics) == 1 and len(says) <= 2 and sum(map(len, says)) <= 300 and all(isinstance(b, Tag) and b.name in ("p", "img") for b in blocks) and (vis := visual("img", pics[0])):
+                title_slide(title, " · ".join(says), vis)
+                continue
             title_slide(title, lead.get_text(" ", strip=True) if lead is not None else "")
             blocks = blocks[1:] if lead is not None else blocks
             if not blocks:
@@ -1543,17 +1974,24 @@ def _pptx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
                 items = [it for it in items if it is not vis_items[0]]
                 cur_w[0] = int(WIDTH * 0.55)
                 col_x = LEFT + cur_w[0] + Inches(0.4)
-                panel = rect(slide, col_x - Inches(0.15), TOP - Inches(0.1), W - col_x - Inches(0.4), BOTTOM - TOP + Inches(0.1), tint,
+                w_e, h_e = fit(vis, W - col_x - Inches(0.7), BOTTOM - TOP - Inches(0.4))
+                at_x = col_x + (W - col_x - Inches(0.7) - w_e) // 2
+                panel = rect(slide, at_x - Inches(0.15), TOP - Inches(0.05), w_e + Inches(0.3), h_e + Inches(0.3), tint,  # as large as the picture needs
                              MSO_SHAPE.ROUNDED_RECTANGLE)
-                panel.adjustments[0] = 0.06
-                place(slide, vis, col_x, TOP + Inches(0.2), W - col_x - Inches(0.7), BOTTOM - TOP - Inches(0.4))
+                panel.adjustments[0] = 0.04
+                place(slide, vis, at_x, TOP + Inches(0.1), w_e, h_e)
+        # three lines on a slide stood small in its upper corner: what is little is written larger
+        bigger = 1.0
+        if items and all(it[0] in ("p", "li", "oli", "h") for it in items):
+            said = [(lined(it[1]), 20 if it[0] == "h" else 18 if it[2] == 0 else 16) for it in items]
+            bigger = next((k for k in (1.6, 1.45, 1.3, 1.15) if sum(Pt(z * k * 1.45) * est_lines(s, z * k) + Pt(6 * k) for s, z in said) <= (BOTTOM - TOP) * 0.62), 1.0)
         for kind, node, lvl in items:
             if kind in ("p", "li", "oli", "h", "pre"):
                 text = node.get_text(" ", strip=True) if isinstance(node, Tag) else str(node).strip()
                 if not text:
                     continue
-                size = 14 if kind == "pre" else 20 if kind == "h" else 18 if lvl == 0 else 16
-                need = Emu(int(Pt(size * 1.45) * est_lines(text, size))) + Emu(Pt(6))
+                size = 14 if kind == "pre" else round((20 if kind == "h" else 18 if lvl == 0 else 16) * bigger)
+                need = Emu(int(Pt(size * 1.45) * est_lines(lined(node) if kind != "pre" else text, size))) + Emu(Pt(6))
                 if y + need > BOTTOM and y > TOP:
                     slide, y, tf = content_slide(title, True), TOP, None
                     cur_w[0] = WIDTH
@@ -1564,7 +2002,7 @@ def _pptx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
                     p = tf.paragraphs[0]
                 else:
                     p = tf.add_paragraph()
-                p.space_after = Pt(6)
+                p.space_after = Pt(6 * bigger)
                 p.level = min(lvl, 4)
                 if kind in ("li", "oli"):
                     num = num + 1 if kind == "oli" else 0
@@ -1634,7 +2072,7 @@ def _pptx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
                 tf = None
     if not prs.slides:
         title_slide(src.title() or target.stem, "")
-    prs.core_properties.title = src.title()[:200]
+    _about(prs.core_properties, src)
     prs.save(target)
     return {"engine": "python-pptx", "slides": len(prs.slides)}
 
@@ -1887,7 +2325,7 @@ KINDS = ("pdf", "docx", "pptx", "xlsx", "html")
 
 
 async def generate(kind: str, content: str, target: Path, *, base_dir: Path | None = None, theme: str | None = None,
-                   lang: str = "en", landscape: bool = False) -> dict:
+                   lang: str = "en", landscape: bool = False, plain: bool = False) -> dict:
     """Write `target` as `kind` from Markdown/HTML (JSON rows also for xlsx). Returns details (engine, pages...)."""
     kind = (kind or target.suffix).lower().lstrip(".")
     if kind in ("doc", "word"):
@@ -1900,7 +2338,7 @@ async def generate(kind: str, content: str, target: Path, *, base_dir: Path | No
         kind = "html"
     if kind not in KINDS:
         raise ValueError(f"unsupported document type: {kind} (use {', '.join(KINDS)})")
-    theme = theme if theme in THEMES else DEFAULT_THEME
+    theme = brand(theme)
     target.parent.mkdir(parents=True, exist_ok=True)
     t0 = time.monotonic()
     if kind == "xlsx":
@@ -1909,23 +2347,28 @@ async def generate(kind: str, content: str, target: Path, *, base_dir: Path | No
         src = await asyncio.to_thread(Source, content, base_dir)  # image checks may download: off the event loop
         if kind == "pdf":
             try:
-                info = await _pdf(src, target, theme, lang, landscape)
+                info = await _pdf(src, target, theme, lang, landscape, plain)
             except Exception as e:  # no Chromium: still a correct PDF with full Turkish/Unicode text
                 info = {**await asyncio.to_thread(_pdf_reportlab, src, target, theme), "note": f"chromium: {e}"[:200]}
         elif kind == "html":
             try:
-                info = await _html_out(src, target, theme, lang)
+                info = await _html_out(src, target, theme, lang, plain)
             except Exception:
                 target.write_text(_page(src, theme, lang, src.title() or target.stem), encoding="utf-8")
                 info = {"engine": "template"}
         else:
+            if landscape and kind == "docx":
+                src.html = "<style>@page { size: A4 landscape; }</style>" + src.html
+            await svg_pictures(src)
             await rasterize_components(src, theme, lang, kind)
             imgs = await math_images(src.maths)
-            info = await asyncio.to_thread(_docx if kind == "docx" else _pptx, src, target, imgs, theme)
+            info = await (asyncio.to_thread(_docx, src, target, imgs, theme, plain) if kind == "docx" else asyncio.to_thread(_pptx, src, target, imgs, theme))
         info["formulas"] = len(src.maths)
         info["images"] = src.images
         if src.missing:
             info["missing_images"] = src.missing[:10]
+        elif src.drawings:
+            info["drawings"] = list(dict.fromkeys(src.drawings))[:10]
     info["ms"] = int((time.monotonic() - t0) * 1000)
     info["bytes"] = target.stat().st_size
     return info

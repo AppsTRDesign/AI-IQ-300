@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Copy, FlaskConical, Loader2, MessageCircle, Plus, Trash2, X } from "lucide-react";
 import { api } from "../../lib/api";
+import { useLevelOptions } from "../../lib/effort";
 import { useStore, useT } from "../../lib/store";
 import Select from "../Select";
 import { Segmented } from "../settings/parts";
 import { Button, Toggle, copyNote, inputCls } from "../ui";
 import { StepOutput, readable } from "./Runs";
+import { Crew } from "../office/Give";
 import { CHANNELS, STEP, StateIcon, argHint, argName, channelName, chName, nodeTitle, rulesOf, scheduleText, toolDesc, toolName, useModelOptions, weekday, when } from "./shared";
 
 // One step's settings: what it needs first, the rest folded away; at the end "Try this step" and its result.
@@ -93,13 +95,14 @@ export function NodeForm({ wf, node, cat, live, seen, setNode, update, onRemove,
     while (q.length) { const id = q.shift(); wf.edges.filter((e) => e.to === id).forEach((e) => { if (!seen.has(e.from)) { seen.add(e.from); q.push(e.from); } }); }
     return wf.nodes.filter((n) => seen.has(n.id) && n.type !== "trigger");
   }, [wf, node.id]);
-  const lastText = [...upstream].reverse().find((n) => ["ai", "tool"].includes(n.type));
+  const levels = useLevelOptions(node.type === "ai" ? node.params?.model || "" : "");
+  const lastText = [...upstream].reverse().find((n) => ["ai", "tool", "team"].includes(n.type));
   const fileFrom = [...upstream].reverse().find((n) => n.type === "tool");
   const tool = cat.tools.find((x) => x.name === p.tool);
   const trig = wf.nodes.find((n) => n.type === "trigger")?.params || {};
   const values = [
     ...upstream.flatMap((n) => [
-      ["ai", "tool"].includes(n.type) && [`{{${n.id}.output}}`, `${nodeTitle(t, n)} · ${t("wf_v_text")}`],
+      ["ai", "tool", "team"].includes(n.type) && [`{{${n.id}.output}}`, `${nodeTitle(t, n)} · ${t("wf_v_text")}`],
       ...(n.type === "ai" && n.params?.json ? jsonFields(seen?.[n.id]?.output).map((k) => [`{{${n.id}.json.${k}}}`, `${nodeTitle(t, n)} · ${k}`]) : []),
       n.type === "tool" && [`{{${n.id}.file}}`, `${nodeTitle(t, n)} · ${t("wf_v_file")}`],
       ["gdrive", "gsheet"].includes(n.type) && [`{{${n.id}.link}}`, `${nodeTitle(t, n)} · ${t("wf_v_link")}`],
@@ -144,7 +147,14 @@ export function NodeForm({ wf, node, cat, live, seen, setNode, update, onRemove,
                 className="rounded-full border border-line px-2.5 py-1 text-[12px] hover:border-accent hover:text-accent">{t(`wf_ai_${k}`)}</button>))}</div>
           </div>
         )}
-        <Field label={t("wf_model")}><Select value={p.model || ""} onChange={(v) => setP({ model: v })} options={models} searchable /></Field>
+        <Field label={t("wf_model")}><Select value={p.model || ""} onChange={(v) => setP({ model: v, effort: "" })} options={models} searchable /></Field>
+        {levels && <Field label={t("think_level")} hint={t("think_level_hint")}><Select value={levels.some((l) => l.value === p.effort) ? p.effort : ""} onChange={(v) => setP({ effort: v })} options={levels} /></Field>}
+      </>}
+
+      {node.type === "team" && <>
+        <Field label={t("ofc_task")} req hint={t("wf_team_hint")}>{text("task", { rows: 6, ph: t("ofc_task_ph") })}</Field>
+        <Crew value={{ work: p.work || "", who: p.who || [], as: p.as || {} }} onChange={setP} />
+        <Field label={t("ofc_lead_model")}><Select value={p.model || ""} onChange={(v) => setP({ model: v })} options={models} searchable /></Field>
       </>}
 
       {node.type === "tool" && <>
@@ -280,7 +290,7 @@ function ConditionForm({ p, setNode, id, cat, text, ph }) {
 
 const KINDS = ["manual", "daily", "monthly", "once", "interval", "message", "cron"];
 const START = { daily: { time: "09:00", days: [1, 2, 3, 4, 5] }, monthly: { day: 1, time: "09:00" }, interval: { minutes: 60 }, cron: { cron: "0 9 * * 1-5" }, message: { channel: "telegram" } };
-function TriggerForm({ p, setP, text, wf }) {
+export function TriggerForm({ p, setP, text, wf, kinds = KINDS }) {
   const t = useT();
   const kind = p.kind || "manual";
   const days = p.days || [0, 1, 2, 3, 4, 5, 6];
@@ -294,7 +304,7 @@ function TriggerForm({ p, setP, text, wf }) {
   const soon = () => { const d = new Date(Date.now() + 36e5); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
   const pick = (v) => setP({ kind: v, ...Object.fromEntries(Object.entries(v === "once" ? { at: soon() } : START[v] || {}).filter(([k]) => p[k] === undefined || p[k] === "")) });
   return <>
-    <Field label={t("wf_trigger")}><Select value={kind} onChange={pick} options={KINDS.map((k) => ({ value: k, label: t(`wf_trig_${k}`) }))} /></Field>
+    <Field label={t("wf_trigger")}><Select value={kind} onChange={pick} options={kinds.map((k) => ({ value: k, label: t(`wf_trig_${k}`) }))} /></Field>
     {kind === "daily" && (
       <div>
         <div className="mb-1 text-[12.5px] font-medium">{t("wf_days")}</div>

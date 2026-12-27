@@ -85,13 +85,13 @@ def test_factory_keeps_its_eight_stages_when_the_list_is_retyped(monkeypatch, tm
            for i in range(1, 9)]
     ctx = ToolContext("t", tmp_path, "full", asyncio.Event())
     assert asyncio.run(tooling._run_tool_once(run, ctx, "todo", {}, json.dumps(own))).ok
-    assert len(run.todos) == 8 and run.todos[0]["content"].startswith("System architect")
+    assert len(run.todos) == 8 and run.todos[0]["content"].startswith("Architecture:")
     assert [t["status"] for t in run.todos[:3]] == ["completed", "in_progress", "pending"]
 
 
 def test_first_party_providers_stream_native_tools():
     for p in ("anthropic", "openai", "gemini", "evren"):
-        assert p in router._STREAMS_ARGS
+        assert p in router._ARGS_KNOWN
     assert families.frontier("anthropic:claude-haiku-5-5") and families.frontier("openai:gpt-5")
     assert not families.frontier("nvidia:nvidia/nemotron-3-ultra-550b-a55b")
 

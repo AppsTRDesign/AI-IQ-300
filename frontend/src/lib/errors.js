@@ -32,6 +32,7 @@ const SERVICE_RULES = [
 // What a provider's own (English) message means, in the app's language: the specific cause behind a generic code
 // ("high demand" behind 503, a per-minute limit behind 429...). The raw text stays under "technical detail".
 const PROVIDER_HINTS = [
+  [/not found for account/i, "err_model_closed"],
   // the app's own messages first (2026-12-22: a provider's cut read "check your connection")
   [/stream was closed by the provider mid-answer/i, "hint_stream_closed"],
   [/provider stopped for \d+ s in the middle|sent nothing for \d+ s while|ends a request after about \d+ s/i, "hint_provider_stall"],
@@ -71,6 +72,24 @@ export function serviceError(t, message) {
   return { code, title, detail: raw };
 }
 
+// SQLite's own words about a refused change.
+const SQLITE_RULES = [
+  [/UNIQUE constraint failed/i, "sqle_unique"],
+  [/NOT NULL constraint failed/i, "sqle_notnull"],
+  [/FOREIGN KEY constraint failed/i, "sqle_fk"],
+  [/database is locked|database table is locked/i, "sqle_locked"],
+  [/Cannot add a NOT NULL column/i, "sqle_need_default"],
+  [/after drop column|cannot drop|error in (view|index|trigger|table)/i, "sqle_in_use"],
+  [/already exists|duplicate column name|already another table/i, "sqle_exists"],
+  [/no such (table|column|index)/i, "sqle_missing"],
+  [/syntax error|incomplete input|unrecognized token/i, "sqle_syntax"],
+];
+export function sqliteError(t, e) {
+  const raw = String(e?.detail || e?.message || e || "");
+  const hit = SQLITE_RULES.find(([re]) => re.test(raw));
+  return { text: hit ? t(hit[1]) : e?.message || raw, raw: hit || e?.code === "sqlite_error" ? raw : "" };
+}
+
 // Notification channels answer from the backend in English (notifier.NotifyError): the user reads them in the
 // app's language; the raw text stays as detail.
 const NOTIFY_RULES = [
@@ -95,6 +114,23 @@ export function notifyError(t, message) {
   return hit ? t(hit[1]) : raw;
 }
 
+// What a raw error means, for every notice and card: { text: one sentence in the app's language, raw: the words of the
+// service or the system, shown only on request }. A text that is already for people (the app's own) stays as it is.
+// "HTTP 404: Function '8c55…': Not found for account" told the user nothing (2026-12-24).
+const TECHNICAL = /\bHTTP \d{3}\b|\b[A-Z]\w*(Error|Exception)\b|Traceback|\berrno\b|WinError|[{}]|https?:\/\/|status code|\bat line \d+/;
+export function explain(t, message, code) {
+  const raw = String(message || "").trim();
+  if (code && KNOWN.has(code)) return { text: t(`err_${code}`), raw };
+  if (!raw) return { text: "", raw: "" };
+  const hint = providerHint(t, raw);
+  if (hint) return { text: hint, raw };
+  const own = notifyError(t, raw);
+  if (own !== raw) return { text: own, raw };
+  if (!TECHNICAL.test(raw)) return { text: raw, raw: "" };
+  const s = serviceError(t, raw);
+  return { text: s.code ? s.title : t("err_unclear"), raw };
+}
+
 export function errorText(t, code, message) {
   const title = KNOWN.has(code) ? t(`err_${code}`) : t("err_generic");
   return { title, detail: message || "" };
@@ -108,7 +144,21 @@ export const stripActionEcho = (s) => (s || "").replace(ACTION_ECHO, "").trim();
 // A failed tool step's English output (written for the model) -> one line in the app's language above it.
 const TOOL_RULES = [
   [/^Not run: the command is empty/i, "te_no_command"],
+  [/^DENIED by user|The user declined this step/i, "te_declined"],
+  [/^NOT ANSWERED/i, "te_unanswered"],
+  [/Path escapes workspace|not a file in the working folder/i, "te_outside"],
+  [/secrets\.json .*belong to the app|Protected app file/i, "te_protected"],
+  [/this kills processes by name/i, "te_kills"],
   [/snippet was not found|No edit (given|found)|matches \d+ places|occurs \d+ times/i, "te_edit"],
+  [/^Not saved: this edit would (?:break|write)|would be defined twice|generation loop/i, "te_would_break"],
+  [/^Not written: .* already exists/i, "te_exists"],
+  [/no change - the file already contains/i, "te_no_change"],
+  [/Source version changed|File changed during edit/i, "te_changed"],
+  [/is not on the page|No page is open|the page did not open/i, "te_page"],
+  [/No usable photo found|photo services could not be searched/i, "te_photo"],
+  [/image generation failed/i, "te_image"],
+  [/^Give \d+-\d+ parts as|^Nobody here is called/im, "te_team"],
+  [/^timeout$|timed out after/i, "te_timeout"],
   [/^not found:|no such (file|folder)|does not exist|cannot find path|ENOENT/im, "te_missing"],
   [/is not installed or not on PATH|not recognized as|command not found/i, "te_program"],
   [/port \d+ is already in use|EADDRINUSE/i, "te_port"],

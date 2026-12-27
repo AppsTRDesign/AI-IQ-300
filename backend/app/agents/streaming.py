@@ -20,7 +20,7 @@ from .stream_parser import THINK_OPENERS, StreamSplitter, parse_tool
 from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, SCREENSHOT_RULE, ENV_SECTION, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import error_playbook, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, CORE_TOOLS, GROUP_TOOLS, GROUPED, FENCE, CMD_START, FILE_NAME, ANNOUNCE, PROMISE, is_promise, is_announcement, ACTION_ECHO, CLAIMED_FILE, _shown_files, missing_deliverables, FOREIGN_SCRIPT, LATIN_LANGS, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .checks import error_playbook, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, CORE_TOOLS, GROUP_TOOLS, GROUPED, FENCE, CMD_START, FILE_NAME, ACTION_ECHO, CLAIMED_FILE, FOREIGN_SCRIPT, LATIN_LANGS, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 from .learning import CTX_RATIO, LAST_REAL, _learn_ratio, _learn_speed, _shown_tokens, learn_text, text_ratio  # noqa: F401
 from .runstate import Run, _emit, _step  # noqa: F401
 from . import steering
@@ -35,6 +35,41 @@ TOOL_NAMES = TOOLS.keys()  # also recognized when a model writes a tool as its o
 XTURN_PROBE = 600
 XTURN_KEEP = 20000
 XTURN_TURNS = 8
+
+
+class Flow:
+    """The speed the user sees: the last seconds' own flow. Providers send in very different pieces: word by word, or (EVREN, a file's text) a
+    second's burst after 5-12 s of silence while it wrote. A burst counts over the silence it was written in: it was thrown away, so the meter
+    stood still and grey for the whole file (user, 2026-12-26). A pause after which only a little comes was a wait, and says nothing about the speed."""
+    PART, SPAN, PAUSE, BURST = 0.5, 8.0, 2.5, 400
+
+    def __init__(self) -> None:
+        self.parts: list[list[float]] = []  # [when it began, characters]
+
+    def add(self, n: int, now: float | None = None) -> None:
+        now = time.monotonic() if now is None else now
+        if self.parts and now - self.parts[-1][0] < self.PART:
+            self.parts[-1][1] += n
+            return
+        self.parts.append([now, n])
+        del self.parts[:-60]
+
+    def rate(self) -> float | None:
+        """Tokens a second (about 3.5 characters each)."""
+        chars = secs = 0.0
+        for before, part in zip(self.parts[-2::-1], self.parts[:0:-1]):
+            gap = part[0] - before[0]
+            if gap > self.PAUSE and part[1] < self.BURST:
+                break
+            chars, secs = chars + part[1], secs + gap
+            if secs >= self.SPAN:
+                break
+        return round(chars / 3.5 / secs, 2) if secs >= 1 and chars else None
+
+    def hold(self) -> float:
+        """Seconds the figure stands until the next piece can be expected."""
+        gaps = [b[0] - a[0] for a, b in zip(self.parts[-6:], self.parts[-5:])]
+        return min(25.0, max([3.0, *(g * 2 for g in gaps)]))
 
 
 def _ws(text: str) -> str:
@@ -82,7 +117,23 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
     local_cap = min(THINK_CAP, max(LOCAL_THINK_CAP, int((opts.get("max_tokens") or 0) * 2.4)))
     blank = {"n": 0, "since": 0.0}  # whitespace streamed since the last visible character
 
-    def tps_now() -> float | None:
+    flow = Flow()
+    came, tps_now = flow.add, flow.rate
+
+    def meter(quiet: bool = False) -> None:
+        """The live speed, one tiny event a second; in a silence once more when the burst before it was not counted to its end."""
+        now = time.monotonic()
+        if quiet and out["tool"]:  # a call's text is being written; this provider sends it in one piece at the end (EVREN: 42 s of silence):
+            v = tps_now() or run.__dict__.get("tps_last")  # the model works, so its last measured speed stays lit
+            if v:
+                gen["sent"] = now
+                _emit(run, "speed", tps=v, hold=5.0)
+            return
+        if (quiet or now - gen.get("sent", 0.0) >= 1.0) and (v := tps_now()) and not (quiet and v == gen.get("shown")):
+            gen["sent"], gen["shown"], run.__dict__["tps_last"] = now, v, v
+            _emit(run, "speed", tps=v, hold=round(flow.hold(), 1))
+
+    def tps_turn() -> float | None:
         if not gen["t1"] or gen["chars"] < 40:
             return None
         secs = time.monotonic() - gen["t1"]
@@ -100,10 +151,8 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
     out = {"native_think": [], "tool": 0, "at": 0.0, "real": False, "n": 0, "done": [0, 0]}
 
     def grow() -> None:
+        meter()
         now = time.monotonic()
-        if now - gen.get("sent", 0.0) >= 1.0 and (v := tps_now()):  # live speed meter: one tiny event a second
-            gen["sent"] = now
-            _emit(run, "speed", tps=v)
         if out["real"] or now - out["at"] < 0.5:
             return
         out["at"] = now
@@ -144,12 +193,10 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
             phase = "after_think"
         elif phase == "stalled" and thinking and not "".join(visible).strip():
             phase = "think_stalled"  # the reasoning stopped mid-sentence: shown as such, not as "finished thinking"
-        if phase == "tool_silent" and seconds >= 45 and not _call_open(run):
-            run.silent_writer = True
         # The user must always see what is going on: the file being written and its size so far, or for a provider
         # that sends the call only at the end, how long nothing has come and when the app switches to streaming.
         target = _partial_target(run)
-        switch_in = None  # the turn is no longer cut after SILENT_TOOL_LIMIT (see the idle branch below)
+        preview = _doc_preview(run) if phase == "tool_stream" else ""
         # An overloaded provider can pause for minutes and still finish: it is not cut early (that only made it think
         # again from the start); the step says how long nothing came and when the stream timeout would retry.
         stall_in = (max(0, int(router.silence_limits(False)[1]) - seconds)
@@ -157,9 +204,9 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
         prep_id = _step(run, "prepare", name or "tool", "running",
                         data={"tool": name, "chars": chars, "seconds": int(now - t_req), "idle": seconds, "phase": phase,
                               "prompt_tokens": _shown_tokens(run.prompt_est, model), "model": model,
-                              "thought": sum(len(x) for x in thinking), "target": target, "switch_in": switch_in, "stall_in": stall_in,
+                              "thought": sum(len(x) for x in thinking), "target": target, "stall_in": stall_in,
                               "probe": getattr(run, "probe", None), "tps": tps_now(),
-                              "local": router.is_local(model)}, step_id=prep_id)
+                              "local": router.is_local(model), **({"preview": preview} if preview else {})}, step_id=prep_id)
 
     def end_thinking() -> None:
         nonlocal thinking_live
@@ -178,8 +225,12 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                 run.hold = False
                 _emit(run, "reset_text")
             visible.append(text)
-            _emit(run, "delta", text=text)
             out["visible_len"] = out.get("visible_len", 0) + len(text)
+            if first_look := run.__dict__.get("handover"):  # the pages are opened first, the answer is shown after that
+                first_look.wrote(out["visible_len"])
+                prepare(None, out["visible_len"])
+            else:
+                _emit(run, "delta", text=text)
             if out["visible_len"] > VISIBLE_CAP and not tags and not calls and run.overthought < 2:
                 # One reply of plain text far beyond any answer, with no tool call: nemotron-3.5-super streamed 8.6 MB
                 # for 20 minutes in the first turn of a task (benchmark 2026-12-09, l4_bug_report). Cloud requests
@@ -189,23 +240,27 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                 _emit(run, "reset_text")
                 _emit(run, "delta", text=visible[0])
                 _step(run, "note", "loop", "done", ui_text(
-                    opts.get("lang") or load_settings().get("language") or "en", "ai_note_runaway_text",
-                    "The model wrote far more text than an answer needs without acting; the reply was cut and it "
-                    "is asked to continue with the tools."))
+                    opts.get("lang") or load_settings().get("language") or "en", "ai_note_runaway_text"))
                 raise ProviderError("looping", "very long reply without an action; continuing from its text")
         elif kind == "thinking":
             thinking.append(text)
             thinking_live = True
             out["think_len"] = out.get("think_len", 0) + len(text)
             cap = local_cap if local_work else THINK_CAP
+            since = out.setdefault("think_t0", time.monotonic())
+            if not local_work and time.monotonic() - since > THINK_S and router.profile(run.model).get("effort") not in ("high", "xhigh", "max"):
+                cap = 0  # a slow cloud model: minutes of thought before one action, whatever its length (finding 521)
             if ((local_work or opts.get("tools")) and out["think_len"] > cap and not tags and not calls
-                    and run.overthought < (4 if local_work else 2)  # local: a long task has many turns to keep moving
+                    # local: a long task has many turns to keep moving. Whoever worked since the last cut may be cut again: twice for a whole
+                    # task was used up in the first quarter of an app, and its third thought went on for ten minutes (2026-12-26)
+                    and (run.overthought < (4 if local_work else 2) or "cut_at" in run.__dict__
+                         and any((s.get("data") or {}).get("tool") for s in run.steps[run.__dict__["cut_at"]:]))
                     and len("".join(visible).strip()) < 200):  # a line of text before the reasoning is no action either
                 # Reasoning for many minutes without acting (40-60K characters: the same version question weighed
                 # again and again, "you think too much" from the user). What it has so far goes along and the next
                 # request goes without reasoning. Only the length is known here, so nothing more is claimed.
                 run.overthought += 1
-                run.__dict__["think_cut"] = "long"
+                run.__dict__["think_cut"], run.__dict__["cut_at"] = "long", len(run.steps)
                 raise ProviderError("think_time", "the reasoning reached its length limit; continuing from it")
             past = run.__dict__.get("past_thinking")
             if (past and not tags and not calls and out["think_len"] >= 2 * XTURN_PROBE
@@ -222,9 +277,7 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                     run.overthought += 1
                     run.__dict__["think_cut"] = True
                     _step(run, "note", "loop", "done", ui_text(
-                        opts.get("lang") or load_settings().get("language") or "en", "ai_note_overthink",
-                        "The model reasoned for a very long time without acting, going in circles; it was stopped and "
-                        "asked to read the files it relies on from disk, then act."))
+                        opts.get("lang") or load_settings().get("language") or "en", "ai_note_overthink"))
                     raise ProviderError("looping", "the same reasoning as an earlier turn; continuing from the files")
             think_span[1] = time.monotonic()
             think_span[0] = think_span[0] or think_span[1]
@@ -349,6 +402,7 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                 # goes on in a smaller window (see the 'memory' branch in execute). The model stays loaded.
                 raise ProviderError("memory", "free memory is critically low; the task continues in a smaller window")
             if t == "idle":
+                meter(quiet=True)
                 if run.__dict__.get("switch_to"):
                     raise ProviderError("user_switch", f"{model}: the user moved the task to a faster model")
                 if (got_output and evt["seconds"] >= CAP_QUIET and (cap := router.request_cap(model))
@@ -378,15 +432,6 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                         prepare(last.get("name"), out["tool"], seconds=evt["seconds"], force=True)
                     else:
                         prepare("tool" if got_output else "model", seconds=evt["seconds"], force=True)
-                if (got_output and evt["seconds"] >= wd("silent_tool_limit") and opts.get("tools") and not _call_open(run)
-                        and not router.is_local(model) and not router.streams_tool_args(model)):
-                    # A cloud provider that sends a tool call only when it is complete. The turn is NOT cut here any
-                    # more: cutting it threw away the call that was being generated (minutes of work), the retry
-                    # thought everything through again, and the user saw "timeout, then it starts writing". The
-                    # generation goes on (the stream timeout in Settings > Agent and security still catches a real hang); once
-                    # this call arrives whole, the next turns use the streamed text protocol (see whole_calls), and
-                    # if the provider does drop, the switch happens at the retry (silent_writer).
-                    run.silent_writer = True
                 ka = evt.get("keepalive")
                 if (got_output and evt["seconds"] >= wd("midcall_stall") and (_call_open(run) or run.partial_tag)
                         and not router.is_local(model) and not (ka is not None and ka < 30)):
@@ -424,10 +469,12 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
             got_output = got_output or t in ("thinking", "text", "tool_call", "tool_call_start")
             if t in ("thinking", "text"):
                 gen["chars"] += len(evt.get("text") or "")
+                came(len(evt.get("text") or ""))
                 gen["t1"] = gen["t1"] or time.monotonic()
                 _blank_check(blank, evt.get("text") or "", model, run)
             elif t in ("tool_call_start", "tool_call_progress"):
                 gen["chars"] += len(evt.get("delta") or "")
+                came(len(evt.get("delta") or ""))
                 gen["streamed"] = gen.get("streamed") or bool(evt.get("delta"))
                 gen["t1"] = gen["t1"] or time.monotonic()
                 # Blank output inside a native call's arguments (JSON-escaped "\n\n\n..." or spaces between keys):
@@ -457,8 +504,7 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                 turn["routed"] = evt["model"]
             elif t == "notice" and evt.get("code") == "images_dropped":  # F30: said, never silently lost
                 _step(run, "note", run.role, "done", ui_text(
-                    opts.get("lang") or load_settings().get("language") or "en", "ai_note_images_dropped",
-                    "The provider did not take some images: {text}.", text=evt["text"]))
+                    opts.get("lang") or load_settings().get("language") or "en", "ai_note_images_dropped", text=evt["text"]))
             elif t == "thinking_blocks":
                 run.thinking_blocks = evt["blocks"]
             elif t == "truncated":
@@ -498,7 +544,9 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                 out["tool"] = max(out["tool"], evt.get("chars") or 0)
                 grow()
                 end_thinking()
-                narration = "".join(visible).strip()
+                narration = "" if run.noted else "".join(visible).strip()  # joined again with every piece of a long file
+                if first_look := run.__dict__.pop("handover", None):  # a call follows the text: it was no answer
+                    first_look.drop()
                 if narration and not run.noted:  # the text is a step note, not the answer: move it now
                     run.noted = True
                     run.hold = False
@@ -578,9 +626,7 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                     # (2026-12-11) could not be explained afterwards, the text it wrote was nowhere.
                     after = "".join(raw[gen.get("raw_at_call") or 0:])
                     _step(run, "note", "loop", "done", ui_text(
-                        opts.get("lang") or load_settings().get("language") or "en", "ai_note_after_calls",
-                        "The model kept writing after its tool calls; the calls run now and it continues with "
-                        "their results."), data={"cut_chars": len(after), "cut_head": after[:3000],
+                        opts.get("lang") or load_settings().get("language") or "en", "ai_note_after_calls"), data={"cut_chars": len(after), "cut_head": after[:3000],
                                                  "cut_tail": after[-1500:] if len(after) > 3000 else ""})
                     break
                 # A model stuck in a loop writes the same paragraph again and again (dozens of times, minutes of
@@ -608,14 +654,11 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                             # are gone; the request is redone like a pause - the sound reasoning is carried over,
                             # the written part of the answer is kept, and the next request has a repeat penalty.
                             _step(run, "note", "loop", "done", ui_text(
-                                lang_, "ai_note_loop_retry", "The model began repeating itself; the repeats were "
-                                "removed and it continues from its last sound point (with a repeat penalty)."))
+                                lang_, "ai_note_loop_retry"))
                             raise ProviderError("looping", "the model's output turned into a repetition / word salad; "
                                                            "the repeats were removed and it continues from before them")
                         _step(run, "note", "loop", "done", ui_text(
-                            lang_, "ai_note_loop",
-                            "The model began repeating the same text; the repeats were removed and its answer was "
-                            "ended there."))
+                            lang_, "ai_note_loop"))
                         break  # ends the stream (the request is closed)
                 if splitter.open and splitter.open[0] not in THINK_OPENERS:
                     # The model has stopped reasoning and writes a call (a file streaming in the text protocol): the
@@ -627,12 +670,6 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                     run.partial_tag = splitter.buf  # a tag call being written (text protocol): kept for a drop
                     _persist_partial(run)
                     _file_loop_check(run, loop_check)
-        if calls and not run.partial_args and not gen.get("streamed") and not router.is_local(model):
-            # The provider sent a big tool call (a whole file) only when it was complete: every such call is minutes
-            # of silence that a dropped connection throws away. Learned at once, not after the next 75 s stall.
-            size = max(len(json.dumps(c.get("arguments") or {}, ensure_ascii=False)) for c in calls)
-            if size > 1500:
-                run.whole_calls = True
         if not (run.truncated and run.truncated.get("name")) or run.truncated.get("by") and not (run.partial_args or run.partial_tag):
             if calls or run.partial_args or run.partial_tag:  # the call arrived complete: nothing to recover
                 _drop_partial_file(run.session["id"])
@@ -654,7 +691,7 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                 for b in found:
                     shown = shown.replace(b, "")
                 _step(run, "thinking", "thinking", "done", shown.strip()[-30000:], step_id=think_id,
-                      data={"tps": turn.get("tps") or tps_now()})
+                      data={"tps": turn.get("tps") or tps_turn()})
     except ProviderError as e:
         # A long stream that broke off (silence cut, connection closed): how long it had streamed is noted, so a
         # provider that ends every request after a fixed time is recognised (see router.request_cap).
@@ -737,15 +774,11 @@ TRANSIENT = {"overloaded", "rate_limit", "server", "bad_gateway", "timeout", "ne
              "looping"}
 
 
-# Seconds a cloud provider may stay silent while it writes a native tool call before the turn is redone with the
-# streamed text protocol (Settings > Agent and security > stream timeout still applies to everything else).
-SILENT_TOOL_LIMIT = 75
-
-
 # Characters of reasoning in one turn with no action before it is cut and acted on (twice per task). Measured on
 # 2026-12-22 on 243 cloud turns that acted: 240 stayed under 20,000 (the other three went over the same doubt about a
 # tool missing from the list); at 48,000 a small website cost EVREN's DeepSeek 537 s of thought and no file.
 THINK_CAP = 30000
+THINK_S = 150  # the same in seconds for a cloud model; whoever chose a high level gets the time it needs
 # A local model may think until most of the room left in its window is used (local_cap: about 2.4 characters a token),
 # never less than this. At a fixed 6,000 characters a cut came after 92 s and cost 70 s of reading the prompt again plus
 # 30 s of the same thought (user's task, 2026-12-22): the limit made the task longer, not shorter.
@@ -766,7 +799,7 @@ PROBE_CUT = int(__import__("os").environ.get("AIIQ_PROBE_CUT") or 90)
 PROBE_CUT_FIRST = 90
 
 # The defaults above; Settings > Agent and security > model connection overrides them (an AIIQ_PROBE_* variable wins, for tests).
-_WD = {"silent_tool_limit": ("SILENT_TOOL_LIMIT", 20), "midcall_stall": ("MIDCALL_STALL", 30),
+_WD = {"midcall_stall": ("MIDCALL_STALL", 30),
        "probe_after": ("PROBE_AFTER", 5), "probe_first": ("PROBE_FIRST", 10), "probe_cut": ("PROBE_CUT", 10)}
 
 
@@ -817,6 +850,22 @@ def _mid_sentence(text: str) -> bool:
 
 
 PATH_IN_ARGS = re.compile(r'"(?:path|file|filename|output)"\s*:\s*"([^"]{1,200})"|\b(?:path|file)="([^"]{1,200})"')
+
+
+def _doc_preview(run: "Run") -> str:
+    """The last lines of a document whose text streams in: a six-page guide took a minute to write and the user saw only a size (finding 1284)."""
+    from .continuity import _partial_call
+    try:
+        got = _partial_call(run)
+    except Exception:  # noqa: BLE001 - only a view
+        return ""
+    if not got or got[0] != "make_doc":
+        return ""
+    text = str(got[1].get("content") or "")
+    if '\\n' in text[-1600:] and "\n" not in text[-1600:]:  # still JSON-escaped in the streamed arguments
+        text = text.replace("\\n", "\n").replace('\\"', '"')
+    tail = text[-1200:]
+    return tail[tail.find("\n") + 1:] if "\n" in tail and len(text) > 1200 else tail
 
 
 def _partial_target(run: "Run") -> str:

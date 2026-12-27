@@ -101,7 +101,7 @@ def normalize(wf: dict) -> dict:
             "params": n.get("params") if isinstance(n.get("params"), dict) else {},
             "pos": {"x": _num(pos.get("x"), 0.0), "y": _num(pos.get("y"), 0.0)},
             "retry": max(0, min(5, int(_num(n.get("retry"), 0)))),
-            "timeout": max(5, min(7200, int(_num(n.get("timeout"), 600)))),
+            "timeout": max(5, min(7200, int(_num(n.get("timeout"), 7200 if n.get("type") == "team" else 600)))),
             "disabled": bool(n.get("disabled")),
             "on_error": "continue" if n.get("on_error") == "continue" else "stop",
         })
@@ -185,7 +185,7 @@ def files_dir(wid: str) -> Path:
 def save_run(run: dict) -> None:
     d = RUNS_DIR / run["workflow_id"]
     with _lock:
-        if run["workflow_id"] in GONE:
+        if run["workflow_id"] in GONE or run["id"] in GONE:
             return
         d.mkdir(parents=True, exist_ok=True)
         atomic_write(d / f"{run['id']}.json", json.dumps(run, ensure_ascii=False, indent=1))
@@ -209,6 +209,17 @@ def runs(wid: str, limit: int = 40) -> list[dict]:
                    | {"trigger": trig, "files": [f for v in (r.get("nodes") or {}).values() for f in v.get("files") or []][:20],
                       "nodes": {k: {"status": v.get("status")} for k, v in (r.get("nodes") or {}).items()}})
     return sorted(out, key=lambda r: -(r.get("started") or 0))
+
+
+def delete_run(wid: str, rid: str) -> None:
+    """One run off the history; the files it made stay."""
+    rid = Path(rid).name
+    with _lock:
+        GONE.add(rid)
+        (RUNS_DIR / wid / f"{rid}.json").unlink(missing_ok=True)
+    if ((get(wid) or {}).get("last_run") or {}).get("id") == rid:
+        last = next(iter(runs(wid, 1)), None)
+        patch_state(wid, last_run={k: last[k] for k in ("id", "status", "ended")} if last else None)
 
 
 def close_cut_runs(text: str, alive: set[str] = frozenset()) -> int:

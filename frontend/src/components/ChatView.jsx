@@ -1,3 +1,4 @@
+import { dec } from "../lib/num";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { api } from "../lib/api";
@@ -8,6 +9,7 @@ import { formatTokens } from "../lib/fileTypes";
 import { ArrowDown, Brain, Check, ListChecks, Copy, CornerDownRight, FileUp, Folder, Laptop, MessageSquare, Loader2, MessageSquarePlus, MessageSquareText, RotateCw, ShieldAlert, Square, Trash2, Volume2, WifiOff, Hourglass, Zap } from "lucide-react";
 import TaskBoard from "./TaskBoard";
 import ChangesCard from "./ChangesCard";
+import { BookmarkButton, RecentChats, SavedAnswers } from "./ChatBits";
 import { onSpeech, speak, speakingId, speechOpts, speechSupported, stopSpeech } from "../lib/speech";
 import { PlaceButton } from "./PlacePicker";
 import { useStore, useT } from "../lib/store";
@@ -23,6 +25,7 @@ import { ErrorNote } from "./Feedback";
 import FactoryBoard from "./FactoryBoard";
 import Broken from "./Broken";
 import TodoList from "./TodoList";
+import RecordCard, { recordOf } from "./RecordCard";
 import { DocCard } from "./DocPreview";
 import OutputGallery from "./OutputGallery";
 import UndoCard from "./UndoCard";
@@ -76,7 +79,7 @@ const Approval = memo(function Approval({ sid, a }) {
         </div>
       ) : (
         <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-xl bg-elev p-2.5 font-mono text-xs">
-          {op.command || op.path || op.url || op.query || JSON.stringify(op, null, 2)}
+          {op.command || op.path || op.url || op.query || (op.server ? [`${op.server} · ${op.name}`, Object.keys(op.arguments || {}).length ? JSON.stringify(op.arguments, null, 2) : ""].filter(Boolean).join("\n") : JSON.stringify(op, null, 2))}
         </pre>
       )}
       {op.cwd && <div className="mt-1 truncate font-mono text-[11px] text-subtle">{op.cwd}</div>}
@@ -113,7 +116,7 @@ function SpeakButton({ m }) {
   return (
     <button onClick={() => (on ? stopSpeech() : speak(m.id, m.content, speechOpts(prefs)))}
       title={t(on ? "voice_stop" : "voice_read")}
-      className={`grid h-7 w-7 place-items-center rounded-lg hover:bg-hover ${on ? "text-accent" : "text-subtle hover:text-fg"}`}>
+      className={`grid h-7 w-7 touch-lg place-items-center rounded-lg hover:bg-hover ${on ? "text-accent" : "text-subtle hover:text-fg"}`}>
       {on ? <Square size={12} fill="currentColor" /> : <Volume2 size={14} />}
     </button>
   );
@@ -128,11 +131,12 @@ function MessageActions({ m, align = "start" }) {
     if (await copyText(m.content || "")) { setCopied(true); setTimeout(() => setCopied(false), 1400); }
     else useStore.getState().notify(t("copy_failed"), "warn");
   };
-  const btn = "grid h-7 w-7 place-items-center rounded-lg text-subtle hover:bg-hover hover:text-fg";
+  const btn = "grid h-7 w-7 touch-lg place-items-center rounded-lg text-subtle hover:bg-hover hover:text-fg";
   return (
     <div className={`msg-actions mt-1 flex items-center gap-0.5 ${align === "end" ? "justify-end" : ""}`}>
       {m.content && <button onClick={copy} title={t("copy")} className={btn}>{copied ? <Check size={14} className="text-ok" /> : <Copy size={14} />}</button>}
       {m.role === "assistant" && <SpeakButton m={m} />}
+      {m.role === "assistant" && <BookmarkButton m={m} className={btn} />}
       <button onClick={() => useStore.getState().deleteMessage(m)} disabled={busy}
         title={t("delete")} className={`${btn} hover:!text-danger disabled:opacity-30`}><Trash2 size={14} /></button>
       <button onClick={() => useStore.getState().startSelect(m)}
@@ -142,7 +146,7 @@ function MessageActions({ m, align = "start" }) {
 }
 
 // A message the user wrote while a task ran. It stands where the model read it, between the steps before and after it.
-function SteerBubble({ text, attachments, at, m }) {
+function SteerBubble({ text, attachments, at, m, said }) {
   const t = useT();
   const time = at ? new Date(at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
   return (
@@ -153,6 +157,7 @@ function SteerBubble({ text, attachments, at, m }) {
         <CornerDownRight size={12} className="rtl:-scale-x-100" />{t("steer_label")}{time && <span className="tabular-nums">· {time}</span>}
       </div>
       {m && <MessageActions m={m} align="end" />}
+      {said && <div className="me-auto max-w-[90%] rounded-3xl rounded-es-lg border border-line bg-elev px-4 py-2.5 sm:max-w-[80%]"><Markdown text={said} /></div>}
     </div>
   );
 }
@@ -178,7 +183,7 @@ function Timeline({ steps, texts, live, timing, model, ...rest }) {
   const cut = parts.length > 1;
   const lastSteps = parts.findLastIndex((p) => p.steps);
   const n = parts.length - 1;
-  return parts.map((p, i) => (p.user ? <SteerBubble key={p.id} text={p.user.detail} attachments={p.user.data?.attachments} at={p.user.data?.received_at} />
+  return parts.map((p, i) => (p.user ? <SteerBubble key={p.id} text={p.user.detail} attachments={p.user.data?.attachments} at={p.user.data?.received_at} said={p.user.data?.said} />
     : p.steps ? <ActivityTrace key={p.id} steps={p.steps} part={cut} all={i === lastSteps ? steps : undefined} model={model} timing={i === lastSteps ? timing : undefined}
       live={live && i === n} {...(live && i === n ? rest : {})} />
       : p.text ? <div key={p.id} className="msg-body my-3"><Markdown text={p.text} /></div> : null));
@@ -186,13 +191,13 @@ function Timeline({ steps, texts, live, timing, model, ...rest }) {
 
 // The answers that lead a stored message were already shown between the steps: what is left is the final one.
 const SEP = "\n\n---\n\n";
-function answerParts(m) {
+function answerParts(m, content = m.content) {
   const lens = m.meta?.kept;
-  if (!lens?.length || !m.content) return [undefined, m.content];
+  if (!lens?.length || !content) return [undefined, content];
   const texts = [];
   let at = 0;
-  for (const len of lens) { texts.push(m.content.slice(at, at + len)); at += len + SEP.length; }
-  return [texts, m.content.slice(at)];
+  for (const len of lens) { texts.push(content.slice(at, at + len)); at += len + SEP.length; }
+  return [texts, content.slice(at)];
 }
 
 // Under an unfinished task: go on from its saved progress. Shown only when the server says there is one (Sorun 40).
@@ -220,7 +225,7 @@ function FasterModel({ sid, than, className = "", go }) {
     <button onClick={pick} disabled={busy} className={`inline-flex max-w-full items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/10 px-3 py-1.5 text-[13px] font-medium text-accent hover:bg-accent/15 disabled:opacity-60 ${className}`}>
       {busy ? <Loader2 size={13} className="animate-spin" /> : <Zap size={13} />}
       <span className="truncate">{t("fast_go_on", { model: alt.model.split("/").pop().replace(/^[^:]*:/, "") })}</span>
-      <span className="shrink-0 text-[11.5px] font-normal opacity-80">{(alt.ms / 1000).toFixed(1)} {t("unit_s")}</span>
+      <span className="shrink-0 text-[11.5px] font-normal opacity-80">{dec(alt.ms / 1000, 1)} {t("unit_s")}</span>
     </button>
   );
 }
@@ -293,13 +298,15 @@ const Message = memo(function Message({ m, last }) {
       </div>
     );
   }
-  const [texts, final] = answerParts(m);
+  const [record, rest] = recordOf(m);
+  const [texts, final] = answerParts(m, rest);
   return (
     <div className="msg" data-mid={m.id}>
       <Timeline steps={m.meta?.steps} texts={texts} timing={m.meta?.timing} model={m.meta?.model} />
       <TaskBoard steps={m.meta?.steps} />
       {final && <div className="msg-body"><Markdown text={final} /></div>}
-      {m.meta?.factory ? <FactoryBoard todos={m.meta.todos} /> : <TodoList todos={m.meta?.todos} />}
+      {record && <RecordCard record={record} />}
+      {m.meta?.factory ? <FactoryBoard todos={m.meta.todos} /> : <TodoList todos={m.meta?.todos} folded={!!record} />}
       {docsOf(m.meta?.steps, m.meta?.docs).length > 0 && <div className="mt-3 flex flex-wrap gap-2">{docsOf(m.meta.steps, m.meta.docs).map((p) => <DocCard key={p} path={p} />)}</div>}
       <OutputGallery paths={factoryOutputs(withoutShots(m.meta?.outputs, m.meta?.steps), m.meta?.factory)} steps={m.meta?.steps} />
       {m.meta?.changes?.files?.length > 0 && <ChangesCard changes={m.meta.changes} steps={m.meta?.steps} />}
@@ -481,56 +488,45 @@ function useFlash(root) {
 }
 
 
-// Everything the model writes while a task runs (notes before tool calls, the reply as it streams) is shown in ONE
-// fixed slot under the steps. When a note moves into the step list the slot keeps showing the same text, so nothing
-// jumps or blinks, even with very fast models; the reply takes its full place when the task ends.
-function LiveNote({ text, thought = false }) {
-  const long = text.length > 420 || text.split("\n").length > 7;
-  const Icon = thought ? Brain : MessageSquareText;
-  // A long note scrolls inside a box of limited height (it used to be cut and faded at the top: the start could not
-  // be read). It follows new text at the end unless the reader scrolled up.
-  const box = useRef(null);
-  const stick = useRef(true);
-  useEffect(() => {
-    const el = box.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [text]);
-  const onScroll = () => {
-    const el = box.current;
-    if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-  };
-  return (
-    <div className="-mt-0.5 mb-1 ms-[7px] flex gap-2 border-s border-line py-1 ps-[17px]">
-      <Icon size={13} className={`mt-[5px] shrink-0 ${thought ? "text-accent/70" : "text-subtle"}`} />
-      <div ref={box} onScroll={long ? onScroll : undefined}
-        className={`note-md min-w-0 flex-1 ${thought ? "note-thought" : ""} ${long ? "note-tail scroll-thin" : ""}`}>
-        {thought ? <ThinkText text={text.trim()} live /> : <Markdown text={text.trim()} live />}
-      </div>
-    </div>
-  );
-}
-
 // The reasoning while the model thinks: the whole stream, not one sentence that was replaced again and again (it could
 // not be followed). A box of fixed height that stays at the end as text arrives, unless the user scrolled up to read.
 // It exists only while a thinking step is running: when thinking ends (an answer, a tool call, a timeout, an error)
 // it goes, and the finished reasoning is in the "Thinking" step of the list.
-function LiveThinking({ text }) {
+// One box for everything it thinks and says while it works; between two steps the last words stay in it, dimmed: with every step it vanished
+// and came back and the page jumped (user, 2026-12-26). It grows with the text at once. A shorter text gets a lower box, but only when it is still
+// short a moment later (a new thought starts with one word and fills the box again), and it goes there softly: it used to keep its greatest height.
+function LiveWords({ text, kind }) {
   const box = useRef(null);
   const stick = useRef(true);
-  const shown = useThrottled(text, text.length > 12000 ? 120 : 0); // the light parser keeps up with fast models
-  useEffect(() => {
-    const el = box.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [shown]);
+  const inner = useRef(null);
+  const shown = useThrottled(text, text.length > 12000 ? 120 : 0);
+  useLayoutEffect(() => {
+    const el = box.current, words = inner.current;
+    let later = 0;
+    const need = () => { const c = getComputedStyle(el); return Math.min(words.offsetHeight + parseFloat(c.paddingTop) + parseFloat(c.paddingBottom), parseFloat(c.maxHeight)); };
+    const fit = () => {
+      const h = need();
+      if (h >= el.offsetHeight - 1 || !el.style.height) { clearTimeout(later); later = 0; el.style.height = `${h}px`; }
+      else if (!later) later = setTimeout(() => { later = 0; el.style.height = `${need()}px`; }, 1200);
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(words);
+    return () => { watch.disconnect(); clearTimeout(later); };
+  }, []);
   const onScroll = () => {
     const el = box.current;
-    if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 28;
+    if (!el) return;
+    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 28;
+    el.toggleAttribute("data-cut", el.scrollTop > 2);
   };
+  const Icon = kind === "say" ? MessageSquareText : Brain;
   return (
-    <div className="-mt-0.5 mb-1 ms-[7px] flex gap-2 border-s border-line py-1 ps-[17px]">
-      <Brain size={13} className="mt-[7px] shrink-0 animate-pulse text-accent/70" />
-      <div ref={box} onScroll={onScroll} className="think-live note-md min-w-0 flex-1">
-        <ThinkText text={shown.trim()} live />
+    <div className="mb-1 ms-[7px] flex gap-2 border-s border-line py-1 ps-[17px]">
+      <Icon size={13} className={`mt-[7px] shrink-0 ${kind === "think" ? "animate-pulse text-accent/70" : "text-subtle"}`} />
+      <div ref={box} onScroll={onScroll} className={`think-live think-short note-md min-w-0 flex-1 transition-[opacity,height] duration-200 ${kind === "rest" ? "opacity-60" : ""}`}>
+        <div ref={inner} className="flow-root">{kind === "say" ? <Markdown text={shown.trim()} live /> : <ThinkText text={shown.trim()} live />}</div>
       </div>
     </div>
   );
@@ -637,14 +633,13 @@ function LiveRun({ sid }) {
   const asAnswer = !tooled && text && (text.length > 160 || text.includes("\n"));
   const thinkLive = !!thinking && !text && !run.error;
   const slot = asAnswer || thinkLive ? "" : text || lastNote?.detail || "";
-  const thought = false;
+  const words = asAnswer ? "" : thinkLive ? thinking.detail : slot || run.steps.findLast((x) => x.kind === "thinking" && x.detail || x.kind === "note" && x.detail && !isAppNote(x) && !isSteer(x))?.detail || "";
   return (
     <div>
       <Timeline steps={run.steps} live started={run.started} tps={run.tps} tpsAt={run.tpsAt} tpsHold={run.tpsHold} budget={run.budget} />
       <TaskBoard steps={run.steps} />
       {run.approvals.map((a) => <Approval key={a.approval_id} sid={sid} a={a} />)}
-      {thinkLive && <LiveThinking text={thinking.detail} />}
-      {slot && <LiveNote text={slot} thought={thought} />}
+      {words && <LiveWords key="words" text={words} kind={thinkLive ? "think" : slot ? "say" : "rest"} />}
       {asAnswer && <Markdown text={text} live />}
       {run.factory ? <FactoryBoard todos={run.todos} live /> : <TodoList todos={run.todos} live />}
       <LiveChanges steps={run.steps} />
@@ -861,6 +856,8 @@ export default function ChatView() {
             </h1>
             <ScopeTabs />
             <p className="max-w-md text-[13px] leading-relaxed text-subtle">{t("welcome_sub")}</p>
+            <RecentChats />
+            <SavedAnswers />
           </div>
         ) : (
           <div className="mx-auto w-full max-w-[60rem] space-y-7 px-4 py-6 sm:px-6">
@@ -873,7 +870,7 @@ export default function ChatView() {
               </div>
             )}
             <SelectBar messages={messages} />
-            {shown.map((m, i) => <Selectable key={m.id} m={m}><Broken on={m}><Message m={m} last={!hasRun && i === shown.length - 1} /></Broken></Selectable>)}
+            {shown.map((m, i) => <Selectable key={m.key || m.id} m={m}><Broken on={m}><Message m={m} last={!hasRun && i === shown.length - 1} /></Broken></Selectable>)}
             {hasRun && <SafeRun sid={sessionId} />}
           </div>
         )}

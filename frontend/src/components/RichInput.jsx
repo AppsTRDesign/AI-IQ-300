@@ -1,6 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Bold, Check, ChevronDown, Code, Italic, Link2, Strikethrough, X } from "lucide-react";
 import { useT } from "../lib/store";
+import { hostOf, iconUrl } from "./LinkPeek";
 
 // The message box: a rich editor (contenteditable) that is sent as Markdown. Formatting shows at once (Ctrl+B makes
 // text bold, not **text**), a toolbar appears over selected text, lists/headings/quotes start with Markdown shortcuts
@@ -340,6 +341,19 @@ function Toolbar({ root, onChange }) {
 // #server/tool: an MCP tool, recognised by its shape (the tool list may not be loaded yet when text is pasted)
 export const MCP_TOKEN = /^[a-z0-9_-]{1,32}\/[\w.-]{1,64}$/;
 const known = (names, sig, name) => (sig === "#" ? MCP_TOKEN.test(name) : !!names?.[sig]?.has(name));
+// An address in the text: without the punctuation of the sentence behind it
+const URL_RX = /https?:\/\/[^\s<>"'`]+[^\s<>"'`.,;:!?)\]}]/g;
+const linkChip = (url) => {
+  const chip = document.createElement("span");
+  chip.className = "mention mention-link";
+  chip.contentEditable = "false";
+  chip.textContent = chip.dataset.url = url;
+  chip.dataset.own = "1";
+  const img = new Image(), src = iconUrl(hostOf(url), true);
+  img.onload = () => { chip.style.setProperty("--site", `url("${src}")`); chip.classList.add("has-ico"); };
+  if (hostOf(url).includes(".")) img.src = src;
+  return chip;
+};
 const chipClass = (sig) => (sig === "@" ? "mention-agent" : sig === "#" ? "mention-mcp" : "mention-skill");
 
 const RichInput = forwardRef(function RichInput({ placeholder, onChange, onKeyDown, onPaste, onSubmit, names }, ref) {
@@ -384,6 +398,18 @@ const RichInput = forwardRef(function RichInput({ placeholder, onChange, onKeyDo
       if (next?.nodeType === 3) placeAfter(next, 1); else placeAfter(chip);
       return;
     }
+    const link = before.match(/(?:^|\s)(https?:\/\/\S+)\s$/), url = link?.[1].match(URL_RX)?.[0];
+    if (url && !node.parentElement?.closest("pre, code, a")) {
+      const start = off - 1 - link[1].length, range = document.createRange();
+      range.setStart(node, start);
+      range.setEnd(node, start + url.length);
+      range.deleteContents();
+      const chip = linkChip(url);
+      range.insertNode(chip);
+      const next = chip.nextSibling;
+      if (next?.nodeType === 3) placeAfter(next, off - start - url.length); else placeAfter(chip);
+      return;
+    }
     const atStart = !node.previousSibling || node.previousSibling.nodeName === "BR";
     if (!atStart) return;
     // "# ", "## ", "### ", "> ", "- ", "1. " at the start of a plain line (typed or pasted) and a lone ``` become
@@ -418,6 +444,7 @@ const RichInput = forwardRef(function RichInput({ placeholder, onChange, onKeyDo
       el.innerHTML = esc(text).replace(/(^|\s)([@/#])([\w./-]+)/g, (m, sp, sig, name) =>
         known(namesRef.current, sig, name) ? `${sp}<span class="mention ${chipClass(sig)}" contenteditable="false">${sig}${name}</span>` : m)
         .replace(/\n/g, "<br>");
+      if (/https?:\/\//.test(text)) chipify();
       el.focus();
       const s = getSelection(); s.selectAllChildren(el); s.collapseToEnd();
       emit();
@@ -562,7 +589,7 @@ const RichInput = forwardRef(function RichInput({ placeholder, onChange, onKeyDo
     const text = e.clipboardData.getData("text/plain");
     if (text) {
       document.execCommand("insertText", false, text);
-      if (/(^|\s)[@/#][\w./-]/.test(text)) chipify();
+      if (/(^|\s)[@/#][\w./-]|https?:\/\//.test(text)) chipify();
     }
     emit();
   };
@@ -578,16 +605,24 @@ const RichInput = forwardRef(function RichInput({ placeholder, onChange, onKeyDo
     const nodes = [];
     while (walker.nextNode()) {
       const n = walker.currentNode;
-      if (!n.parentElement?.closest("pre, code, .mention")) nodes.push(n);
+      if (!n.parentElement?.closest("pre, code, a, .mention")) nodes.push(n);
     }
-    const rx = /(^|\s)([@/#])([\w./-]+)/g;
+    const rx = /(^|\s)([@/#])([\w./-]+)|https?:\/\/[^\s<>"'`]+/g;
     for (const n of nodes) {
       const s = n.data;
+      rx.lastIndex = 0;
       if (!rx.test(s)) continue;
       rx.lastIndex = 0;
       const frag = document.createDocumentFragment();
       let at = 0;
       for (const m of s.matchAll(rx)) {
+        if (!m[2]) {
+          const url = m[0].match(URL_RX)?.[0];
+          if (!url) continue;
+          frag.append(s.slice(at, m.index), linkChip(url));
+          at = m.index + url.length;
+          continue;
+        }
         if (!known(namesRef.current, m[2], m[3])) continue;
         const start = m.index + m[1].length;
         frag.append(s.slice(at, start), chipFor(m[2] + m[3]));
@@ -610,6 +645,13 @@ const RichInput = forwardRef(function RichInput({ placeholder, onChange, onKeyDo
     <div className="relative">
       <div ref={root} contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true"
         data-placeholder={placeholder} spellCheck={false}
+        onDoubleClick={(e) => { // a link chip becomes text again, to change it
+          const chip = e.target.closest?.(".mention-link");
+          if (!chip) return;
+          const text = document.createTextNode(chip.textContent);
+          chip.replaceWith(text);
+          placeAfter(text, text.data.length);
+        }}
         onInput={(e) => {
           // Deleting everything also removes the last empty heading / quote / code block (the browser keeps it).
           const el = root.current;

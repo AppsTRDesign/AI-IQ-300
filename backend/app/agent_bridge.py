@@ -70,6 +70,7 @@ class Bridge:
         self.approve = approve  # async (tool_name, input) -> (allowed, message)
         self.names = names
         self.extra, self.extra_fn = extra or ([], None)  # tools of this run alone (a team member's team_message)
+        self.news = None  # the main model's: () -> what the user wrote meanwhile
         self._server: asyncio.base_events.Server | None = None
 
     async def start(self) -> "Bridge":
@@ -122,7 +123,9 @@ class Bridge:
             decision = ({"behavior": "allow", "updatedInput": args.get("input") or {}} if allowed
                         else {"behavior": "deny", "message": msg or "The user did not allow this."})
             return {"ok": True, "text": json.dumps(decision)}
-        own = any(s["name"] == name for s in self.extra)
+        if name == "team_news" and self.news:
+            return {"ok": True, "text": self.news()}
+        own = any(s["name"] == name for s in self.extra) or bool(self.extra) and name == "team_news"  # asked by the hook, not offered
         if not own and name not in self.names:
             return {"ok": False, "text": f"Unknown tool: {name}"}
         try:
@@ -145,6 +148,18 @@ def _python() -> str:
 def server_argv(bridge: Bridge) -> list[str]:
     """The command the program starts as its MCP server (the app's own Python, no other packages)."""
     return [_python(), str(SCRIPT), str(bridge.port), bridge.token]
+
+
+def claude_hooks(bridge: Bridge) -> dict:
+    """Settings of one Claude Code run: a team member hears its teammates after each of its steps, not only when it calls a
+    team tool itself; the main model hears the user the same way. Nothing for a run without either."""
+    if not bridge.extra and not bridge.news:
+        return {}
+    line = " ".join(f'"{a}"' for a in [*server_argv(bridge), "--news"])
+    if sys.platform == "win32":
+        line = line.replace("\\", "/")  # it runs the line in Git Bash, where a backslash is no part of a path
+    hook = [{"hooks": [{"type": "command", "command": line, "timeout": 10}]}]
+    return {"hooks": {"PostToolUse": hook, **({"Stop": hook} if bridge.extra else {})}}  # what comes in the main model's last moment starts its next turn
 
 
 def claude_mcp_config(bridge: Bridge) -> str:
@@ -190,7 +205,7 @@ async def decide(run_id: str, mode: str, root: Path, tool: str, data: dict) -> t
     if d.action == "deny":
         return False, f"Not allowed by this app ({d.category})."
     ok = await approvals.request(run_id, op, d.category, d.reasons)
-    return ok, "" if ok else "The user declined this step."
+    return bool(ok), "" if ok else approvals.not_answered() if getattr(ok, "expired", False) else "The user declined this step."
 
 
 def agy_env(bridge: Bridge) -> dict:

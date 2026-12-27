@@ -1,3 +1,4 @@
+import { Paged } from "../Pager";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Cloud, Cpu, ExternalLink, Eye, EyeOff, FileText, Info, KeyRound, Loader2, Package, Plus, Save, Search, Trash2, X, Zap } from "lucide-react";
 import { useStore, useT } from "../../lib/store";
@@ -11,7 +12,7 @@ import { CapIcons } from "../Caps";
 import RangeField from "../RangeField";
 import { ExternalAgents } from "./MultiModelPane";
 import { Experimental, LocalPanel, MemoryGuard, ModelPool } from "./LocalServers";
-import { Advanced, Card, Col, Cols, Page, Row, useDraft } from "./parts";
+import { Advanced, Card, Page, Row, useDraft } from "./parts";
 
 export { MemoryGuard };
 
@@ -66,13 +67,13 @@ function ProviderModels({ id }) {
           </div>
         )}
       </div>
-      <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
-        {list.slice(0, 300).map((m) => (
+      <div className="flex flex-wrap gap-1.5">
+        <Paged items={list} size={24} reset={q} className="basis-full !px-0">{(m) => (
           <button key={m.id} title={t("use_this_model")} aria-pressed={chosen === `${id}:${m.id}`} onClick={() => useStore.getState().selectModel(`${id}:${m.id}`)}
             className={`flex items-center gap-1 rounded-lg border px-2 py-0.5 font-mono text-[11px] hover:border-accent hover:text-accent ${chosen === `${id}:${m.id}` ? "border-accent bg-accent-soft text-accent" : "border-line bg-bg"}`}>
             {m.id}<CapIcons m={m} />{m.context && <span className="text-subtle">· {formatTokens(m.context)}</span>}
           </button>
-        ))}
+        )}</Paged>
       </div>
     </div>
   );
@@ -389,19 +390,21 @@ export default function Providers() {
   const t = useT();
   const s = useStore((x) => x.settings);
   const [q, setQ] = useState("");
+  const [cq, setCq] = useState(""); // the cloud card's own search
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState("");
   const [rest, setRest] = useState(false); // the cloud providers without a key are shown
   const [status, reload, mark] = useLocalStatus();
-  const { local, keyed, other } = useMemo(() => {
+  const { local, clouds, keyed, other } = useMemo(() => {
     const all = Object.entries(s.providers).filter(([id, c]) => !q || `${id} ${c.name}`.toLowerCase().includes(q.toLowerCase()));
     const has = (id) => !!s.secrets?.[`${id}_api_key`];
-    return { local: all.filter(([, c]) => c.local), keyed: all.filter(([id, c]) => !c.local && has(id)), other: all.filter(([id, c]) => !c.local && !has(id)) };
-  }, [s.providers, s.secrets, q]);
+    const cl = cq.trim().toLowerCase(), cloud = all.filter(([, c]) => !c.local), hit = cloud.filter(([id, c]) => !cl || `${id} ${c.name}`.toLowerCase().includes(cl));
+    return { local: all.filter(([, c]) => c.local), clouds: cloud.length, keyed: hit.filter(([id]) => has(id)), other: hit.filter(([id]) => !has(id)) };
+  }, [s.providers, s.secrets, q, cq]);
   const card = ([id, cfg]) => (
     <ProviderCard key={id} id={id} cfg={cfg} hasKey={!!s.secrets?.[`${id}_api_key`]} status={status[id]} open={openId === id} setOpen={(v) => setOpenId(v ? id : "")} reload={reload} mark={mark} />
   );
-  const showRest = rest || !!q || !keyed.length;
+  const showRest = rest || !!q || !!cq || !keyed.length;
   return (
     <Page>
       <div className="flex gap-2">
@@ -411,8 +414,6 @@ export default function Providers() {
         </div>
         <Button variant="primary" onClick={() => setAdding(true)} title={t("add_provider")}><Plus size={15} /><span className="hidden sm:inline">{t("add_provider")}</span></Button>
       </div>
-      <Cols>
-      {(local.length > 0 || !q) && <Col>
       {local.length > 0 && (
         <Card title={<span className="flex items-center gap-2"><Cpu size={15} />{t("local_providers")}</span>} desc={t("local_providers_desc")}>
           {local.map(card)}
@@ -421,26 +422,27 @@ export default function Providers() {
         </Card>
       )}
       {!q && <ExternalAgents />}
-      </Col>}
-      {keyed.length + other.length > 0 && (
-        <Col>
+      {clouds > 0 && (
         <Card title={<span className="flex items-center gap-2"><Cloud size={15} />{t("cloud_providers")}</span>} desc={t("cloud_providers_desc")}>
           {/* one list: a provider keeps its open card when its first key moves it from the lower part to the upper */}
-          {[...keyed.map(card),
-            !q && keyed.length > 0 && other.length > 0 && (
+          {[!q && <div key="+find" className="px-4 py-3 sm:px-5"><div className="relative">
+              <Search size={14} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-subtle" />
+              <input className={`${inputCls} ps-9`} value={cq} onChange={(e) => setCq(e.target.value)} placeholder={t("search_providers")} aria-label={t("search_providers")} />
+            </div></div>,
+            ...keyed.map(card),
+            cq && !keyed.length && !other.length && <div key="+none" className="py-6 text-center text-[13px] text-subtle">{t("no_results")}</div>,
+            !q && !cq && keyed.length > 0 && other.length > 0 && (
               <button key="+rest" type="button" onClick={() => setRest(!rest)} aria-expanded={rest} className="flex w-full items-center gap-2 px-4 py-3 text-start text-[13px] font-medium hover:bg-hover/60 sm:px-5">
                 <KeyRound size={14} className="shrink-0 text-subtle" />{t("prov_others")}
                 <span className="text-xs font-normal text-subtle">{other.length}</span>
                 <ChevronDown size={14} className={`ms-auto shrink-0 text-subtle transition ${rest ? "rotate-180" : ""}`} />
               </button>
             ),
-            ...(showRest ? other.map(card) : other.filter(([id]) => id === openId).map(card))]}
+            ...(showRest ? [<Paged key="+pages" items={other} size={12} reset={`${q}|${cq}`}>{card}</Paged>] : other.filter(([id]) => id === openId).map(card))]}
         </Card>
-        </Col>
       )}
-      </Cols>
-      {local.length + keyed.length + other.length === 0 && <div className="py-8 text-center text-[13px] text-subtle">{t("no_results")}</div>}
-      {adding && <AddProvider onClose={() => setAdding(false)} onAdded={(id) => { setQ(""); setOpenId(id); reload(); }} />}
+      {local.length + clouds === 0 && <div className="py-8 text-center text-[13px] text-subtle">{t("no_results")}</div>}
+      {adding && <AddProvider onClose={() => setAdding(false)} onAdded={(id) => { setQ(""); setCq(""); setOpenId(id); reload(); }} />}
     </Page>
   );
 }

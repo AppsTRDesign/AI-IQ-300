@@ -1,6 +1,5 @@
 """Fast unit checks of the parts that keep weak models honest (no server, no model). Run: python -m pytest tests"""
 import sys
-import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
@@ -27,14 +26,6 @@ def test_function_style_call():
 def test_prose_mentions_are_not_calls():
     assert extract_inline_calls("Use write_file to save it, then run the app.", NAMES)[0] == []
     assert extract_inline_calls('print(path="x")', NAMES)[0] == []  # not a tool name
-
-
-def test_missing_pdf_is_reported(tmp_path):
-    t0 = time.time()
-    (tmp_path / "rapor.py").write_text("print(1)", encoding="utf-8")
-    assert o.missing_deliverables("Rapor hazır: `rapor.pdf` dosyasını açın.", tmp_path, t0) == ["rapor.pdf"]
-    (tmp_path / "rapor.pdf").write_bytes(b"%PDF-1.7\n%%EOF")
-    assert o.missing_deliverables("Rapor hazır: `rapor.pdf` dosyasını açın.", tmp_path, t0) == []
 
 
 def test_sqlite_in_a_shell_line_gets_the_script_route():

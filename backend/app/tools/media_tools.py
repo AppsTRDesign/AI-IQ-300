@@ -12,19 +12,21 @@ from pathlib import Path
 from .. import policy
 
 from . import registry
-from .registry import S, ToolResult, _network_gate, _path, _rel, clip, gate, tool  # noqa: F401
+from .registry import S, ToolResult, _network_gate, _path, _rel, clip, gate, keep_shot, tool  # noqa: F401
 from .shell_tools import _did_you_mean
 
 
 @tool("stock_photo", '<tool name="stock_photo" folder="images" count="3" wide="true">coffee shop interior</tool>',
-      "Find real photos and download them into the working folder, web-sized. The photo services the user saved a key "
+      "Only when the user asked for photos: finds real ones and downloads them into the working folder, web-sized. "
+      "The pictures of a page or app you build are not photos: draw them as SVG files (write_file). "
+      "The photo services the user saved a key "
       "for (Pexels, Pixabay, Unsplash) are searched first, in order; one that is out of quota or rate limited is skipped "
       "and the next takes over; when none is usable the free Openverse / Wikimedia Commons photos are used (commercial-use "
-      "licenses). Get ALL the photos a page needs in ONE call: list the subjects separated by commas "
+      "licenses). Get ALL the photos in ONE call: list the subjects separated by commas "
       "(\"latte art cup, iced coffee, croissant, coffee shop interior\"); they are searched in parallel, one photo "
       "each (count = total). Short concrete English subjects work best. Use the returned relative paths (never hotlink "
       "a photo URL). Returns each file with its author and license for a credit line.",
-      {"query": S("Subjects in English, comma separated: one call for every photo the page needs"), "folder": S("Folder in the working directory (default images)"),
+      {"query": S("Subjects in English, comma separated: one call for all photos"), "folder": S("Folder in the working directory (default images)"),
        "count": {"type": "integer", "description": "How many photos (1-8, default 1)"},
        "wide": {"type": "boolean", "description": "Landscape photos only (hero/banner); default true"}},
       main="query", required=("query",))
@@ -43,9 +45,13 @@ async def stock_photo(ctx, args, body):
         got = await stock.find(query, folder, int(re.sub(r"\D", "", str(args.get("count") or "")) or 1), wide)
     except Exception as e:  # network down, Pillow missing...
         return ToolResult(False, f"photo search failed: {str(e)[:200]}")
+    if not got and (why := stock.trouble()):  # nobody searched: other words change nothing
+        return ToolResult(False, f"The photo services could not be searched now ({'; '.join(why)[:300]}). Other words do not help, do not repeat the search: "
+                                 "draw these pictures as SVG files, and tell the user in one sentence that they are not photos and why (a free "
+                                 "Pexels, Pixabay or Unsplash key in Settings > Web and media lifts this limit).")
     if not got:
         return ToolResult(False, f"No usable photo found for {query!r}: try other, simpler English words, or use "
-                                 "CSS/SVG art instead.")
+                                 "your own SVG drawing instead.")
     lines = []
     for g in got:
         rel = _rel(ctx, g["path"])
@@ -75,13 +81,13 @@ def _provider_of(url: str) -> str:
 
 
 @tool("inspect_media", '<tool name="inspect_media" path="photo.jpg" transcript="true">what to look for</tool>',
-      "See and hear any image, video, audio or PDF file (a PDF: its first pages as one picture - use it to check how a "
-      "document you made looks, never write render scripts for that), even if you cannot see images yourself: returns its facts (size, "
+      "See and hear any image, video, audio, PDF, Word or PowerPoint file (PDF, .docx, .pptx: the first pages as one picture, never write "
+      "render scripts for that; what make_doc has made needs no look), even if you cannot see images yourself: returns its facts (size, "
       "duration, codecs, EXIF, dominant colours, brightness, sharpness, faces), the text in it (OCR, also on video "
       "frames), a description by a vision model (a video as numbered key frames at scene changes; the frame sheet "
       "is saved and shown to the user) and the speech as text (offline transcription). Use it before you describe, "
       "edit or judge a media file.",
-      {"path": S("Image, video, audio or PDF file in the working folder"),
+      {"path": S("Image, video, audio, PDF, .docx or .pptx file in the working folder"),
        "question": S("Optional: what to look for"),
        "transcript": {"type": "boolean", "description": "Transcribe speech in video/audio (default true)"},
        "minutes": {"type": "integer", "description": "Transcribe at most this many minutes (default 10)"}},
@@ -91,19 +97,22 @@ async def inspect_media(ctx, args, body):
     target = _path(ctx, (args.get("path") or "").strip())
     if not target.is_file():
         return ToolResult(False, f"No such file in the working folder: {args['path']}" if args.get("path") else "Give path: the file to look at.")
+    from .visual import look_once
+    asked = (args.get("question") or body or "").strip()
+    mine = not asked and target.suffix.lower() in media_inspect.IMAGE and target.stat().st_mtime >= ctx.started
     try:
         res = await media_inspect.inspect(
             target, ctx.root, ctx.model, (args.get("question") or body or ctx.goal or "")[:400], ctx.lang or "tr",
             transcript=str(args.get("transcript", True)).lower() not in ("false", "0", "no"),
-            minutes=float(re.sub(r"[^\d.]", "", str(args.get("minutes") or "")) or 10))
+            minutes=float(re.sub(r"[^\d.]", "", str(args.get("minutes") or "")) or 10), asked=asked,
+            look=(lambda: look_once(ctx, target.resolve().as_uri(), target, ctx.goal, faults=True)) if mine else None)
     except ValueError as e:
         return ToolResult(False, str(e))
     except Exception as e:  # a broken file, ffmpeg missing...
         return ToolResult(False, f"inspection failed: {type(e).__name__}: {str(e)[:200]}")
     data: dict = {"path": _rel(ctx, target)}
     if res.get("sheet"):
-        data["screenshot"] = _rel(ctx, Path(res["sheet"]))  # a PDF gives its page sheet as text  # the key-frame sheet appears under the step like a screenshot
-        ctx.files_changed.append(data["screenshot"])
+        data["screenshot"] = keep_shot(ctx, Path(res["sheet"]))  # shown under the step like a screenshot (the chat's own copy)
     return ToolResult(True, clip(media_inspect.report(res), 16000), data)
 
 
@@ -115,8 +124,9 @@ PHOTO_WORDS = re.compile(r"photo|realistic|3d\s+render|illustration\s+of\s+a\s+p
 
 @tool("generate_image",'<tool name="generate_image" path="images/hero.jpg" width="1280" height="768">detailed English prompt</tool>',
       # Sorun 18: short (the service order is the app's business, not the model's)
-      "Create a new picture (photo, product shot, illustration, 3D) from a detailed English prompt: subject, setting, "
-      "lighting, style. A picture 'like this one': describe the original with inspect_media first. Diagrams: a "
+      "Only when the user asked for a generated picture or photo (it takes about a minute each): made from a detailed English prompt: subject, setting, "
+      "lighting, style. The pictures of a page or app you build are not photos: draw them as SVG files (write_file). "
+      "A picture 'like this one': describe the original with inspect_media first. Diagrams: a "
       "```mermaid block in the answer; exact or text-heavy graphics: draw with code.",
       {"prompt": S("Detailed English description of the picture"), "path": S("Output file (default images/generated.jpg)"),
        "width": {"type": "integer", "description": "Width in px (256-2048, default 1024)"},
@@ -141,17 +151,20 @@ async def generate_image(ctx, args, body):
     from . import imagegen
     num = lambda k, d: max(256, min(2048, int(re.sub(r"\D", "", str(args.get(k) or "")) or d)))  # noqa: E731
     seed = int(args["seed"]) if str(args.get("seed") or "").strip().isdigit() else None
+    size = (num("width", 1024), num("height", 1024))
     try:
-        data, service, clean = await imagegen.generate(prompt, num("width", 1024), num("height", 1024), seed)
+        data, service, clean = await imagegen.generate(prompt, *size, seed)
     except RuntimeError as e:
-        return ToolResult(False, f"image generation failed ({e}); try again or draw it with code.")
-    w, h = await asyncio.to_thread(imagegen.save, data, target)
+        # a drawn picture is a full answer (the user, 2026-12-25): no waiting for services that are at their limit
+        return ToolResult(False, f"No picture came back ({e}); the app has already waited and tried again. Do not wait for it: "
+                                 "draw the picture yourself as an SVG file.")
+    w, h = await asyncio.to_thread(imagegen.save, data, target, size)
     out = _rel(ctx, target)
     ctx.files_changed.append(out)
     note = ("" if clean else " (the free service puts its small pollinations.ai logo in a corner; a free Pollinations "
             "token in Settings > Web and media > Image services removes it)")
-    return ToolResult(True, f"created {out} ({w}x{h}px) with {service}{note}. It is shown to the user; look at it with "
-                            "inspect_media if you need to check.", {"path": out, "files": [out], "service": service})
+    return ToolResult(True, f"created {out} ({w}x{h}px) with {service}{note}. It is shown to the user.",
+                      {"path": out, "files": [out], "service": service})
 
 
 @tool("edit_video", '<tool name="edit_video">{"photos": ["images/a.jpg", "images/b.jpg"], "title": "Kahve Dükkanı", "captions": ["", "Dostlarla bir fincan"], "duration": 10, "music": "ambient", "output": "videos/tanitim.mp4"}</tool>',
@@ -195,9 +208,11 @@ async def edit_video(ctx, args, body):
     rel = _rel(ctx, target)
     ctx.files_changed.append(rel)
     data: dict = {"path": rel, "files": [rel]}
+    seen = ""
     if res.get("preview"):
         data["screenshot"] = _rel(ctx, res["preview"])  # the key-frame sheet appears under the step
         ctx.files_changed.append(data["screenshot"])
+
     warn = ""
     if res.get("gaps"):
         spans = ", ".join(f"{a:g}-{b:g} s" for a, b in res["gaps"])
@@ -231,8 +246,7 @@ async def edit_video(ctx, args, body):
     return ToolResult(True, f"rendered {rel}: {res['duration']:.1f} s, {res['width']}x{res['height']}, "
                             f"{'with' if res['audio'] else 'without'} sound, {res['size'] // 1024} KB"
                             f"{'; ' + extras if extras else ''}.{scenes}{warn}{proj} A preview sheet of key frames "
-                            f"({data.get('screenshot', 'none')}) is shown to the user; check it (inspect_media on the "
-                            "video for more) before you say it is done, and report only what this result says.",
+                            f"({data.get('screenshot', 'none')}) is shown to the user; report only what this result says.{seen}",
                       data)
 
 
@@ -287,7 +301,7 @@ async def animate_image(ctx, args, body):
        "seconds": {"type": "number", "description": "Clip length 1.5-10 s (default 4; the free services make at most 5)"},
        "aspect": S("16:9 (default), 9:16 or 1:1", enum=["16:9", "9:16", "1:1"]),
        "output": S("Output .mp4 (default videos/<slug>.mp4)")},
-      main="prompt", required=())
+      main="prompt", asks=("prompt",))
 async def generate_video(ctx, args, body):
     from . import animate, imagegen
     prompt = (args.get("prompt") or body or "").strip()
@@ -341,7 +355,7 @@ async def generate_video(ctx, args, body):
       "Android emulator and Maestro UI tests (iOS simulator only on macOS). Call status first: it returns every path "
       "(SDK, Java, gradle, adb), installed versions and the rules - no disk search needed. setup installs the SDK, "
       "emulator and Maestro once (no admin); java a portable JDK 17; start boots the emulator; install path=app.apk; "
-      "launch package=; screenshot path=; flow path=flow.yaml; adb args=; gradle; sdk args=\"platforms;android-36\". "
+      "launch package=; screenshot path=; flow path=flow.yaml (Maestro: 'appId: PACKAGE', a line '---', then one step per line: - launchApp, - tapOn: \"TEXT\" or {id: \"VIEW_ID\"}, - inputText: \"...\", - assertVisible: \".*PART.*\", - back, - takeScreenshot: shots/NAME); adb args=; gradle; sdk args=\"platforms;android-36\". "
       "preflight project=... checks version locks and migration. scaffold project=... ui=xml|compose configures API 36. "
       "Pin serial and avd for device actions. ready checks boot. timeout in seconds per stage. "
       "wrapper path=PROJECT gradle_version=8.13 creates and checks Gradle wrapper files. "
@@ -360,8 +374,7 @@ async def generate_video(ctx, args, body):
        "round": {"type": "boolean", "description": "Generate round launcher resources (default true)"},
        "gradle_version": S("Gradle distribution version for wrapper, for example 8.13"),
        "path": S("APK, flow .yaml or screenshot path"), "package": S("Android package id for launch"),
-       "args": S("adb arguments for action=adb"),
-       "headless": {"type": "boolean", "description": "start: no emulator window"}},
+       "args": S("adb arguments for action=adb")},
       main="action", required=("action",))
 async def mobile_env(ctx, args, body):
     action = (args.get("action") or body or "status").strip().lower()
@@ -371,11 +384,184 @@ async def mobile_env(ctx, args, body):
         return await _mobile_action(ctx, args, action, body=body)
     try:
         limit = max(1, min(900, int(args.get("timeout") or budgets[action])))
-        return await asyncio.wait_for(_mobile_action(ctx, args, action, limit), limit)
+        # the picture itself has its limit; the look of the vision model after it is not the device's time (2026-12-26: "timed out" with the picture saved)
+        return await asyncio.wait_for(_mobile_action(ctx, args, action, limit), limit + 150 if action == "screenshot" else limit)
     except TimeoutError:
         return ToolResult(False, f"{action} timed out after {limit}s ({args.get('serial') or 'device'})")
     except ValueError as exc:
         return ToolResult(False, str(exc))
+
+
+def _flow_files(ctx, wish: str) -> list[Path]:
+    """One flow, several with commas between, or a folder with all of its flows by name."""
+    from . import maestro_flow
+    out: list[Path] = []
+    for one in [x.strip() for x in re.split(r"[,;\n]", wish) if x.strip()]:
+        p = _path(ctx, one)
+        if p.is_dir():
+            out += [f for f in sorted(p.glob("*.y*ml")) if maestro_flow.is_flow(f.read_text("utf-8", "replace"))]
+        elif p.is_file():
+            out.append(p)
+        else:
+            return []
+    return list(dict.fromkeys(out))
+
+
+async def _run_flows(ctx, wish: str, serial: str, limit: float) -> ToolResult:
+    """The flows on the device, several of them in one go: Maestro needs ten seconds to begin, and one call for each of six flows cost
+    six beginnings and six turns of the model (the user, 2026-12-26: the tests take too long)."""
+    from . import maestro_flow, mobile
+    flows = _flow_files(ctx, wish)
+    if not flows:
+        there = sorted(_rel(ctx, p) for p in ctx.root.glob("**/*.y*ml") if "node_modules" not in p.parts and "build" not in p.parts
+                       and maestro_flow.is_flow(p.read_text("utf-8", "replace")))[:8]
+        return ToolResult(False, f"no such flow file: {wish}. " + (f"Flows here: {', '.join(there)}" if there else "None is written yet. " + maestro_flow.FORMAT))
+    maestro = shutil.which("maestro", path=mobile.env()["PATH"])
+    if not maestro:
+        return ToolResult(False, "Maestro is not installed: call mobile_env action=setup")
+    put_right, texts = "", []
+    for flow in flows:
+        text = flow.read_text(encoding="utf-8", errors="replace")
+        whole = maestro_flow.whole(text, ctx.root)
+        if (first := maestro_flow.opened(whole)) != whole:
+            whole, put_right = first, put_right + f"[{_rel(ctx, flow)} did not open the app: '- launchApp' now stands first.]\n"
+        if whole != text:
+            flow.write_text(whole, encoding="utf-8")
+            ctx.files_changed.append(_rel(ctx, flow))
+        if whole.splitlines()[:1] != text.splitlines()[:1]:
+            put_right += f"[{_rel(ctx, flow)} had no head: '{whole.splitlines()[0]}' and a line '---' now stand above its steps.]\n"
+        if wrong := maestro_flow.errors(whole):  # said at once with every line, not one by one after ten seconds on the device each
+            return ToolResult(False, put_right + f"{_rel(ctx, flow)} was not run, Maestro does not accept it:\n"
+                              + "\n".join(f"  line {ln}: {why}" for ln, why in wrong) + f"\n{maestro_flow.FORMAT}")
+        texts.append(whole)
+    many = len(flows) > 1
+    if many and not all(maestro_flow.steps(t) for t in texts):  # one that cannot be read as a list of steps: one after the other then
+        said = []
+        for flow in flows:
+            res = await _run_flows(ctx, _rel(ctx, flow), serial, limit)
+            said.append(res)
+            if not res.ok:
+                break
+        return ToolResult(said[-1].ok, "\n".join(f"{_rel(ctx, f)}: {'passed' if r.ok else r.output}" for f, r in zip(flows, said)),
+                          {"files": [x for r in said for x in (r.data or {}).get("files") or []]})
+    limit = max(limit, 60.0 * len(flows))
+    box = ctx.root / ".tmp"
+
+    def made(text: str, name: str) -> Path:
+        box.mkdir(parents=True, exist_ok=True)
+        (box / name).write_text(text, encoding="utf-8")
+        return box / name
+    # run in the working folder: older Maestro versions put '- takeScreenshot: shots/x' there, newer ones under
+    # ~/.maestro/tests; either way the pictures end up in the project (_flow_shots)
+    t_flow = time.time()
+    whole = maestro_flow.joined(texts) if many else texts[0]
+    runs, at, went = made(whole, "flows.all.yaml") if many else flows[0], 0, ""
+    used, typed, before, all_flows = [runs], "", 0, flows
+    for _ in range(8):
+        code, out = await mobile._run(maestro, "--device", serial, "test", str(runs), timeout=limit, cwd=str(ctx.root))
+        if code and not maestro_flow.done(out) and "FAILED" not in out and time.time() - t_flow < 40:  # Maestro's helper on the device was gone before the first step
+            code, out = await mobile._run(maestro, "--device", serial, "test", str(runs), timeout=limit, cwd=str(ctx.root))
+        seen = await _screen_now(serial) if code else ""
+        n = at + maestro_flow.done(out)
+        k = maestro_flow.owner(texts, n) if many else 0
+        fit, why = maestro_flow.fitted(texts[k], out, seen)
+        if not typed and seen and (typed := maestro_flow.lost_letter(texts[k], seen)) and re.search(r"clearState\s*:\s*true", texts[k]):
+            put_right += f"[{_rel(ctx, flows[k])}: Maestro lost a letter while typing \"{typed}\", no fault of the app: this flow was run again.]\n"
+            whole, went = maestro_flow.joined(texts[k:]) if many else texts[k], ""
+            at, runs = 0, made(whole, "flows.again.yaml")
+            used.append(runs)
+            before += k
+            texts, flows = texts[k:], flows[k:]
+            continue
+        if not why or time.time() - t_flow > limit:
+            break
+        texts[k] = fit
+        flows[k].write_text(fit, encoding="utf-8")
+        ctx.files_changed.append(_rel(ctx, flows[k]))
+        whole, put_right = maestro_flow.joined(texts) if many else fit, put_right + f"[{_rel(ctx, flows[k])}: {why}]\n"
+        if more := maestro_flow.rest(whole, out, at):  # on from that step: what was typed into the app is not typed twice
+            went += "".join(x + "\n" for x in re.sub(r"\x1b\[[0-9;]*m", "", out).splitlines() if x.rstrip().endswith("... COMPLETED"))
+            at, runs = more[1], made(more[0], f"{flows[k].stem}.rest.yaml")
+            used.append(runs)
+        elif re.search(r"clearState\s*:\s*true", texts[0]):  # it begins with an empty app: from the start again is the same
+            at, runs, went = 0, made(whole, "flows.all.yaml") if many else flows[0], ""
+        else:
+            put_right += "[Run it again yourself: what it has already done in the app stands there.]\n"
+            break
+    brought = await asyncio.to_thread(_flow_shots, ctx.root, used, t_flow)
+    dirs = {ctx.root, ctx.root / "shots", ctx.root / "screenshots", flows[0].parent, flows[0].parent / "shots", *(p.parent for p in brought)}
+    shots = sorted({p for d in {d.resolve() for d in dirs} if d.is_dir() for p in d.glob("*.png") if p.stat().st_mtime >= t_flow - 1})[:24]
+    rels = [_rel(ctx, p) for p in shots]
+    ctx.files_changed += rels
+    out = (went + "[from the corrected step on]\n" if went else "") + re.sub(r"\x1b\[[0-9;]*m", "", out)
+    out = re.sub(r"(?m)^[╭│╰].*\n?|^==== Debug output.*\n?", "", out)  # Maestro's advertisement for its cloud
+    if many:
+        texts, flows = [""] * before + texts, all_flows
+        sums = [maestro_flow.steps(t) for t in texts]
+        k = len(flows) if code == 0 else maestro_flow.owner(texts, n) if not before else before + maestro_flow.owner(texts[before:], n)
+        put_right += f"{len(flows)} flows in {time.time() - t_flow:.0f} s: " + "; ".join(
+            f"{_rel(ctx, f)} " + ("passed" if i < k else f"STOPPED at step {n - sum(sums[:i]) + 1} of {sums[i]}" if i == k else "not run yet") for i, f in enumerate(flows)) + "\n"
+        if code:
+            put_right += "Put it right, then run from that flow on (path with commas between, or the folder when the first one clears the app).\n"
+        out = out[-1800:] if code else ""
+    elif more_ := [f for f in _flow_files(ctx, _rel(ctx, flows[0].parent)) if f != flows[0]]:
+        put_right += f"({len(more_)} more flows stand in {_rel(ctx, flows[0].parent)}: path={_rel(ctx, flows[0].parent)} runs all of them in one go.)\n"
+    if seen:
+        out = out[-2000:] + maestro_flow.covered(out, seen) + ("\nOn the screen now, where the flow stopped (texts and ids a step can name; a text is matched as a whole, "
+                            f"for a part of it write \".*part.*\"):\n{seen}")
+    return ToolResult(code == 0, put_right + out[-4500:] + (f"\nScreenshots: {', '.join(rels)}" if rels else ""), {"files": rels} if rels else {})
+
+
+def _flow_shots(root: Path, flows: list[Path], since: float) -> list[Path]:
+    """The pictures a flow just took, brought into the project under the names the flow gave them: Maestro keeps them in
+    ~/.maestro/tests/<time>/<flow>/takeScreenshot, so a flow that says shots/01.png left no such file behind."""
+    out: dict[Path, None] = {}
+    base = Path.home() / ".maestro" / "tests"
+    for run in sorted(base.iterdir()) if base.is_dir() else []:
+        try:
+            if run.stat().st_mtime < since - 1 or not any(str(f) in log_ for log_ in [(run / "maestro.log").read_text("utf-8", "replace")] for f in flows):
+                continue  # an older run, or another project's
+        except OSError:
+            continue
+        for shots in run.glob("*/takeScreenshot"):
+            for pic in shots.rglob("*.png"):
+                to = (root / pic.relative_to(shots)).resolve()
+                if to.is_relative_to(root.resolve()):
+                    to.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(pic, to)  # not copy2: the time of the copy is what tells it from an older one
+                    out[to] = None
+    return list(out)
+
+
+async def _app_in_front(root: Path, serial: str) -> str:
+    """The project's app is opened when the phone stands on its start page (after a flow's end it does): its id then, else "".
+    A picture of the start page was judged as the app, and three steps went by (2026-12-26)."""
+    from ..agents.factory import app_id
+    from . import mobile
+    try:
+        if not (app := await asyncio.to_thread(app_id, root)):
+            return ""
+        _, out = await mobile.adb("-s", serial, "shell", "dumpsys activity activities | grep -m1 -E 'mResumedActivity|topResumedActivity'", timeout=15)
+        if not re.search(r"launcher", out, re.I) or f"{app}/" in out:
+            return ""
+        _, out = await mobile.adb("-s", serial, "shell", "monkey", "-p", app, "-c", "android.intent.category.LAUNCHER", "1", timeout=20)
+        if "Events injected: 1" not in out:
+            return ""
+        await asyncio.sleep(4)
+        return app
+    except Exception:  # noqa: BLE001 - an extra, never the reason a picture is not taken
+        return ""
+
+
+async def _screen_now(serial: str) -> str:
+    """What stands on the device's screen, from its own UI dump ('' when it cannot be read)."""
+    from . import maestro_flow, mobile
+    try:
+        code, _ = await mobile.adb("-s", serial, "shell", "uiautomator dump /sdcard/aiiq_ui.xml", timeout=20)
+        code, xml = await mobile.adb("-s", serial, "shell", "cat /sdcard/aiiq_ui.xml", timeout=20)
+        return maestro_flow.on_screen(xml) if "<hierarchy" in xml else ""
+    except Exception:  # noqa: BLE001 - an extra, never the reason a result is lost
+        return ""
 
 
 async def _mobile_action(ctx, args, action, limit=0, body=""):
@@ -394,7 +580,7 @@ async def _mobile_action(ctx, args, action, limit=0, body=""):
             ctx.mobile_target = (serial, avd)
             return ToolResult(True, str(st), st)
         if action in ("install", "launch", "flow", "screenshot", "calculator_check"):
-            serial = await mobile.select_device(serial, avd)
+            serial = await mobile.device(serial, avd)
             ctx.mobile_target = (serial, avd)
         if action in ("generate_icons", "wrapper"):
             from .android_assets import generate
@@ -423,8 +609,8 @@ async def _mobile_action(ctx, args, action, limit=0, body=""):
             return ToolResult(True, f"Java 17 ready (portable): JAVA_HOME={home}; mobile_env commands use it "
                                     "automatically. For a shell command set $env:JAVA_HOME and PATH to it.")
         if action == "start":
-            st = await mobile.start(avd or mobile.AVD_NAME, serial=serial, timeout=max(.1, limit - 10),
-                                    headless=str(args.get("headless", "")).lower() in ("true", "1", "yes"))
+            # always with its window where there is a desktop: models asked for headless, and the user saw nothing of the test
+            st = await mobile.start(avd, serial=serial, timeout=max(.1, limit - 10))
             ctx.mobile_target = (st["serial"], st["avd"])
             return ToolResult(True, f"emulator running: {st['devices']}", st)
         if action == "install":
@@ -444,27 +630,18 @@ async def _mobile_action(ctx, args, action, limit=0, body=""):
             if msg := await gate(ctx, {"tool": "mobile_env", "path": str(target)},
                                  policy.decide_file_write(target, ctx.root, ctx.mode)):
                 return ToolResult(False, msg)
+            opened = await _app_in_front(ctx.root, serial)
             await mobile.screenshot(target, serial, limit)
             rel = _rel(ctx, target)
             ctx.files_changed.append(rel)
-            return ToolResult(True, f"saved {rel} (look at it with inspect_media)", {"path": rel, "files": [rel]})
+            from .visual import describe_for
+            # nobody looked at the phone's screen unless the model thought of it; the texts are what a flow's steps can name
+            seen, texts = await asyncio.gather(describe_for(ctx.model, target, ctx.goal), _screen_now(serial))
+            return ToolResult(True, f"saved {rel}" + (f" ({opened} was not on the screen, the phone's start page was: it was opened first)" if opened else "") + (f"\n{seen[0]} looked at the screen:\n{seen[1]}" if seen else " (no model that sees could look at it)")
+                              + (f"\nTexts and ids on the screen (for a flow's steps):\n{texts}" if texts else ""),
+                              {"path": rel, "files": [rel], "screenshot": rel})
         if action == "flow":
-            flow = _path(ctx, args.get("path") or "")
-            if not flow.is_file():
-                return ToolResult(False, f"no such flow file: {args.get('path')} (write a Maestro .yaml first)")
-            maestro = shutil.which("maestro", path=mobile.env()["PATH"])
-            if not maestro:
-                return ToolResult(False, "Maestro is not installed: call mobile_env action=setup")
-            # run in the working folder: '- takeScreenshot: shots/x' lands in the project (it went to the app's own
-            # folder / ~/.maestro before, and the model searched for the pictures)
-            t_flow = time.time()
-            code, out = await mobile._run(maestro, "--device", serial, "test", str(flow), timeout=limit, cwd=str(ctx.root))
-            dirs = {ctx.root, ctx.root / "shots", ctx.root / "screenshots", flow.parent, flow.parent / "shots"}
-            shots = sorted({p for d in dirs if d.is_dir() for p in d.glob("*.png") if p.stat().st_mtime >= t_flow - 1})[:12]
-            rels = [_rel(ctx, p) for p in shots]
-            ctx.files_changed += rels
-            return ToolResult(code == 0, out[-3000:] + (f"\nScreenshots: {', '.join(rels)}" if rels else ""),
-                              {"files": rels} if rels else {})
+            return await _run_flows(ctx, str(args.get("path") or ""), serial, limit)
         if action == "gradle":
             if msg := await gate(ctx, {"tool": "mobile_env", "path": str(mobile.GRADLE_DIR)}, policy.decide_file_write(
                     mobile.GRADLE_DIR / "x", ctx.root, ctx.mode)):
@@ -480,7 +657,7 @@ async def _mobile_action(ctx, args, action, limit=0, body=""):
                                      policy.decide_file_write(mobile.sdk_root() / "x", ctx.root, ctx.mode)):
                     return ToolResult(False, msg)
             code, out = await mobile.sdk_install(pkgs)
-            return ToolResult(code == 0, out[-4000:] + ("" if pkgs == ["--list"] else
+            return ToolResult(code == 0, (clip(out, 9000) if pkgs == ["--list"] else out[-4000:]) + ("" if pkgs == ["--list"] else
                               "\nInstalled now: " + json.dumps(mobile.sdk_inventory(mobile.sdk_root()), ensure_ascii=False)))
         if action == "adb":
             argv = shlex.split(args.get("args") or "devices")
@@ -488,7 +665,7 @@ async def _mobile_action(ctx, args, action, limit=0, body=""):
                 if any(v in argv for v in ("-s", "-t", "-d", "-e")):
                     raise ValueError("Use serial only once")
                 argv = ["-s", await mobile.select_device(serial, avd), *argv]
-            code, out = await mobile.adb(*argv, timeout=limit)
+            code, out = await mobile.adb(*argv, timeout=limit, cwd=str(ctx.root))  # "pull /sdcard/ui.xml ui.xml" lands in the project
             return ToolResult(code == 0, out[-3000:])
     except Exception as e:  # noqa: BLE001 - every failure is reported with its reason
         return ToolResult(False, f"{action} failed: {str(e)[:500]}")

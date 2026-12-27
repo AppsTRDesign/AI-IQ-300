@@ -60,12 +60,11 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "agent": {"max_iterations": 60, "max_debug_attempts": 3, "command_timeout": 300, "server_ttl_minutes": 0,
               "stream_timeout": 300, "first_token_timeout": 300, "local_stream_timeout": 0, "provider_retries": 5,
               # Silence watchdogs of a cloud stream (seconds; Settings > Agent and security > model connection):
-              # silent_tool_limit: silence after visible output while no tool call is open, then the turn is redone
-              # with the streamed text protocol; midcall_stall: a tool call (a file) that stopped mid-way is salvaged
+              # midcall_stall: a tool call (a file) that stopped mid-way is salvaged
               # and continued; probe_after / probe_first: a silent stream's connection is checked (after / before
               # the first token); probe_cut: a stream that stays silent while the provider answers a new request is
               # continued after this; stall_floor: the lowest stall limit of a steady stream that suddenly stops.
-              "silent_tool_limit": 75, "midcall_stall": 150, "probe_after": 30, "probe_first": 45, "probe_cut": 90,
+              "midcall_stall": 150, "probe_after": 30, "probe_first": 45, "probe_cut": 90,
               "stall_floor": 90,
               # parallel_tools: independent read/lookup calls of one turn run at the same time; unlimited_*: no step /
               # debug-attempt cap (identical repeated failures still stop the loop).
@@ -79,7 +78,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
               "auto_memory": True,
               # Total budget of one task (0 = no limit): tokens sent + received over all its turns, tool calls,
               # minutes. When one is used up the tools close and the model answers with what is done and what is left.
-              "max_task_tokens": 5000000, "max_tool_calls": 400, "max_task_minutes": 0},
+              "max_task_tokens": 5000000, "max_tool_calls": 400, "max_task_minutes": 0,
+              # approval_minutes: how long a question waits for the user (0 = until it is answered); auto_resume: a task
+              # that the app's end cut off goes on by itself at the next start (agents/auto_resume.py)
+              "approval_minutes": 120, "auto_resume": False},
     # RAM / VRAM guard for local models (llm/memguard.py). Under pressure the app frees its own caches, unloads
     # unused models and makes the window of the model in use smaller - the model itself stays loaded. Only with
     # emergency_unload does it unload the model in use as the very last step (the task keeps its checkpoint).
@@ -102,11 +104,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # command_disk_gb: a command that writes more than this to the disk is stopped (process_manager.disk_limits)
     "limits": {"command_disk_gb": 20},
     "allowed_origins": ["http://127.0.0.1:8300", "http://localhost:8300", "http://localhost:5173", "http://127.0.0.1:5173"],
-    # soft_request_tokens: the normal size target of one cloud request (it grows a quarter at a time when trimming
-    # and summaries cannot get under it); max_request_tokens: the hard limit one request never passes (0 = only the
-    # model's window). Local models keep their window rule.
-    "context": {"compress_threshold": 80, "num_ctx": {}, "keep_recent": 6, "soft_request_tokens": 96000,
-                "max_request_tokens": 200000},
+    # compress_threshold: the only rule for where older messages begin to be summarized, for every model.
+    "context": {"compress_threshold": 80, "num_ctx": {}, "keep_recent": 6},
     # Web research: IDs the search APIs need besides their keys (keys live in secrets.json), and engines switched off.
     "search": {"google_cx": "", "yandex_folder": "", "searxng_url": "", "disabled": []},
     "maps": {"disabled": []},  # place search providers switched off (google, yandex, osm)
@@ -306,6 +305,9 @@ def save_settings(patch: dict[str, Any]) -> dict[str, Any]:
                 patch = {**patch, "multi_model": {**patch["multi_model"], "agents": {r: None for r in old}}}
         before = _merge(DEFAULT_SETTINGS, current)
         merged = _merge(before, patch)
+        # A removed MCP server leaves the file too: no default server exists that a "None" would have to hold back,
+        # and the leftover "name": null read as "not fully deleted" in the file (2026-12-27).
+        merged["mcp_servers"] = {k: v for k, v in (merged.get("mcp_servers") or {}).items() if v is not None}
         atomic_write(SETTINGS_FILE, json.dumps(merged, indent=2, ensure_ascii=False))
         if merged != before:
             _changed()

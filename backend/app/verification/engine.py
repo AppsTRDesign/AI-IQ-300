@@ -150,6 +150,9 @@ async def apply(ctx, name: str, args: dict, body: str, res, prep: dict | None = 
         if isinstance(args, dict) and args.get("url"):
             ctx.__dict__["last_browser_url"] = str(args["url"])
         url = str(ctx.__dict__.get("last_browser_url") or "")
+        # a click on a wrong place is a step that failed, not a fault of the page: it stood under "not finished" to the end (2026-12-26)
+        if name not in ("browser_navigate", "browser_check", "web_screenshot", "browser_batch"):
+            store = None
         # Someone else's site is not this task's work: its failures stay in the step, never in the task's open
         # checks ("not finished: check failed" for a click on a public page, audit 2026-12-09).
         if url and not re.match(r"(?i)(file:|https?://(localhost|127\.|0\.0\.0\.0|\[::1\]|[\w-]+\.localhost|[\w.-]+\.test)(?:[:/]|$))", url):

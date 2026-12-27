@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Bot, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, ExternalLink, Files, Gauge, Github, Globe, ListTree, Map, Mic, Rocket,
-  Search, ShieldCheck, Sparkles, Star, Folder, Users, Wrench, Check, X, Clapperboard, Workflow,
+  BadgeCheck, BookMarked, Bot, Brain, Bug, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clapperboard, Code2,
+  ExternalLink, Files, Folder, Gauge, Github, Globe, Headphones, LayoutTemplate, ListTree, Map, MessagesSquare, Mic, Plug, Rocket, ScrollText, Search, Send, ShieldCheck,
+  Smartphone, Sparkles, Users, Workflow, Wrench, X, Zap,
 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
-import { AUTHOR, VERSION, pagesFor } from "../content/pages";
+import { AUTHOR, FEATURES, LINKS, NEWS, NUMBERS, VERSION, pagesFor } from "../content/pages";
 import { guideFor } from "../content/guide";
 import { Logo } from "./Brand";
 import Markdown from "./Markdown";
@@ -15,7 +16,7 @@ const ICONS = { rocket: Rocket, folder: Folder, bot: Bot, wrench: Wrench, shield
 
 const Shell = ({ children }) => (
   <div className="min-h-0 flex-1 overflow-y-auto">
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">{children}</div>
+    <div className="px-4 py-6 sm:px-6 sm:py-8 lg:px-8">{children}</div>
   </div>
 );
 
@@ -47,7 +48,7 @@ function Highlight({ text, words }) {
 
 function GuideTree({ g, current, open, toggle, pick }) {
   return (
-    <nav className="space-y-0.5">
+    <nav className="space-y-1">
       {g.cats.map((c) => {
         const I = ICONS[c.icon] || Sparkles;
         const isOpen = open.has(c.id);
@@ -60,10 +61,10 @@ function GuideTree({ g, current, open, toggle, pick }) {
               <span className="ms-auto text-[11px] font-normal text-subtle">{c.articles.length}</span>
             </button>
             {isOpen && (
-              <div className="mb-1 ms-[22px] border-s border-line ps-2">
+              <div className="mb-2 ms-[22px] mt-1 space-y-1 border-s border-line ps-2">
                 {c.articles.map((a) => (
                   <button key={a.id} onClick={() => pick(a.id)}
-                    className={`block w-full truncate rounded-md px-2 py-1 text-start text-[13px] ${a.id === current ? "bg-accent-soft font-medium text-accent" : "text-muted hover:bg-hover hover:text-fg"}`}>
+                    className={`block w-full truncate rounded-lg px-2.5 py-1.5 text-start text-[13px] ${a.id === current ? "bg-accent-soft font-medium text-accent" : "text-muted hover:bg-hover hover:text-fg"}`}>
                     {a.title}
                   </button>
                 ))}
@@ -119,7 +120,7 @@ export function GuideView() {
 
   return (
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center">
           <div className="flex min-w-0 items-center gap-4">
             <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-accent-soft text-accent"><Map size={24} /></div>
@@ -200,63 +201,104 @@ export function GuideView() {
   );
 }
 
+const ABOUT_ICONS = { office: Building2, talk: MessagesSquare, voice: Headphones, brain: Brain, bug: Bug, zap: Zap, calendar: CalendarDays, bot: Bot, users: Users, check: BadgeCheck,
+  globe: Globe, files: Files, film: Clapperboard, factory: LayoutTemplate, flow: Workflow, memory: BookMarked, plug: Plug, phone: Smartphone, code: Code2 };
+
+const AboutCard = ({ icon, title, desc, strong }) => {
+  const I = ABOUT_ICONS[icon] || Sparkles;
+  return (
+    <div className={`flex gap-3.5 rounded-2xl border p-4 ${strong ? "border-accent/25 bg-accent-soft/40" : "border-line bg-elev"}`}>
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent"><I size={18} /></span>
+      <div className="min-w-0">
+        <h3 className="text-[14.5px] font-semibold leading-snug">{title}</h3>
+        <p className="mt-1 text-[13px] leading-relaxed text-muted">{desc}</p>
+      </div>
+    </div>
+  );
+};
+
+const AboutLink = ({ href, icon: I, children, main }) => (
+  <a href={href} target="_blank" rel="noreferrer"
+    className={`flex items-center gap-1.5 rounded-xl px-3 py-2 text-[13px] font-medium ${main ? "bg-accent text-accent-fg" : "border border-line hover:bg-hover"}`}>
+    <I size={15} />{children}<ExternalLink size={12} className={main ? "" : "text-subtle"} />
+  </a>
+);
+
 export function AboutView() {
   const lang = useStore((s) => s.prefs.lang);
   const t = useT();
-  const a = pagesFor(lang).about;
+  const a = pagesFor(lang);
   const [profile, setProfile] = useState("");
   useEffect(() => { api.get("/api/health").then((h) => setProfile(h.install_profile || "")).catch(() => {}); }, []);
   return (
     <Shell>
-      <div className="relative overflow-hidden rounded-3xl border border-line bg-gradient-to-br from-[#2563eb]/10 via-[#7c3aed]/10 to-[#db2777]/10 p-6 sm:p-10">
-        <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
-          <Logo size={72} />
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">AI IQ 300 <span className="ms-1 rounded-lg bg-elev px-2 py-0.5 align-middle font-mono text-sm font-medium text-muted">v{VERSION}</span></h1>
-            <p className="mt-2 max-w-3xl text-[15px] leading-relaxed text-muted">{a.tagline}</p>
-            {profile && (
-              <p className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
-                <span className="rounded-lg bg-elev px-2 py-0.5 font-medium text-fg">{t("about_profile")}: {t(`profile_${profile}`)}</span>
-                <span className="text-subtle">{t("about_profile_hint")}</span>
-              </p>
-            )}
+      <div className="overflow-hidden rounded-3xl border border-line bg-gradient-to-br from-[#2563eb]/10 via-[#7c3aed]/10 to-[#db2777]/10 p-6 sm:p-8">
+        <div className="flex flex-col gap-6 xl:flex-row xl:items-center xl:justify-between">
+          <div className="flex min-w-0 flex-col items-start gap-5 sm:flex-row sm:items-center">
+            <Logo size={72} />
+            <div className="min-w-0">
+              <h1 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-3xl font-bold tracking-tight">AI IQ 300
+                <span className="rounded-lg bg-elev px-2 py-0.5 font-mono text-sm font-medium text-muted">v{VERSION}</span></h1>
+              <p className="mt-2 max-w-3xl text-[15px] leading-relaxed text-muted">{a.tagline}</p>
+              {profile && (
+                <p className="mt-3 flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
+                  <span className="rounded-lg bg-elev px-2 py-0.5 font-medium text-fg">{t("about_profile")}: {t(`profile_${profile}`)}</span>
+                  <span className="text-subtle">{t("about_profile_hint")}</span>
+                </p>
+              )}
+            </div>
           </div>
+          <dl className="grid w-full shrink-0 grid-cols-2 gap-3 sm:grid-cols-4 xl:w-auto">
+            {a.numbers.map((label, i) => (
+              <div key={label} className="flex flex-col-reverse justify-end rounded-2xl border border-line bg-elev px-4 py-3 xl:w-32">
+                <dt className="mt-0.5 text-[12px] leading-snug text-muted">{label}</dt>
+                <dd className="text-xl font-semibold tabular-nums">{NUMBERS[i]}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </div>
 
       <section className="mt-8">
         <h2 className="mb-2 text-lg font-semibold">{a.what_title}</h2>
-        <p className="text-[14px] leading-relaxed text-muted">{a.what}</p>
+        <p className="max-w-5xl text-[14.5px] leading-relaxed text-muted">{a.what}</p>
+      </section>
+
+      <section className="mt-8">
+        <h2 className="mb-3 text-lg font-semibold">{a.news_title.replace("{v}", VERSION)}</h2>
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {a.news.map(([title, desc], i) => <AboutCard key={title} icon={NEWS[i]} title={title} desc={desc} strong />)}
+        </div>
       </section>
 
       <section className="mt-8">
         <h2 className="mb-3 text-lg font-semibold">{a.features_title}</h2>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {a.features.map(([title, desc]) => (
-            <div key={title} className="rounded-2xl border border-line bg-elev p-4">
-              <div className="flex items-center gap-2 text-[14px] font-semibold"><Star size={15} className="text-accent" />{title}</div>
-              <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{desc}</p>
-            </div>
-          ))}
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 min-[106rem]:grid-cols-4">
+          {a.features.map(([title, desc], i) => <AboutCard key={title} icon={FEATURES[i]} title={title} desc={desc} />)}
         </div>
       </section>
 
-      <section className="mt-8 rounded-2xl border border-line bg-elev p-5">
-        <h2 className="mb-3 text-[15px] font-semibold">{a.adv_title}</h2>
-        <ul className="grid gap-2 md:grid-cols-2">{a.advantages.map((x) => <li key={x} className="flex gap-2 text-[13px] leading-relaxed text-muted"><Check size={14} className="mt-1 shrink-0 text-ok" />{x}</li>)}</ul>
+      <section className="mt-8 rounded-2xl border border-line bg-elev p-5 sm:p-6">
+        <h2 className="mb-4 text-lg font-semibold">{a.adv_title}</h2>
+        <ul className="grid gap-x-6 gap-y-3 md:grid-cols-2 xl:grid-cols-3">{a.advantages.map((x) => (
+          <li key={x} className="flex gap-2.5 text-[13.5px] leading-relaxed text-muted"><Check size={16} className="mt-0.5 shrink-0 text-ok" />{x}</li>))}</ul>
       </section>
 
       <section className="mt-8 rounded-2xl border border-line bg-elev p-5 sm:p-6">
-        <h2 className="mb-4 text-[15px] font-semibold">{a.dev_title}</h2>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-          <div className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#2563eb] to-[#7c3aed] text-xl font-bold text-white">OÖ</div>
-          <div className="min-w-0 flex-1">
-            <div className="text-[16px] font-semibold">{AUTHOR.name}</div>
-            <p className="mt-0.5 text-[13px] text-muted">{a.dev_desc}</p>
+        <h2 className="mb-4 text-lg font-semibold">{a.dev_title}</h2>
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center">
+          <div className="flex min-w-0 flex-1 items-center gap-4">
+            <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#2563eb] to-[#7c3aed] text-lg font-bold text-white">OÖ</div>
+            <div className="min-w-0">
+              <div className="text-[16px] font-semibold">{AUTHOR.name}</div>
+              <p className="mt-0.5 text-[13px] text-muted">{a.dev_desc}</p>
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <a href={AUTHOR.github} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-xl border border-line px-3 py-2 text-[13px] font-medium hover:bg-hover"><Github size={15} /> GitHub <ExternalLink size={12} className="text-subtle" /></a>
-            <a href={AUTHOR.site} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-xl bg-accent px-3 py-2 text-[13px] font-medium text-accent-fg"><Globe size={15} /> wplugins.shop <ExternalLink size={12} /></a>
+            <AboutLink href={LINKS.repo} icon={Github}>GitHub</AboutLink>
+            <AboutLink href={LINKS.notes(lang)} icon={ScrollText}>{a.notes}</AboutLink>
+            <AboutLink href={LINKS.telegram} icon={Send}>Telegram</AboutLink>
+            <AboutLink href={AUTHOR.site} icon={Globe} main>wplugins.shop</AboutLink>
           </div>
         </div>
       </section>

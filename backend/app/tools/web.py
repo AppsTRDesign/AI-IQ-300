@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import datetime
 import json
 import math
 import re
@@ -208,14 +209,14 @@ async def _brave(c: httpx.AsyncClient, q: str, key: str) -> list[dict]:
     r = await c.get("https://api.search.brave.com/res/v1/web/search", params={"q": q, "count": 10},
                     headers={"X-Subscription-Token": key, "Accept": "application/json"})
     r.raise_for_status()
-    return [{"url": x["url"], "title": x.get("title", ""), "snippet": _strip(x.get("description"))}
+    return [{"url": x["url"], "title": x.get("title", ""), "snippet": _strip(x.get("description")), "date": _day(x.get("page_age"))}
             for x in r.json().get("web", {}).get("results", [])]
 
 
 async def _tavily(c: httpx.AsyncClient, q: str, key: str) -> list[dict]:
     r = await c.post("https://api.tavily.com/search", json={"api_key": key, "query": q, "max_results": 10})
     r.raise_for_status()
-    return [{"url": x["url"], "title": x.get("title", ""), "snippet": x.get("content", "")[:400]} for x in r.json().get("results", [])]
+    return [{"url": x["url"], "title": x.get("title", ""), "snippet": x.get("content", "")[:400], "date": _day(x.get("published_date"))} for x in r.json().get("results", [])]
 
 
 SEARX_SEEN: dict[str, dict] = {}  # query -> the engines SearXNG used / that did not answer (for the search report)
@@ -258,7 +259,7 @@ async def _searxng(c: httpx.AsyncClient, q: str, base: str) -> list[dict]:
     SEARX_SEEN[q] = {"used": used, "down": down}
     if len(SEARX_SEEN) > 50:
         SEARX_SEEN.pop(next(iter(SEARX_SEEN)))
-    return [{"url": x["url"], "title": x.get("title", ""), "snippet": x.get("content", "")} for x in rows]
+    return [{"url": x["url"], "title": x.get("title", ""), "snippet": x.get("content", ""), "date": _day(x.get("publishedDate"))} for x in rows]
 
 
 async def _searx_late(c: httpx.AsyncClient, q: str, base: str) -> list[dict]:
@@ -559,6 +560,7 @@ def _fuse(lists: list[tuple[str, list[dict]]], terms: set[str]) -> list[dict]:
                 continue
             item["score"] += 1 / (20 + rank)
             item["engines"].append(name)
+            item["date"] = item.get("date") or r.get("date") or ""
             if len(r.get("snippet", "")) > len(item.get("snippet", "")):
                 item["snippet"] = r["snippet"]
     merged = list(fused.values())
@@ -591,6 +593,58 @@ def html_to_text(html: str) -> tuple[str, str]:
     text = re.sub(r"[ \t\xa0]+", " ", text)
     text = re.sub(r"\n\s*\n+", "\n\n", text).strip()
     return title, text
+
+
+_DAY = re.compile(r"((?:19|20)\d\d)-(\d\d)-(\d\d)")
+_DATE_KEYS = {"published": r"article:published_time|datePublished|date_published|dc\.date(?:\.issued)?|date|pubdate|publish[-_]?date",
+              "updated": r"article:modified_time|og:updated_time|dateModified|date_modified|last-modified|dc\.date\.modified|lastmod"}
+
+
+def _day(value) -> str:
+    """The day in a date a page or an engine gives ("2024-03-11T08:00:00Z" -> "2024-03-11"), "" when it is none."""
+    m = _DAY.search(str(value or ""))
+    if not m:
+        return ""
+    try:
+        day = datetime.date(int(m[1]), int(m[2]), int(m[3]))
+    except ValueError:
+        return ""
+    return day.isoformat() if datetime.date(1995, 1, 1) < day <= datetime.date.today() + datetime.timedelta(days=1) else ""
+
+
+def page_dates(html: str) -> dict:
+    """The dates a page states about itself (meta tags, JSON-LD, its first <time>): {"published": day, "updated": day}.
+    Without them a guide of 2024 and one of this month looked the same to the model (2026-12-25)."""
+    out = {}
+    metas = re.findall(r"<meta\b[^>]{0,600}>", html[:400_000], re.I)
+    for name, keys in _DATE_KEYS.items():
+        for tag in metas:
+            if re.search(rf"""(?:name|property|itemprop|http-equiv)\s*=\s*["']?(?:{keys})["'\s>]""", tag, re.I) and (
+                    m := re.search(r"""content\s*=\s*["']([^"']+)""", tag, re.I)) and (day := _day(m[1])):
+                out[name] = day
+                break
+        if name not in out and (m := re.search(rf"""["']date{'Published' if name == 'published' else 'Modified'}["']\s*:\s*["']([^"']+)""", html)):
+            if day := _day(m[1]):
+                out[name] = day
+    if not out:
+        times = {d for t in re.findall(r"""<time\b[^>]*datetime\s*=\s*["']([^"']+)""", html, re.I) if (d := _day(t))}
+        if len(times) == 1:  # several are a list of posts or releases: they do not date the page
+            out["published"] = times.pop()
+    return out
+
+
+def dated(dates: dict | str | None) -> str:
+    """"published 2024-03-11, 21 months ago" (the newest date counts for the age), "" when nothing is known."""
+    if isinstance(dates, str):
+        dates = {"published": dates} if dates else {}
+    dates = dict(dates or {})
+    if dates.get("updated") and dates.get("published", "") >= dates["updated"]:
+        del dates["updated"]
+    if not dates:
+        return ""
+    old = (datetime.date.today() - datetime.date.fromisoformat(max(dates.values()))).days
+    age = "today" if old < 1 else f"{old} days ago" if old < 45 else f"{round(old / 30.4)} months ago" if old < 700 else f"{old / 365.25:.0f} years ago"
+    return ", ".join(f"{k} {dates[k]}" for k in ("published", "updated") if k in dates) + f", {age}"
 
 
 def structured_data(html: str) -> str:
@@ -690,10 +744,24 @@ def compact_json(text: str) -> str:
     return json.dumps(prune(data), ensure_ascii=False, separators=(",", ":"))
 
 
+def is_local(url: str) -> bool:
+    """An address of this computer or its network: the model's own site, which changes between two reads."""
+    host = (urlparse(url).hostname or "").lower()
+    return host in ("localhost", "0.0.0.0", "::1") or host.endswith((".localhost", ".local", ".test")) or \
+        re.match(r"(127|10|192\.168|172\.(1[6-9]|2\d|3[01]))\.", host) is not None
+
+
 def is_blocked(status: int, text: str) -> bool:
     head = text[:4000]
-    return status in (401, 403, 429, 503) and bool(BLOCK_MARKERS.search(head)) or \
-        (len(text) < 3000 and bool(BLOCK_MARKERS.search(head)))
+    if status in (401, 403, 429, 503):
+        return bool(BLOCK_MARKERS.search(head))
+    if len(text) >= 3000:
+        return False
+    # a short page that answered: only what it SHOWS counts, and a sign-in form loading reCAPTCHA is a page (finding 1300)
+    shown = re.sub(r"<(script|style|noscript)\b.*?</\1>|<[^>]+>", " ", head, flags=re.S | re.I)
+    # the bare words "captcha" / "access denied" on a page that answered prove nothing (an article about captchas, a sign-in
+    # form loading reCAPTCHA: findings 1152, 1300); a challenge page says more than that word
+    return bool({m[0].lower() for m in BLOCK_MARKERS.finditer(shown)} - {"captcha", "access denied"})
 
 
 class _WarmBrowser:
@@ -841,9 +909,7 @@ def _page_get(url: str):
 
 
 def _page_put(url: str, entry: tuple) -> None:
-    host = (urlparse(url).hostname or "").lower()
-    if host in ("localhost", "0.0.0.0", "::1") or host.endswith((".localhost", ".local", ".test")) or \
-            re.match(r"(127|10|192\.168|172\.(1[6-9]|2\d|3[01]))\.", host):
+    if is_local(url):
         return  # the model's own server changes between two reads: always read it live
     _PAGES.pop(url, None)
     _PAGES[url] = (time.monotonic(), entry)
@@ -866,10 +932,10 @@ async def _cached_page(url: str, max_chars: int, query: str, start_index: int) -
         text, title = await read_doc_bytes(content, name, query, max(max_chars, 6000))
         return {"ok": bool(text.strip()), "url": final, "title": title or name, "text": text, "via": "document",
                 "status": status, "blocked": False, "cached": True}
-    _, status, content, title, via = entry
+    _, status, content, title, via, dates = entry
     end = start_index + max_chars
     return {"ok": True, "url": url, "status": status, "title": title, "text": content[start_index:end], "via": via,
-            "next_index": end if end < len(content) else None, "blocked": False, "cached": True}
+            "next_index": end if end < len(content) else None, "blocked": False, "cached": True, "dates": dates}
 
 
 async def fetch(url: str, max_chars: int = 8000, query: str = "", start_index: int = 0) -> dict:
@@ -927,11 +993,16 @@ async def fetch(url: str, max_chars: int = 8000, query: str = "", start_index: i
                 return {"ok": bool(text.strip()), "url": str(r.url), "title": title or name, "text": text, "via": "document",
                         "status": status, "blocked": False}
             if "html" not in ctype and "xml" not in ctype and ctype:
-                text = r.text if ctype.startswith("text") or "json" in ctype else ""
+                text = r.text if ctype.startswith("text") or re.search(r"json|javascript|ecmascript|yaml|toml|graphql|\bsql|x-sh\b|x-httpd-php|x-www-form", ctype) else ""
+                if not text and "octet-stream" in ctype and r.content and b"\x00" not in r.content[:8192]:
+                    try:  # a server that knows no type for .yaml/.cfg says octet-stream; valid UTF-8 without NUL bytes is text (finding 1153)
+                        text = r.content.decode("utf-8")
+                    except UnicodeDecodeError:
+                        pass
                 if "json" in ctype and len(text) > 3000 and status < 400:
                     text = compact_json(text)
-                err_text = (f"HTTP {status}: {text[:300]}" if status >= 400 else
-                            "" if text else f"Binary content ({ctype}); not readable as text")
+                err_text = (f"HTTP {status}: {text[:2000]}" if status >= 400 else
+                            "" if text else f"HTTP {status}: the answer is empty" if not r.content else f"Binary content ({ctype}); not readable as text")
                 if status in (403, 429) and "api.github.com" in url:
                     err_text += (" (GitHub API limit without a token: 60 requests per hour. Get the whole repository "
                                  "in one step instead: git clone, or fetch_url the ZIP https://github.com/<owner>/<repo>"
@@ -946,6 +1017,12 @@ async def fetch(url: str, max_chars: int = 8000, query: str = "", start_index: i
     else:
         err = ""
     title, text = html_to_text(html) if html else ("", "")
+    if is_local(url) and html and (status >= 400 or is_blocked(status, html)):
+        # the site under work: its error page says what is wrong (it was thrown away for "missing or refused" and looked for in the web archive, 2026-12-26)
+        if status >= 400:
+            return {"ok": False, "url": url, "status": status, "error": f"HTTP {status}\n{text[:max_chars]}"}
+        return {"ok": True, "url": url, "status": status, "title": title, "text": text[start_index:start_index + max_chars], "via": via, "blocked": False,
+                "next_index": start_index + max_chars if start_index + max_chars < len(text) else None}
     # Thin, script-built or blocked pages: try a real browser render once. A short page that is simply short
     # (plain HTML, no app shell) or a plain HTTP error is not re-rendered: that cost 1-3 s for nothing.
     if not html or is_blocked(status, html) or (len(text) < 400 and status < 400 and _js_built(html)):
@@ -986,17 +1063,17 @@ async def fetch(url: str, max_chars: int = 8000, query: str = "", start_index: i
                          "say the site could not be read."}
     if not text or status >= 400:
         return {"ok": False, "url": url, "status": status,
-                "error": f"HTTP {status}: the page is missing or refused" if status >= 400
+                "error": f"HTTP {status}: the page is missing or refused" + (f". It says: {text[:1000]}" if text else "") if status >= 400
                          else err or f"No readable content (HTTP {status})"}
-    facts = structured_data(html)
+    facts, dates = structured_data(html), page_dates(html)
     meta = re.search(r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']{40,400})', html, re.I)
     head = (f"[Structured data]\n{facts}\n\n" if facts else "") + (f"{unescape(meta.group(1))}\n\n" if meta else "")
     content = head + text
     if status < 400:
-        _page_put(url, ("page", status, content, title, via))
+        _page_put(url, ("page", status, content, title, via, dates))
     end = start_index + max_chars
     return {"ok": status < 400, "url": url, "status": status, "title": title, "text": content[start_index:end], "via": via,
-            "next_index": end if end < len(content) else None, "blocked": False}
+            "next_index": end if end < len(content) else None, "blocked": False, "dates": dates}
 
 
 MIN_SOURCE_CHARS = 300  # a page with less readable text is a stub, a parked domain or a cookie wall, not a source
@@ -1050,12 +1127,20 @@ def _by_weight(results: list[dict], terms: set[str]) -> tuple[list[dict], list[d
 
 
 async def research(query: str, sources: int = 4, deadline: float | None = None, claimed: set | None = None,
-                   report: dict | None = None) -> dict:
+                   report: dict | None = None, first: str = "") -> dict:
     """Search, then read the top sources in parallel; returns excerpts with their URLs. Sources are spread over
     different sites (one page per site first), stubs and blocked pages are skipped and replaced by the next
     results, and reading stops at a deadline with whatever arrived. claimed: the addresses this task has already read
-    or is reading (shared by parallel calls) - they are not read again, and the ones read here are added."""
-    results, engines = await search(query, limit=10, report=report)
+    or is reading (shared by parallel calls) - they are not read again, and the ones read here are added.
+    first: the same question without the names only the model's memory gave (web_tools.todays_query); it is searched at the
+    same time, its pages lead and the pages to read are weighed by it."""
+    if first:
+        (results, engines), (own, more) = await asyncio.gather(search(first, limit=10, report=report), search(query, limit=10))
+        have = {_canon(r["url"]) for r in results}
+        results = results[:7] + [r for r in own if _canon(r["url"]) not in have][:3] if results else own
+        engines, query = list(dict.fromkeys([*engines, *more])), first
+    else:
+        results, engines = await search(query, limit=10, report=report)
     blocked, pages, failed = [], [], []
     # Documents (PDF, Office, OpenDocument, CSV) are sources too: their passages about the question come with page numbers.
     candidates = [r for r in results if not re.search(r"\.(zip|rar|7z|exe|msi|dmg|iso)(\?|$)", r["url"], re.I)]
@@ -1108,6 +1193,7 @@ async def research(query: str, sources: int = 4, deadline: float | None = None, 
                 f = t.result() if not t.exception() else {"ok": False, "error": str(t.exception())}
                 if f.get("ok") and len(f.get("text", "")) >= MIN_SOURCE_CHARS and len(pages) < sources:
                     pages.append({"url": r["url"], "title": f.get("title") or r["title"], "excerpt": f["text"],
+                                  "dates": f.get("dates") or r.get("date") or "",
                                   "rank": queue.index(r)})
                 else:
                     (blocked if f.get("blocked") else failed).append(r["url"])

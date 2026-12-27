@@ -84,6 +84,20 @@ def remove(session_id: str) -> None:
 APP_DIRS = (SESSION + "/", ".aiiq/")  # the app's own folders inside a work folder
 
 
+def hide_own(root: Path, path=None) -> None:
+    """On Windows a dot does not hide a folder: a lead tidying up the finished work saw .aiiq and .doc-sources in its listing and deleted them,
+    backups included (2026-12-26). They get the hidden mark Explorer and Get-ChildItem respect; elsewhere the dot does it."""
+    if os.name != "nt":
+        return
+    import ctypes
+    for d in {Path(root) / ".aiiq", Path(root) / SESSION, Path(root) / ".doc-sources", *([(Path(root) / str(path)).parent / ".doc-sources"] if path else [])}:
+        try:
+            if d.is_dir() and not (had := d.stat().st_file_attributes) & 2:
+                ctypes.windll.kernel32.SetFileAttributesW(str(d), had | 2)
+        except (OSError, ValueError):
+            pass
+
+
 def git_exclude(root: Path) -> bool:
     """When the work folder is inside a git repository, the app's own folders (.session/ with the chat record and
     ledger, .aiiq/ with scripts and backups) are listed in that repository's .git/info/exclude: a local list that is

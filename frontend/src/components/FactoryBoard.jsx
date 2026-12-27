@@ -85,12 +85,19 @@ function FactoryBoard({ todos, live }) {
   const [dbOpen, setDbOpen] = useState(false);
   const [starting, setStarting] = useState(false);
   const [startErr, setStartErr] = useState("");
+  const [opened, setOpened] = useState(false); // the app stands open in the emulator's window
   const done = (todos || []).filter((x) => x.status === "completed").length;
   const mobile = !!todos?.some((x) => String(x.stage || "").startsWith("m_"));
+  const tick = useStore((s) => s.serversTick); // a server started or stopped: the preview's state changes with it
+  // The answer of the chat that was open before came last and switched this board's buttons off (2026-12-24): only the
+  // newest question counts, and it is asked again when the task ends (its last files, its server) or a server changes.
   useEffect(() => {
-    if (!sid) return;
-    api.get(`/api/sessions/${sid}/factory${mobile ? "?kind=app" : ""}`).then(setInfo).catch(() => {});
-  }, [sid, done, mobile]);
+    if (!sid) return undefined;
+    let mine = true;
+    api.get(`/api/sessions/${sid}/factory${mobile ? "?kind=app" : ""}`).then((r) => mine && setInfo(r)).catch(() => {});
+    return () => { mine = false; };
+  }, [sid, done, mobile, live, tick]);
+  useEffect(() => { setInfo(null); setStartErr(""); setOpened(false); setStarting(false); }, [sid]);
   if (!todos?.length) return null;
   const total = todos.length;
   const pct = Math.round((done / total) * 100);
@@ -100,6 +107,7 @@ function FactoryBoard({ todos, live }) {
     return {
       name: key ? t(`factory_s_${key}`) : x.content,
       sub: key ? t(`factory_s_${key}_d`) : "",
+      who: x.who || [],
       label: t(x.status === "completed" ? "factory_done" : x.status === "in_progress" ? (live ? "factory_running" : "factory_stopped") : "factory_waiting"),
       status: x.status === "in_progress" && !live ? "pending" : x.status,
     };
@@ -130,6 +138,12 @@ function FactoryBoard({ todos, live }) {
                     <span className={`block truncate text-[13.5px] font-medium ${r.status === "pending" ? "text-muted" : ""}`}>{r.name}</span>
                     {r.sub && <span className="block truncate text-[11.5px] text-subtle">{r.sub}</span>}
                   </span>
+                  {r.who.length > 0 && (
+                    <span className="flex max-w-[45%] shrink-0 flex-wrap justify-end gap-1" title={r.who.map((w) => `${w.name} · ${w.model}`).join("\n")}>
+                      {r.who.slice(0, 3).map((w) => <span key={w.name} className="max-w-[120px] truncate rounded-full bg-hover px-2 py-0.5 text-[11px] font-medium text-muted">{w.name}</span>)}
+                      {r.who.length > 3 && <span className="rounded-full bg-hover px-2 py-0.5 text-[11px] text-subtle">+{r.who.length - 3}</span>}
+                    </span>
+                  )}
                   <span className={`shrink-0 text-[11.5px] ${x.status === "completed" ? "text-ok" : x.status === "in_progress" && live ? "text-accent" : "text-subtle"}`}>{r.label}</span>
                 </li>
               );
@@ -141,8 +155,8 @@ function FactoryBoard({ todos, live }) {
                 hint={info?.apk?.endsWith(".apk") ? t("factory_run_device_hint") : t("factory_none_yet")}
                 disabled={starting || live || !info?.apk?.endsWith(".apk")}
                 onClick={async () => {
-                  setStarting(true); setStartErr("");
-                  try { await api.post(`/api/sessions/${sid}/factory/start?kind=app`); }
+                  setStarting(true); setStartErr(""); setOpened(false);
+                  try { await api.post(`/api/sessions/${sid}/factory/start?kind=app`); setOpened(true); }
                   catch (e) { setStartErr(e.message); }
                   finally { setStarting(false); }
                 }} />
@@ -160,7 +174,7 @@ function FactoryBoard({ todos, live }) {
               onClick={async () => {
                 if (info.preview) return st.browse({ url: cleanUrl(info.preview) });
                 // the task's server is gone (temporary, or the app restarted): start the app with its own run command
-                setStarting(true);
+                setStarting(true); setStartErr("");
                 try {
                   const r = await api.post(`/api/sessions/${sid}/factory/start`);
                   setInfo({ ...info, preview: r.url, start: "" });
@@ -179,6 +193,11 @@ function FactoryBoard({ todos, live }) {
             <Action icon={Package} label={t("factory_package")} hint={info?.package || t("factory_none_yet")} disabled={!info?.package}
               onClick={() => st.openFile(info.package)} />
           </div>}
+          {mobile && (starting || opened) && (
+            <p className={`mx-4 mb-3 flex items-center gap-2 rounded-lg px-3 py-2 text-[12px] ${opened ? "bg-ok/10 text-ok" : "bg-accent-soft text-accent"}`}>
+              {opened ? <Check size={14} className="shrink-0" /> : <Smartphone size={14} className="shrink-0 animate-pulse" />}{t(opened ? "factory_device_open" : "factory_device_starting")}
+            </p>
+          )}
           {startErr && <p className="mx-4 mb-3 whitespace-pre-wrap rounded-lg bg-red-500/10 px-3 py-2 font-mono text-[11.5px] text-red-600">{startErr}</p>}
         </>
       )}

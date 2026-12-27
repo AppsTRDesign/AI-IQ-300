@@ -203,6 +203,9 @@ def record(session_id: str, root: Path, *, request: str, answer: str, status: st
 
 def _record(session_id: str, root: Path, *, request: str, answer: str, status: str, steps: list, files: list,
             commands: list, todos: list, model: str = "") -> dict:
+    # the file open in the editor is the app's note to the model, not what the user asked (finding 1410: "devam et [Open in the
+    # user's editor: docs/ARCHITECTURE.md]" stood as the task's request)
+    request = re.sub(r"\s*\[Open in the user's editor: [^\]\n]*\]", "", request or "").strip()
     led = load(session_id)
     n = int(led.get("tasks") or 0) + 1
     now = time.strftime("%Y-%m-%d %H:%M")
@@ -263,7 +266,8 @@ def _record(session_id: str, root: Path, *, request: str, answer: str, status: s
         vers.pop(key, None)
         if v["status"] in ("FAILED", "UNVERIFIED"):
             vers[key] = {"status": v["status"], "tool": d.get("tool"), "codes": list(v.get("codes") or [])[:6],
-                         "task": n, "at": now}
+                         "task": n, "at": now, **({"file": True} if d.get("path") else {})}
+    vers = {k: r for k, r in vers.items() if not r.get("file") or _size(root, k) is not None}  # a deleted file has nothing left to confirm
     vers = dict(list(vers.items())[-MAX_FILES:])
     made = dict(led.get("files") or {})
     for rel in dict.fromkeys(files or []):
@@ -400,10 +404,17 @@ def live_servers(session_id: str) -> list[str]:
                 continue
             addr = next(iter(re.findall(r"https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?[^\s'\"]*",
                                         "\n".join(list(getattr(p, "tail", []) or [])))), "")
-            out.append(f"{p.id}: {data(' '.join(p.argv), 80)}" + (f" -> {data(addr, 80)}" if addr else ""))
+            out.append(f"{p.id}: {data(p.label or ' '.join(p.argv), 80)}" + (f" -> {data(addr, 80)}" if addr else ""))
         return out[:6]
     except Exception:  # noqa: BLE001
         return []
+
+
+def _stopped(session_id: str) -> bool:
+    """The chat's checkpoint holds an unfinished task: its record goes with the request."""
+    from .continuity import _load_checkpoint
+    state = _load_checkpoint(session_id) or {}
+    return state.get("status") not in (None, "ok", "running")
 
 
 def view(session_id: str, lean: bool = False) -> str:
@@ -435,7 +446,9 @@ def view(session_id: str, lean: bool = False) -> str:
     fails = (led.get("failures") or [])[-(2 if lean else 4):]
     if fails:
         lines.append("- Recent failures: " + " | ".join(f"{f['tool']} (task {f['task']}): {data(f['error'], 120)}" for f in fails))
-    if led.get("open"):
+    # a task that stopped hands its own exact list on (continuity.resume_note, standing): the older one here said "Plan, Design still open"
+    # beside "3 of 8 done" in the same message (2026-12-26)
+    if led.get("open") and str(((led.get("task_log") or [{}])[-1]).get("status") or "ok") == "ok" and not _stopped(session_id):
         lines.append("- Left open: " + "; ".join(data(o, 120) for o in led["open"][:5]))
     docs = list((led.get("documents") or {}).items())[-(4 if lean else 8):]
     if docs:  # the verdict of each generated document (not every generated file is a document as asked)
@@ -448,7 +461,7 @@ def view(session_id: str, lean: bool = False) -> str:
             f"{path_data(p)} {v.get('status')} ({', '.join(v.get('codes') or [])[:80]})" for p, v in vers))
     for t in (led.get("task_log") or [])[-(2 if lean else 4):]:
         lines.append(f"- Task {t['n']} ({t['at']}, {t['status']}): {data(t['request'], 100)} -> {data(t['answer'], 120)}")
-    if (cur := led.get("current")) and not is_running(cur):  # a task that never reached its end (the app stopped)
+    if (cur := led.get("current")) and not is_running(cur) and not _stopped(session_id):  # a task that never reached its end (the app stopped)
         lines.append(f"- Interrupted task ({cur.get('at')}, the app stopped before it finished): "
                      f"{data(cur.get('request'), 100)}; files written: "
                      + (", ".join(path_data(f) for f in (cur.get("files") or [])[-8:]) or "none")

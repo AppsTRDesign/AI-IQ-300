@@ -6,7 +6,7 @@ import { formatPercent } from "../../lib/fileTypes";
 import { langName } from "../../lib/voices";
 import { Button } from "../ui";
 import Select from "../Select";
-import { Card, Col, Cols } from "./parts";
+import { Card, Page } from "./parts";
 
 // Settings page: Languages. What is installed, and adding one by machine translation. Which one the app uses is chosen
 // in Settings > General.
@@ -76,8 +76,8 @@ export default function LanguagesTab() {
   }, [langs, active]);
 
   return (
-    <Cols>
-      <Col><Card title={t("installed_languages")} desc={t("lang_pick_desc")}
+    <Page>
+      <Card title={t("installed_languages")} desc={t("lang_pick_desc")}
         action={<Button onClick={() => useStore.setState({ settingsTab: "general" })}><Palette size={14} /> {t("lang_pick_btn")}</Button>}>
         {langs.map((l) => (
           <div key={l.code} className="flex min-h-[46px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 @md:px-5">
@@ -92,8 +92,8 @@ export default function LanguagesTab() {
               className="rounded-md p-1 text-subtle hover:text-danger disabled:opacity-40"><Trash2 size={14} /></button>}
           </div>
         ))}
-      </Card></Col>
-      <Col><Card title={t("add_language")} desc={t("add_language_desc")}>
+      </Card>
+<Card title={t("add_language")} desc={t("add_language_desc")}>
         <div className="flex gap-2 px-4 py-4 @md:px-5">
           <div className="min-w-0 flex-1"><Select value={code} onChange={setCode} options={options} searchable placeholder={t("lang_choose")} disabled={busy} /></div>
           <Button variant="primary" className="shrink-0" disabled={busy || !code} onClick={() => start(code, langName(code, true))}>
@@ -117,7 +117,7 @@ export default function LanguagesTab() {
             {job.error && <div className="text-xs text-danger">{job.error}</div>}
           </div>
         )}
-      </Card></Col>
-    </Cols>
+      </Card>
+    </Page>
   );
 }

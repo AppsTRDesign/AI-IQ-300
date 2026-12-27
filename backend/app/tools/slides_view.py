@@ -52,10 +52,13 @@ def _runs(tf, default_pt: float) -> list[dict]:
     paras = []
     for p in tf.paragraphs:
         runs = []
+        breaks = [i for i, e in enumerate(x for x in p._p if x.tag.endswith(("}r", "}br"))) if e.tag.endswith("}br")]
         for r in p.runs:
             f = r.font
             runs.append({"t": r.text, "b": bool(f.bold), "i": bool(f.italic),
                          "pt": round(f.size.pt, 1) if f.size else None, "c": _rgb(f.color) if f.color else None})
+        for i in breaks:  # a line break inside the paragraph, in its place among the runs (it was dropped: finding 1396)
+            runs.insert(i, {"t": "\n", "b": False, "i": False, "pt": None, "c": None})
         if not runs and not p.text:
             paras.append({"runs": [], "empty": True})
             continue

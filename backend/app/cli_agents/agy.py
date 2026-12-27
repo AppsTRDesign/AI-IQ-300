@@ -23,6 +23,19 @@ from .base import NO_WINDOW, CliAgent, _brief, _remove
 _OWN_MCP = re.compile(r"/\.gemini/antigravity-cli/mcp/", re.I)
 
 AGY_EFFORTS = ["low", "medium", "high", "xhigh", "max"]
+_LEVELED = re.compile(rf"(.+)-({'|'.join(AGY_EFFORTS)})")
+
+
+def with_level(model: str, effort: str) -> tuple[str, str]:
+    """The model and the effort of one run. Most ids carry their level ("gemini-4-hydrogen-medium"), and agy refuses to start when
+    --effort says another one: two of six members fell at 0 steps in a real team run (2026-12-26). The same model of the wanted
+    level is taken when the account has it; else the chosen model stays as it is."""
+    if not (m := _LEVELED.fullmatch(model or "")) or not effort:
+        return model, effort
+    from .. import external_agents
+    have = {x.get("id") for x in (external_agents.cached().get("agy") or {}).get("models") or []}
+    other = f"{m[1]}-{effort}"
+    return (other if other in have else model), ""
 
 
 def agy_models(text: str) -> list[dict]:
@@ -36,6 +49,10 @@ def agy_models(text: str) -> list[dict]:
         mid, label = mid.strip().strip("`"), label.strip()
         if re.fullmatch(r"[\w.:/-]{3,80}", mid):  # "gemini-4-hydrogen-high<TAB>Gemini 4 Hydrogen (High)"
             out.append({"id": mid, "name": (label or mid)[:80], "efforts": AGY_EFFORTS})
+    ids = {m["id"] for m in out}
+    for m in out:  # a leveled id takes the levels its model has in the list
+        if hit := _LEVELED.fullmatch(m["id"]):
+            m["efforts"] = [e for e in AGY_EFFORTS if f"{hit[1]}-{e}" in ids]
     return out
 
 
@@ -103,6 +120,7 @@ class Agy(CliAgent):
     def sub_argv(self, path, prompt, cwd, write, model, effort, out_file, structured=False, bridge=None):
         from .. import agent_bridge
         # structured: stream-json (2026-12-17), so a team card counts its tool steps live (json: only the end)
+        model, effort = with_level(model, effort)
         argv = [path, "-p", prompt if write else READ_NOTE + prompt, "--output-format", "stream-json" if structured else "text"]
         if write:
             argv += ["--dangerously-skip-permissions"]
@@ -137,6 +155,8 @@ class Agy(CliAgent):
                 if su.get("step_type") == "tool":
                     if _OWN_MCP.search(json.dumps((su.get("tool_info") or {}).get("parameters") or {}).replace("\\\\", "/")):
                         return ""
+                    if su.get("tool_name") == "call_mcp_tool" and not (su.get("tool_info") or {}).get("parameters"):
+                        return ""  # it says no more than that: the app's bridge shows the call with its name (agent_tools)
                     return "tool: " + _brief(su.get("tool_name"), (su.get("tool_info") or {}).get("parameters"))
                 return ""
             ev = {**(ev.get("result") or {}), "conversation_id": acc.get("session") or ""}
@@ -145,13 +165,14 @@ class Agy(CliAgent):
         acc["usage"], acc["session"] = ev.get("usage") or {}, ev.get("conversation_id") or ""
         text = str(ev.get("response") or "")
         if str(ev.get("status") or "SUCCESS").upper() != "SUCCESS":
-            acc["error"] = text or str(ev.get("status"))
+            acc["error"] = text or str(ev.get("error") or ev.get("status"))  # its reason stands in "error": the team only heard "ERROR"
             return "[error] " + acc["error"]
         acc["text"] = text
         return text
 
     def main_argv(self, path, model, effort, mode, cwd, bridge, resume, system):
         from .. import agent_bridge
+        model, effort = with_level(model, effort)
         argv = [path, "-p", "--output-format", "stream-json"]  # the prompt is inserted right after -p
         if mode == "full":
             argv += ["--dangerously-skip-permissions"]
@@ -224,7 +245,7 @@ class Agy(CliAgent):
                 except ValueError:
                     pass
                 label = path or str(params.get("CommandLine") or params.get("command") or params.get("Url") or
-                                    params.get("Query") or name)
+                                    params.get("Query") or " · ".join(str(params[k]) for k in ("ServerName", "ToolName") if params.get(k)) or name)
                 kind = "file" if "write" in name or "edit" in name or "replace" in name else \
                     "read" if "view" in name or "read" in name else \
                     TOOL_TITLES["run"] if "command" in name else "browser" if name.startswith("browser") else "mcp"

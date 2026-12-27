@@ -71,7 +71,7 @@ async def test_repeat_guard_until_gradle_change(ctx):
     argv = [sys.executable, str(script), "assembleDebug"]
     first = (await TOOLS["run"].fn(ctx, {"argv": argv}, ""))
     assert not first.ok and "category: plugin" in first.output
-    assert "Unchanged plugin" in (await TOOLS["run"].fn(ctx, {"argv": argv}, "")).output
+    assert "category: plugin" in (await TOOLS["run"].fn(ctx, {"argv": argv}, "")).output  # it runs again: the cause may lie outside the project
     (ctx.root / "build.gradle").write_text("plugins {}")
     assert "category: plugin" in (await TOOLS["run"].fn(ctx, {"argv": argv}, "")).output
 

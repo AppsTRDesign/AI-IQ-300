@@ -3,6 +3,7 @@ or when settings.cloud_fallback is explicitly enabled (and the switch is reporte
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 import os
 import re
@@ -52,11 +53,31 @@ def get_provider(name: str, require_enabled: bool = True) -> Provider:
     return cls(name, cfg, Capabilities(streaming=cfg.get("streaming", True)))
 
 
+# A server's words for "this model takes no pictures here" (vLLM: "multimodal processing is not enabled")
+IMAGE_REJECT = re.compile(r"multi-?modal|\bimages?\b|image_url|vision|content safety screening", re.I)
+# Not about one picture (too large, a broken file): the address takes none at all
+NO_IMAGES = re.compile(r"multi-?modal.{0,60}(not|disabled)|(not|n't) (support|accept|enable)\w*.{0,40}(image|vision|multi-?modal)"
+                       r"|(image|vision)\w*.{0,40}(not|n't) (support|accept|enable)|content safety screening", re.I | re.S)
+_REFUSES: dict[str, float] = {}  # model -> until when it is asked no picture
+
+
+def note_refused(model_id: str, error: str) -> None:
+    """Its address refused a picture: every task of the next while knows, instead of each one asking and being refused."""
+    if NO_IMAGES.search(error or ""):
+        _REFUSES[model_id] = time.time() + (900 if "temporar" in error.lower() or "content safety" in error.lower() else 86400)
+
+
+def refuses_images(model_id: str) -> bool:
+    return _REFUSES.get(model_id, 0) > time.time()
+
+
 def supports_images(model_id: str) -> bool:
     """The user's profile first, then what the provider's API reported for the model (Ollama capabilities,
     OpenRouter modalities...), and only then the name."""
     if (v := profile(model_id).get("vision")) in ("on", "off"):
         return v == "on"
+    if refuses_images(model_id):
+        return False
     cached = _INFO_CACHE.get(model_id)
     if cached and cached[1].get("vision") is not None:
         return bool(cached[1]["vision"])
@@ -86,6 +107,19 @@ GEMINI_BUDGET = {"off": 0, "low": 1024, "medium": 8192, "high": 24576}
 
 
 def effort_spec(model_id: str, m: dict, settings: dict | None = None) -> dict:
+    """_effort_spec with the level that is used while the user has chosen none ("effort_auto", for the menus)."""
+    spec = _effort_spec(model_id, m, settings)
+    if len(spec["efforts"]) > 1 and spec["effort_via"] == "api":
+        from . import families
+        # a model of this computer that cannot stop thinking: its lowest level, as the others plan once and then act. At its
+        # own default gpt-oss 20B argued with itself for 150 s over one search box (2026-12-24).
+        fixed = is_local(model_id) and families.think_fixed(split_model_id(model_id)[1])
+        if (auto := "low" if fixed else families.resolve_id(model_id).get("run_effort")) in spec["efforts"]:
+            spec["effort_auto"] = auto
+    return spec
+
+
+def _effort_spec(model_id: str, m: dict, settings: dict | None = None) -> dict:
     """{"efforts": supported levels, "effort_via": "api" | "prompt" | None} for a model, from its provider kind,
     address and the capabilities its API reported (m: list entry or context info)."""
     try:
@@ -95,38 +129,37 @@ def effort_spec(model_id: str, m: dict, settings: dict | None = None) -> dict:
     cfg = (settings or load_settings())["providers"].get(pname) or {}
     kind, url, name, thinking = cfg.get("kind", pname), (cfg.get("base_url") or "").lower(), model.lower(), m.get("thinking")
     api = lambda levels: {"efforts": levels, "effort_via": "api"}  # noqa: E731
+    from . import families
+    own = m.get("effort_values") or []  # the server's own list for this very model
     if kind == "ollama":
+        if own:
+            return api([v for v in ("off", "on") if v in own and not (v == "on" and set(own) - {"on", "off"})] + [v for v in own if v not in ("off", "on")])
         if "gpt-oss" in name:
             return api(["low", "medium", "high"])  # Ollama: think="low"|"medium"|"high" for gpt-oss
         if thinking:
             return api(["off", "on"])  # other thinking models: think on / off only
     elif kind == "llamacpp" or cfg.get("colibri"):  # the switches of the model's own template
-        from . import families
         if thinking:
             return api([v for v in families.effort_levels(model_id) if v != "max" or kind == "llamacpp"] or ["off", "on"])
     elif kind == "anthropic" and thinking:
-        return api(["off", "low", "medium", "high"])  # extended thinking budget
-    elif kind == "gemini" and (thinking or re.search(r"gemini-(2\.5|[3-9])", name)):
-        return api((["off"] if "flash" in name else []) + ["low", "medium", "high"])  # thinkingBudget
+        from .providers import claude_gen
+        gen = claude_gen(model)
+        return {**api(([] if gen == "always_on" else ["off"]) + ["low", "medium", "high"] + {"legacy": [], "4.6": ["max"]}.get(gen, ["xhigh", "max"])),
+                **({"effort_auto": "low"} if gen == "always_on" else {})}
+    elif kind == "gemini" and (levels := families.host_levels("generativelanguage.googleapis.com", name)):
+        return api(levels)
     elif kind == "openai":
-        if "generativelanguage.googleapis.com" in url and (thinking or re.search(r"gemini-(2\.5|[3-9])", name)):
-            # Gemini's OpenAI-compatible reasoning_effort ("none" turns thinking off on Flash models)
-            return api((["off"] if "flash" in name else []) + ["low", "medium", "high"])
-        if "openrouter" in url and thinking:
-            return api(["off", "minimal", "low", "medium", "high"])  # OpenRouter reasoning.effort
-        if "api.openai.com" in url and re.search(r"(^|/)gpt-6", name):
-            return api(["low", "medium", "high", "xhigh"])  # F20: always reasons, no "none"
-        if "api.openai.com" in url and (g := re.search(r"(^|/)gpt-5\.(\d+)", name)) and int(g.group(2)) >= 2:
-            return api(["low", "medium", "high", "xhigh"])  # F20: GPT-5.2+ add xhigh (values differ per generation)
-        if "api.openai.com" in url and re.search(r"(^|/)(o[134]|gpt-5)", name):
-            return api((["minimal"] if "gpt-5" in name else []) + ["low", "medium", "high"])  # reasoning_effort
+        if levels := families.host_levels(url, name):
+            return api(levels)
+        if "openrouter" in url and thinking:  # its listing names each model's levels ("none" = it can be switched off)
+            own = own or families.OPENROUTER.get(model) or ["none", "minimal", "low", "medium", "high"]
+            return api((["off"] if "none" in own else []) + [v for v in own if v != "none"])
         if "gpt-oss" in name and thinking is not False:
             return api(["low", "medium", "high"])
-        from . import families
-        if m.get("effort_values"):
+        if own:
             # F27: the server's own list for this model (EVREN /v1/models/{id} capabilities.reasoning_effort)
-            vals = [v for v in m["effort_values"] if v not in ("none", "off")]
-            return api((["off"] if not families.always_thinks(name) else []) + vals)
+            vals = [v for v in own if v not in ("none", "off")]
+            return api((["off"] if {"none", "off"} & set(own) or not families.always_thinks(name) else []) + vals)
         levels = families.effort_levels(m.get("id") or name)
         if levels and (pname == "evren" or "evren" in url or "ssyz.org.tr" in url or "integrate.api.nvidia.com" in url
                     or cfg.get("template_kwargs")):
@@ -160,6 +193,8 @@ def with_profile(model_id: str, m: dict, profiles: dict | None = None) -> dict:
     """Model info (list entry or context info) with the profile's capability overrides applied."""
     p = (profiles.get(model_id) or {}) if profiles is not None else profile(model_id)
     m = {**m, "can_think": m.get("can_think", m.get("thinking"))}  # the API's own answer, before any override
+    if refuses_images(model_id):
+        m["vision"] = False
     if not p:
         return m
     for k in ("vision", "thinking"):
@@ -184,11 +219,12 @@ def profile_opts(model_id: str, opts: dict) -> dict:
         opts.setdefault(k, v)
     if p.get("max_tokens"):
         opts.setdefault("max_tokens", p["max_tokens"])
-    if p.get("thinking") in ("on", "off"):
+    asked = opts.get("effort")  # by the caller (a person of the office, an automation's step): it wins over the model's own setting
+    if p.get("thinking") in ("on", "off") and not (asked and asked != "off"):
         opts.setdefault("think", p["thinking"] == "on")
     if p.get("streaming") in ("on", "off"):
         opts.setdefault("stream", p["streaming"] == "on")
-    if p.get("effort"):
+    if p.get("effort") and not opts.get("no_think") and opts.get("think") is not False:  # switched off is off, whatever level is kept for later
         opts.setdefault("effort", p["effort"])
     return opts
 
@@ -277,21 +313,23 @@ def note_silent(model_id: str) -> None:
     _silent_save()
 
 
-def first_token_limit(model_id: str, setting: float) -> float:
+def first_token_limit(model_id: str, setting: float, tokens: int = 0) -> float:
     """Plan 18 (2026-12-09): the wait for a cloud model's first token follows its own measured waits - 3 x the 95th
     percentile of its last 30 (at least 60 s, at most the setting) - instead of a fixed 300 s, and a request right
     after one that stayed silent waits at most 90 s (the live test waited 3 x 300 s for a provider that never
-    answered). Until 5 waits are measured, the setting."""
+    answered). Until 5 waits are measured, the setting. tokens: the request's size. The waits come mostly from short requests, and
+    a 155,000-token one was cut off after 30 s and read by the provider all over again (2026-12-26): reading takes its own time."""
     limit = setting
     waits = sorted(_FIRST_WAITS.get(model_id) or [])
     if len(waits) >= 5:
         p95 = waits[min(len(waits) - 1, int(len(waits) * 0.95))]
-        limit = min(setting, max(60.0, p95 * 3))
+        # 15 waits known: a model that always begins within 1-4 s is not waited for 60 s (a team sat twice 60 s, finding 538)
+        limit = min(setting, max(30.0 if len(waits) >= 15 else 60.0, p95 * 3))
     elif not waits:
         limit = min(setting, 180.0)  # never answered here yet: the slowest first word measured was 69 s (2026-12-22)
     if silent(model_id):
         limit = min(limit, 90.0)
-    return limit
+    return min(setting, limit + max(0, tokens - 20_000) / 1500)
 
 
 def stall_floor() -> float:
@@ -346,7 +384,8 @@ async def _heartbeat(gen: AsyncIterator[dict], name: str, max_silence: float | N
                     # Mid-answer it is a stalled stream (what was written is kept and continued), not a busy provider
                     raise ProviderError("stalled" if started else "timeout", f"{name}: no data for {int(idle)} s "
                                         f"({'stalled mid-answer' if started else 'no first token'}; limit {int(limit)} s"
-                                        + (", from this stream's own pace)" if paced else " in Settings > Agent and security)"))
+                                        + (", from this stream's own pace)" if paced else ", from this model's own answers so far)" if not started and first_silence and limit < silence_limits(False)[0] else
+                                           " in Settings > Agent and security)"))
                 yield {"type": "idle", "seconds": int(idle),
                        "keepalive": int(time.monotonic() - last_ping) if last_ping else None}
                 continue
@@ -452,7 +491,8 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
         # API provider, so this router had none for them ("Unknown provider: claude-code", 2026-12-16). A chat turn
         # with them never comes here (agents/external_main.py), and the app's tool schemas do not apply to them.
         try:
-            res = await external_agents.ask(ext[0], ext[1], messages, cancel)
+            side = opts.get("no_think") or opts.get("think") is False
+            res = await external_agents.ask(ext[0], ext[1], messages, cancel, effort="off" if side else str(opts.get("effort") or ""))
         except RuntimeError as e:
             raise ProviderError("cli_error", str(e)) from None
         u = res.get("usage") or {}
@@ -465,14 +505,20 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
     if "num_ctx" not in opts and (n := load_settings()["context"]["num_ctx"].get(model_id)):
         opts["num_ctx"] = n
     profile_opts(model_id, opts)
-    if effort := opts.pop("effort", None):
+    effort = opts.pop("effort", None)
+    if not effort and opts.get("think") is False and not opts.get("no_think"):
+        effort = "off"  # switched off in the model's settings: the same road
+    if effort:
+        from . import families
         spec = await context_info(model_id)  # cached
+        if effort == "off":
+            opts["think"] = False  # a model that cannot stop thinking gets its lowest level (families.no_reasoning)
+        effort = effort if effort == "off" and effort not in (spec.get("efforts") or []) else families.nearest(effort, spec.get("efforts") or [])
         if effort not in (spec.get("efforts") or []):
-            pass  # a level the model does not support (e.g. after switching models) is ignored
+            if effort == "off" and spec.get("effort_via") == "prompt":
+                messages = with_effort_prompt(messages, "low", model_id)  # no switch at this address: at least it is told
         elif spec.get("effort_via") == "api":
             opts["effort"] = effort
-            if effort == "off":
-                opts["think"] = False
         elif effort in EFFORT_PROMPT:  # no API control: say it in the system prompt
             messages = with_effort_prompt(messages, effort, model_id)
     hide_thinking = opts.get("think") is False  # profile: thinking off (also hides it if the API still sends some)
@@ -504,7 +550,7 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
             usage.mark_sent(pname, model)
         first, mid = silence_limits(bool(prov.cfg.get("local")))
         if first and not prov.cfg.get("local"):
-            first = first_token_limit(model_id, first)
+            first = first_token_limit(model_id, first, sum(len(str(m.get("content") or "")) for m in messages) // 4)
         if lane == "side":
             for _ in range(180):  # waits while a task streams on this provider (90 s at most)
                 if not _MAIN_ACTIVE.get(pname):
@@ -540,6 +586,8 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
                 _MAIN_ACTIVE[pname] = max(0, _MAIN_ACTIVE.get(pname, 1) - 1)
         usage.record(model_id, tokens["input"], tokens["output"])  # quota windows (5 h / week)
     except ProviderError as e:
+        if any(m.get("images") for m in messages):
+            note_refused(model_id, str(e))
         if e.code == "timeout" and "no first token" in str(e):
             note_silent(model_id)  # plan 18: the next try of this model waits 90 s at most
         if e.code == "rate_limit" and prov is not None:
@@ -548,7 +596,7 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
                 usage.note_rate_limit(f"{pname}:free" if free else pname, rpm, model=model)
             if not e.retry_at and not prov.cfg.get("local"):
                 # the server did not say when: wait once until the per-minute window has room (usage.window_free_at)
-                e.retry_at = usage.window_free_at(f"{pname}:free" if free else pname, model)
+                e.retry_at = usage.window_free_at(f"{pname}:free" if free else pname, model, rpm)
                 e.guessed = bool(e.retry_at)  # our own estimate, not the server: no reason to switch models
         if e.code == "model_retired" and prov is not None and not retired_retry:
             # The provider retired this model for new users and usually names the successor ("Please update your
@@ -579,9 +627,13 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
             async for evt in stream_chat(model_id, messages, {**fixed, "lane": lane}, cancel, on_fallback):
                 yield evt
             return
-        if e.code in ("overloaded", "rate_limit"):
+        # a picture question the provider has no room for says nothing about the model's text work: one 503 for a look at the
+        # pages and the user's next task began on another model than the chosen one (2026-12-25)
+        eyes_only = e.code in ("overloaded", "unavailable") and any(isinstance(m, dict) and m.get("images") for m in messages)
+        if e.code in ("overloaded", "rate_limit") and not eyes_only:
             provider_busy(pname)
-        usage.fail(model_id, e.code, str(e), usage.reset_hint(prov.base_url) if prov else None)
+        if not eyes_only:
+            usage.fail(model_id, e.code, str(e), usage.reset_hint(prov.base_url) if prov else None)
         fb = fallback()
         # The fallback model (Settings > Models) answers when the chosen provider cannot be reached or is
         # overloaded; quota, key and request errors are the user's to fix and are reported instead. Not in the middle of
@@ -638,24 +690,30 @@ async def ping(model_id: str, timeout: float = 20.0) -> dict:
 
 
 async def complete(model_id: str, messages: list[dict], opts: dict | None = None,
-                   cancel: asyncio.Event | None = None, meter: dict | None = None) -> str:
+                   cancel: asyncio.Event | None = None, meter: dict | None = None, within: float | None = None) -> str:
     """One-shot text (summaries, language fixes, delegated answers): reasoning the model wrote inline (<think>,
     harmony analysis channel, a lone </think>) is removed, so it never ends up in a summary or an answer.
     meter: filled with the request's input / output tokens when the provider reports them and the time to the first
-    token (first_ms)."""
+    token (first_ms).
+    within: seconds; what is written by then is the answer (TimeoutError only when that is next to nothing)."""
     from ..agents.stream_parser import StreamSplitter
     parts: list[str] = []
     t0 = time.monotonic()
-    async for e in stream_chat(model_id, messages, opts, cancel):
-        if meter is not None and "first_ms" not in meter and e["type"] in ("text", "thinking"):
-            meter["first_ms"] = round((time.monotonic() - t0) * 1000, 1)
-        if e["type"] == "text":
-            parts.append(e["text"])
-        elif e["type"] == "usage" and meter is not None:
-            meter["input"] = e.get("input") or meter.get("input") or 0
-            meter["output"] = e.get("output") or meter.get("output") or 0
-            meter["cached"] = e.get("cached") or meter.get("cached") or 0
-            meter["prefill_ms"] = e.get("prompt_eval_duration") or meter.get("prefill_ms") or 0
+    try:
+        async with asyncio.timeout(within):
+            async for e in stream_chat(model_id, messages, opts, cancel):
+                if meter is not None and "first_ms" not in meter and e["type"] in ("text", "thinking"):
+                    meter["first_ms"] = round((time.monotonic() - t0) * 1000, 1)
+                if e["type"] == "text":
+                    parts.append(e["text"])
+                elif e["type"] == "usage" and meter is not None:
+                    meter["input"] = e.get("input") or meter.get("input") or 0
+                    meter["output"] = e.get("output") or meter.get("output") or 0
+                    meter["cached"] = e.get("cached") or meter.get("cached") or 0
+                    meter["prefill_ms"] = e.get("prompt_eval_duration") or meter.get("prefill_ms") or 0
+    except TimeoutError:
+        if len("".join(parts).strip()) < 40:
+            raise
     raw = "".join(parts)
     sp = StreamSplitter()
     out: list[str] = []
@@ -877,7 +935,7 @@ async def context_info(model_id: str) -> dict:
         "rewind": local and not info.get("hybrid"),
         "family": __import__("app.llm.families", fromlist=["family"]).family(model)[0]})
     return {**out, **effort_spec(model_id, {**out, "thinking": info.get("thinking"),
-                                        **({"effort_values": info.get("effort_values")} if local else {})})}
+                                        "effort_values": info.get("effort_values")})}
 
 
 def native_tools(model_id: str, info: dict) -> bool:
@@ -899,80 +957,34 @@ def native_tools(model_id: str, info: dict) -> bool:
         # Local servers (Ollama) send a native tool call only when the whole call is generated: a page written by a
         # CPU model was 5-10 minutes of silence (nothing visible, everything lost on a drop). The text protocol streams
         # the file as it is written (live progress, resumable). Model profile "native" turns function calling back on.
-        return False
-    # F9 (benchmark 2026-12-10): "native calls work" and "the provider streams a call's arguments" are two questions.
-    # A family whose own call dialect bleeds into the text protocol (Qwen3-Coder XML: Nemotron 3/3.5, Qwen3.5+, Qwen4,
-    # Qwen3-Coder) gets native calls also where the arguments arrive whole at the end (NVIDIA, measured: both Nemotron
-    # models answered finish_reason=tool_calls). The silence while such a call is written is allowed by the stall rule
-    # (it only paces streams whose arguments were arriving), and the provider's own request cap still applies.
-    pref = forced != "tags" and families.prefers_native(split_model_id(model_id)[1])
-    if forced != "native" and not pref and not streams_tool_args(model_id):
-        # Otherwise native function calling only where the provider is known to stream a call's arguments live
-        # (EVREN, first-party APIs). Anywhere else a long file written as a native call is minutes of silence,
-        # invisible to the user and lost whole on any break. The text protocol streams every file as it is written.
-        return False
-    learned_off = model_id in _NO_NATIVE_TOOLS or f"{pname}:*" in _NO_NATIVE_TOOLS
-    # X1 (FINDINGS2 §A, 2026-12-11): a listing's `tools: false` no longer switches function calling off. EVREN's
-    # /v1/models/auto says tools:false; AI IQ trusted it and sent no `tools` field, and the router sent every such
-    # request (119 of 119) to qwen3-vl-30b, while Cline and Roo Code, which always send `tools`, got the flash model.
-    # Only the provider's real answer counts: a rejection of function calling is learned (disable_native_tools,
-    # failed=True) and the text protocol takes over from then on.
-    return (prov.native_tools
-            and (not learned_off or (pref and model_id not in _NO_NATIVE_TOOLS_FAILED)))
+        # A family that writes its own call form whatever it is told gets its function calling here too (gpt-oss).
+        return families.native_local(split_model_id(model_id)[1])
+    # Everywhere else the model is spoken to in its own call form, the one it was trained on. Until 2026-12-26 a provider that
+    # sends a call's arguments only at the end, or a mere rate limit after a long silence, moved the model (and every other of
+    # that provider, also in later tasks) to the text protocol so that a file could be watched while it is written: the prompt
+    # grew from 28K to 63K characters and from then on edits came malformed. A look at the stream is not worth a weaker model.
+    # Only the provider's own refusal of function calling changes the form (disable_native_tools).
+    # X1 (FINDINGS2 §A, 2026-12-11): a listing's `tools: false` is no refusal. EVREN's /v1/models/auto says tools:false; the app
+    # trusted it and every request (119 of 119) went to qwen3-vl-30b, while programs that always send `tools` got the flash model.
+    return prov.native_tools and model_id not in _NO_NATIVE_TOOLS
 
 
-_NO_NATIVE_TOOLS_FAILED: set[str] = set()  # native calls really failed (rejected, or a silent call lost) this session
-
-
-def disable_native_tools(model_id: str, persist: bool = False, failed: bool = False) -> None:
-    """persist: remembered across restarts (data/stream_tools.json) - for providers that send a native tool call
-    only when it is complete, so every later task starts with the streamed text protocol instead of first losing
-    a minute (or a whole file) to a silent call."""
-    if persist and streams_tool_args(model_id):
-        persist = False  # its provider streams tool calls: a silence was a pause, not a call sent only at the end
-    if failed:
-        _NO_NATIVE_TOOLS_FAILED.add(model_id)  # also for a native-preferring family (F9): it really did not work
+def disable_native_tools(model_id: str) -> None:
+    """The provider rejected function calling for this model: the text protocol until the app starts again."""
     _NO_NATIVE_TOOLS.add(model_id)
-    if persist:
-        # It is the provider's server that holds a tool call back until it is complete, so every model of it does the
-        # same: all of them start with the streamed text protocol (NVIDIA: Nemotron Ultra was learned, Super then sat
-        # silent for 60 s+ on its first file in the next task).
-        _NO_NATIVE_TOOLS.add(f"{model_id.partition(':')[0]}:*")
-        try:
-            saved = set(json.loads(_STREAM_TOOLS.read_text(encoding="utf-8"))) if _STREAM_TOOLS.exists() else set()
-            add = {model_id, f"{model_id.partition(':')[0]}:*"}
-            if not add <= saved:
-                _STREAM_TOOLS.write_text(json.dumps(sorted(saved | add)), encoding="utf-8")
-        except (OSError, ValueError):
-            pass
 
 
-_STREAM_TOOLS = DATA_DIR / "stream_tools.json"
-try:
-    _NO_NATIVE_TOOLS.update(json.loads(_STREAM_TOOLS.read_text(encoding="utf-8")) if _STREAM_TOOLS.exists() else [])
-except (OSError, ValueError):
-    pass
-
-# Providers seen streaming native tool-call arguments piece by piece (data/streams_args.json). Their silences are
-# pauses on the provider's side (a queue, a preempted request), not a call that is sent only when complete: such a
-# silence is never cut as "the provider sends tool calls at the end", and the protocol is never switched for it.
+# Models seen streaming native tool-call arguments piece by piece (data/streams_args.json). Their silences are pauses on the
+# provider's side (a queue, a preempted request), not a call that is sent only when complete.
 _STREAMS_ARGS_FILE = DATA_DIR / "streams_args.json"
 try:
     _STREAMS_ARGS: set[str] = set(json.loads(_STREAMS_ARGS_FILE.read_text(encoding="utf-8"))) \
         if _STREAMS_ARGS_FILE.exists() else set()
 except (OSError, ValueError):
     _STREAMS_ARGS = set()
-# Measured, not learned: EVREN streams native tool arguments chunk by chunk (2,289 chunks in one file, longest gap
-# 2.7 s). Known from the start, so a fresh install (or a cleaned data/ folder) never treats its pauses as "sends tool
-# calls only at the end" and never moves its models to the text protocol for that.
-_STREAMS_ARGS |= {"evren"}
-# First-party APIs stream a tool call's arguments as they are generated (Anthropic with eager_input_streaming, OpenAI,
-# Gemini's OpenAI endpoint, xAI, DeepSeek, Mistral). Not listed, Claude / GPT / Gemini got the text tag protocol instead
-# of their own function calling: they wrote no calls, said "I cannot do this, approve and I will" or printed the code
-# for the user to run (live, 2026-12-04).
-_STREAMS_ARGS |= {"anthropic", "openai", "gemini", "xai", "deepseek", "mistral"}
-# An older install may have saved one of them as "sends tool calls only at the end": that guess no longer holds.
-_NO_NATIVE_TOOLS -= {m for m in _NO_NATIVE_TOOLS if m.partition(":")[0] in _STREAMS_ARGS}
+# Known from the start: EVREN (measured: 2,289 chunks in one file, longest gap 2.7 s) and the first-party APIs (Anthropic with
+# eager_input_streaming, OpenAI, Gemini's OpenAI endpoint, xAI, DeepSeek, Mistral).
+_ARGS_KNOWN = {"evren", "anthropic", "openai", "gemini", "xai", "deepseek", "mistral"}
 
 
 # A provider that ends every request after a fixed time (NVIDIA's hosted API: ~300 s; a file streaming at 35 tok/s
@@ -1015,21 +1027,17 @@ def request_cap(model_id: str) -> float | None:
 
 
 def streams_tool_args(model_id: str) -> bool:
-    """This provider (any of its models: it is the server's tool parser) streams tool-call arguments."""
-    return model_id.partition(":")[0] in _STREAMS_ARGS
+    """This model's tool-call arguments come piece by piece. One host runs another parser for each model: DeepSeek on NVIDIA streams, Nemotron sends a
+    call only when it is complete, and "nothing has come from the provider, it may be busy" stood there while it wrote a document (2026-12-26)."""
+    return model_id.partition(":")[0] in _ARGS_KNOWN or model_id in _STREAMS_ARGS
 
 
 def mark_streams_tool_args(model_id: str) -> None:
-    pname = model_id.partition(":")[0]
-    if pname in _STREAMS_ARGS:
+    if streams_tool_args(model_id):
         return
-    _STREAMS_ARGS.add(pname)
+    _STREAMS_ARGS.add(model_id)
     try:
         _STREAMS_ARGS_FILE.write_text(json.dumps(sorted(_STREAMS_ARGS)), encoding="utf-8")
-        # Models of this provider that an earlier pause wrongly moved to the text protocol get native calls back.
-        if _STREAM_TOOLS.exists():
-            saved = [m for m in json.loads(_STREAM_TOOLS.read_text(encoding="utf-8")) if m.partition(":")[0] != pname]
-            _STREAM_TOOLS.write_text(json.dumps(saved), encoding="utf-8")
     except (OSError, ValueError):
         pass
 
@@ -1320,9 +1328,7 @@ async def _activate(model_id: str) -> bool | None:
         # loaded with 17.2 GB free). Selecting the model never loads it then; the task start says the same.
         from ..agents.checks import ui_text
         emit("memory", ui_text(
-            settings.get("language") or "tr", "ai_err_no_ram", "{model} needs at least {need} GB of RAM, and {free} GB is "
-            "available (of {total} GB, after the safety reserve). It was not loaded, to protect the computer. Close "
-            "other programs, or choose a smaller local model or a cloud model.", model=model,
+            settings.get("language") or "tr", "ai_err_no_ram", model=model,
             need=ram.get("need_gb") or ram["weights_gb"], free=ram["free_gb"], total=ram["total_gb"], parallel=ram["parallel"]))
         return
     try:
@@ -1369,24 +1375,39 @@ def multi_settings() -> dict:
 def helper_on(model_id: str | None) -> str:
     """A model chosen in the settings for a job of its own (vision, fallback): its id while its provider is on and has
     its key, else "". The choice itself stays saved. A subscription program (Codex, Claude Code, Antigravity) is none
-    of these: one question to it carries neither a picture nor the app's tools."""
+    of these: it is asked only when nobody else can (visual.seers)."""
     pid = (model_id or "").partition(":")[0]
     return model_id if model_id and usable(pid, load_settings()["providers"].get(pid) or {}) else ""
 
 
 def pool_eyes(model: str) -> list[str]:
-    """The pool models that see pictures, the soonest to answer first, for a cloud model that does not (2026-12-23, finding
-    372: with no vision model chosen nobody looked, while the pool had one). None for a local model: its user's pictures
-    leave this computer only for the vision model they chose themselves."""
-    if not model or is_local(model):
+    """"Automatic": the models that see pictures (their eye icon is on), the soonest to answer first; the pool's before the
+    others of the providers that are switched on. For every main model, a local one too (user decision 2026-12-25: whoever
+    sees looks, so that no model works blind; before, a local one got nobody unless a vision model was chosen)."""
+    if not model:
         return []
-    mine = [m for m in (e["model"] for e in pool()) if m != model and supports_images(m) and availability(m)[0]]
-    return sorted(mine, key=lambda m: modelstats.first_ms(m) or 5000)
+    speed = lambda m: modelstats.first_ms(m) or 5000  # noqa: E731
+    mine = sorted([m for m in (e["model"] for e in pool()) if m != model and supports_images(m) and availability(m)[0]], key=speed)
+    providers = load_settings()["providers"]
+    rest = [f"{pid}:{m['id']}" for pid, (_, data) in list(_MODEL_CACHE.items()) if usable(pid, cfg := providers.get(pid) or {}) and not cfg.get("local")
+            for m in data.get("models", []) if m.get("vision") and supports_images(f"{pid}:{m['id']}")]
+    return mine + sorted([m for m in dict.fromkeys(rest) if m != model and m not in mine and availability(m)[0]], key=speed)[:3]
 
 
-def vision_helper(model: str) -> str:
-    """Who looks at pictures for a model that cannot: the vision model of Settings > Models, else one of the pool."""
-    return helper_on(load_settings().get("vision_model")) or next(iter(pool_eyes(model)), "")
+def eyes(model: str) -> list[str]:
+    """Who looks at a picture a tool made (a screenshot, a PDF page) or was asked about, first choice first: the model of the task
+    when it sees, a local one too (the user's decision, 2026-12-26: "a model that sees checks its own work, only one that cannot asks a
+    helper"), else the vision model of Settings > Models, else whoever sees (pool_eyes). The pages of a site are looked at once, when they
+    are finished, so a model on a processor has a few pictures to read, not one for each step."""
+    own = [model] if model and supports_images(model) else []
+    chosen = helper_on(load_settings().get("vision_model"))
+    return list(dict.fromkeys([*own, *([chosen] if chosen else []), *pool_eyes(model)]))
+
+
+# What a helper is told to write: the request first, so that a cut answer has what was asked
+LOOK = ("Look at this picture for someone who cannot see it. First what the request needs from it, then every visible text "
+        "word for word with its numbers, then in a few short lines the layout, shapes, colours and what else matters. "
+        "No introduction, no formatting, nothing twice.")
 
 
 def fallback() -> str:
@@ -1415,9 +1436,19 @@ def is_local(model_id: str) -> bool:
     return bool(cfg.get("local"))
 
 
+# The members the user picked for one task (Multi-agent mode, the office): inside its team they are the pool, also when a
+# model is not in the saved pool or the pool is off (2026-12-24, user: every active cloud model can be chosen). See team.run_team
+CHOSEN: contextvars.ContextVar[list[str] | None] = contextvars.ContextVar("aiiq_team_choice", default=None)
+
+
 def pool() -> list[dict]:
-    """Enabled cloud pool entries: {model, tags}."""
+    """Enabled cloud pool entries: {model, tags}. Never a local model."""
     ms = multi_settings()
+    if (chosen := CHOSEN.get()) is not None:
+        tags = {e.get("model"): list(e.get("tags") or []) for e in ms.get("pool") or [] if isinstance(e, dict)}
+        known = load_settings()["providers"]
+        return [{"model": m, "tags": tags.get(m, [])} for m in dict.fromkeys(chosen)
+                if (cfg := known.get(m.partition(":")[0])) and not cfg.get("local") and usable(m.partition(":")[0], cfg)]
     if not ms.get("enabled"):
         return []
     providers = load_settings()["providers"]
@@ -1458,6 +1489,8 @@ def find_pool(name: str) -> tuple[str | None, str]:
 def availability(model_id: str) -> tuple[bool, str]:
     """(usable now, reason) from cooldowns and the user's own 5 h / weekly limits."""
     if cd := usage.cooldown(model_id):
+        if cd["code"] in ("model_closed", "plan_required", "auth"):  # no hour of ours opens these
+            return False, {"model_closed": "not open to this account", "plan_required": "needs a paid plan", "auth": "the key is not accepted"}[cd["code"]]
         return False, f"{cd['code']} until {time.strftime('%H:%M', time.localtime(cd['until']))}"
     if win := usage.over_limit(model_id, multi_settings().get("limits") or {}):
         return False, f"{win} limit reached"

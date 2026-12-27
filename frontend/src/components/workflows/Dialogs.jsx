@@ -59,7 +59,7 @@ export function NewDialog({ onClose, onCreate }) {
   );
 }
 
-const OWN = ["ai", "gdrive", "gmail", "gsheet", "notify", "condition", "delay", "reply"];
+const OWN = ["ai", "team", "gdrive", "gmail", "gsheet", "notify", "condition", "delay", "reply"];
 export function Palette({ cat, trigger, onClose, onPick }) {
   const t = useT();
   const [q, setQ] = useState("");

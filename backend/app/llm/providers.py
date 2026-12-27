@@ -118,6 +118,9 @@ def _tools_from(d: dict) -> bool | None:
     return None
 
 
+EFFORT_ORDER = ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+
+
 def _caps_from(d: dict) -> dict:
     """Capabilities as reported by OpenAI-compatible model listings (OpenRouter, EVREN, gateways...)."""
     caps = d.get("capabilities") if isinstance(d.get("capabilities"), dict) else {}
@@ -138,6 +141,9 @@ def _caps_from(d: dict) -> dict:
         out["max_images"] = v
     if isinstance(eff := caps.get("reasoning_effort"), dict) and eff.get("values"):
         out["effort_values"] = list(eff["values"])
+    if isinstance(r := d.get("reasoning"), dict) and "mandatory" in r:  # OpenRouter: each model's own levels
+        vals = [str(v) for v in r.get("supported_efforts") or []]
+        out["effort_values"] = sorted(vals, key=EFFORT_ORDER.index) if vals and set(vals) <= set(EFFORT_ORDER) else ["on"] if r["mandatory"] else ["none", "on"]
     return out
 
 
@@ -159,6 +165,14 @@ def _args(raw: Any) -> dict:
                 return v
         except json.JSONDecodeError:
             pass
+    if isinstance(raw, str) and raw.rstrip().endswith("}"):  # whole, with one slip in it (a key without its quote, a bracket too many)
+        from ..tools import softjson
+        try:
+            v = softjson.read(raw, whole=True)
+            if isinstance(v, dict):
+                return v
+        except ValueError as e:
+            return {"_raw": raw, "_why": str(e).rsplit(": line ", 1)[0]}
     return {"_raw": raw}
 
 
@@ -589,7 +603,10 @@ class OllamaProvider(Provider):
         learn_model(f"{self.name}:{model}", d.get("template") or "", d.get("details"), d.get("model_info"))
         from .memguard import kv_per_token
         mi = d.get("model_info") or {}
-        return {"context": ctx, "default_ctx": int(m.group(1)) if m else None,
+        own = (d.get("thinking") or {}).get("values") if isinstance(d.get("thinking"), dict) else None
+        own = ["off" if v is False else "on" if v is True else str(v) for v in own] if isinstance(own, list) else None
+        OLLAMA_LEVELS[(self.base_url, model)] = own or []
+        return {"context": ctx, "effort_values": own, "default_ctx": int(m.group(1)) if m else None,
                 "kv_per_token": kv_per_token(mi),
                 # B12: a hybrid (recurrent + attention) model: Ollama keeps only its latest state and cannot go back
                 # to where an earlier request ended (qwen35moe: *.ssm.*, *.full_attention_interval)
@@ -607,6 +624,20 @@ class OllamaProvider(Provider):
     async def unload(self, model: str) -> None:
         async with pooled(timeout=30) as c:
             await c.post(f"{self.base_url}/api/generate", json={"model": model, "keep_alive": 0})
+
+    async def fresh(self, model: str) -> None:
+        """Unload the model and wait until its memory is back: the next request loads it anew. After an error of its own the
+        server went on with a broken cache, and every later request ended in one repeated token (2026-12-24)."""
+        import psutil
+        async with pooled(timeout=httpx.Timeout(60, connect=5)) as c:
+            await c.post(f"{self.base_url}/api/generate", json={"model": model, "keep_alive": 0})
+        last = 0
+        for _ in range(30):
+            await asyncio.sleep(1)
+            now = psutil.virtual_memory().available
+            if last and abs(now - last) < 64 * 2**20:
+                break
+            last = now
 
     async def load(self, model: str, num_ctx: int | None) -> None:
         # H3: the model file is read into the page cache first (in order, once), so the load reads memory
@@ -659,21 +690,39 @@ class OllamaProvider(Provider):
                       "options": options, "keep_alive": keep_alive()}
         if "think" in opts:  # model profile: thinking on / off
             body["think"] = opts["think"]
-        if e := opts.get("effort"):  # effort: a model with levels takes its own word for it, the others on / off
-            if e not in ("off", "on"):
+        if opts.get("no_think"):  # a side call or a step right after a finished plan (finding 518: it was not sent here)
+            body["think"] = False
+        elif e := opts.get("effort"):  # effort: a model with levels takes its own word for it, the others on / off
+            if e not in ("off", "on") and e not in OLLAMA_LEVELS.get((self.base_url, model), ()):
                 # Ollama hands the word to the model's template: "medium" ended every request to Qwen4 (low / high only)
                 # with HTTP 500 "Unexpected reasoning effort" (measured 2026-12-22)
                 from . import families
                 e = families.effort_switch(families.family(model)[1], e).get("reasoning_effort") or e
             body["think"] = False if e == "off" else True if e == "on" else e
+        if body.get("think") in (False, True):
+            from . import families
+            if families.think_fixed(model):  # "off" is no level of it: the lowest one; "on" is its own default
+                body.pop("think")
+                if not (opts.get("think") is True or opts.get("effort") == "on"):
+                    body["think"] = "low"
         if opts.get("tools"):
             body["tools"] = [{"type": "function", "function": t} for t in opts["tools"]]
         if opts.get("json") and not opts.get("tools"):
             body["format"] = "json"  # constrained decoding: a workflow draft is one JSON object (big test 2026-12-08)
         said, thought = [], False
+        own = None
+        from . import families, harmony
+        if (families.dialect(model) == "harmony" and "format" not in body and body["stream"]
+                and not self.base_url.startswith("https://ollama.com") and not any(m.get("images") for m in messages)):
+            # the model's own format, written and read by the app (see harmony.py); its stream is the plain words
+            asked = body.get("think")  # nothing chosen: "low" here, the same as effort_spec shows in the menu
+            level = asked if asked in ("low", "medium", "high") else "medium" if opts.get("effort") == "on" or opts.get("think") is True else "low"
+            own = harmony.Reader()
+            text = harmony.prompt(messages, opts.get("tools"), level)
+            body = {"model": model, "prompt": text, "raw": True, "stream": True, "options": options, "keep_alive": body["keep_alive"]}
         try:
             async with pooled(timeout=TIMEOUT) as c, \
-                    c.stream("POST", f"{self.base_url}/api/chat", json=body, headers=self.headers()) as r:
+                    c.stream("POST", f"{self.base_url}/api/{'generate' if own else 'chat'}", json=body, headers=self.headers()) as r:
                 await _raise_for(r, self.name)
                 async for line in r.aiter_lines():
                     if not line.strip():
@@ -684,6 +733,12 @@ class OllamaProvider(Provider):
                         continue  # a cut line never ends the task with an internal error
                     if d.get("error"):
                         raise ProviderError(classify_error(400, d["error"]) if "tool" in d["error"] else stream_error(d["error"]).code, d["error"])
+                    if own:
+                        for evt in own.feed(d.get("response") or "") + (own.end(d.get("done_reason") or "") if d.get("done") else []):
+                            thought = thought or evt["type"] == "thinking"
+                            if evt["type"] == "text":
+                                said.append(evt["text"])
+                            yield evt
                     msg = d.get("message", {})
                     if t := msg.get("thinking"):
                         thought = True
@@ -696,7 +751,7 @@ class OllamaProvider(Provider):
                         yield {"type": "tool_call", "id": call.get("id") or uuid.uuid4().hex[:12],
                                "name": fn.get("name", ""), "arguments": _args(fn.get("arguments"))}
                     if d.get("done"):
-                        if d.get("done_reason") == "length":
+                        if d.get("done_reason") == "length" and not own:
                             # The output limit (num_predict) or the end of the window stopped the model mid-answer:
                             # reported like a cloud provider's finish_reason "length", so the task keeps what was
                             # written and continues it instead of taking a cut answer or a half file as finished.
@@ -706,7 +761,7 @@ class OllamaProvider(Provider):
                         n = d.get("prompt_eval_count")
                         if n and await _ollama_counts_all(self.base_url):
                             # the whole prompt; the part reused from the cache is told by _ollama_cached
-                            hit = _ollama_cached(model, int(n), (d.get("prompt_eval_duration") or 0) / 1e9, _prompt_text(body),
+                            hit = int(d["prompt_eval_cached_count"]) if d.get("prompt_eval_cached_count") is not None else _ollama_cached(model, int(n), (d.get("prompt_eval_duration") or 0) / 1e9, body["prompt"] if own else _prompt_text(body),
                                                  times.get("load_duration", 0), "" if thought else "".join(said))
                             yield {"type": "usage", "input": n, "output": d.get("eval_count"), "cached": hit, **times}
                         else:
@@ -725,6 +780,7 @@ JSON_MODE_HOSTS = ("api.openai.com", "integrate.api.nvidia.com", "openrouter.ai"
                    "api.fireworks.ai")
 
 
+OLLAMA_LEVELS: dict[tuple[str, str], list[str]] = {}  # (Ollama address, model) -> the levels Ollama itself names for it
 LMS_THINK_OFF: dict[tuple[str, str], bool] = {}  # (LM Studio address, model) -> its thinking can be switched off
 
 
@@ -774,6 +830,9 @@ class OpenAICompatProvider(Provider):
             for k, v in infer_caps(m["id"]).items():
                 if caps.get(k) is None:
                     caps[k] = v
+            if "openrouter" in self.base_url and caps.get("effort_values"):
+                from .families import OPENROUTER
+                OPENROUTER[m["id"]] = caps["effort_values"]
             told = {k: v for k, v in own.get(m["id"], {}).items() if k in ("context", "tools", "vision", "thinking", "effort_values") and v is not None}
             out.append({"id": m["id"], "context": _ctx_from(m), **caps, **told})
         return out or await super().list_models()
@@ -1112,13 +1171,21 @@ class OpenAICompatProvider(Provider):
         off = opts.get("no_think") or opts.get("think") is False or opts.get("effort") == "off"
         # the level: the user's, else the one real runs showed to be enough for this family (families.run_effort)
         level = opts.get("effort") or (None if off else fam["run_effort"])
-        if level and level not in ("on", "off") and (sw := families.effort_switch(fam, level)):
+        host = families.host_effort(self.base_url, model, "off" if off else level or "on") if off or level or opts.get("think") else None
+        if level and level not in ("on", "off") and "openrouter" not in self.base_url and (sw := families.effort_switch(fam, level)):
             level = sw.get("reasoning_effort") or level  # the model's own word for it (Kimi K3 has no "medium")
-        if e := level:  # reasoning effort: OpenRouter's reasoning object, else OpenAI's field
+        if host is None and off and "gpt-oss" in model.lower() and "openrouter" not in self.base_url:
+            host = {"reasoning_effort": "low"}  # it always thinks: its lowest level
+        if host is not None:  # this provider documents its own field for it
+            body.update(host)
+        elif "openrouter" in self.base_url and off:
+            # a model that cannot stop thinking takes its lowest level: "enabled": false is an error for it
+            own = families.OPENROUTER.get(model) or []
+            low = next((v for v in EFFORT_ORDER[1:] if v in own), "")
+            body["reasoning"] = {"enabled": False} if not own or "none" in own else {"effort": low} if low else {"enabled": True}
+        elif e := level:  # reasoning effort: OpenRouter's reasoning object, else OpenAI's field
             if "openrouter" in self.base_url:
-                body["reasoning"] = {"enabled": False} if e == "off" else {"effort": e}
-            elif e == "off" and "generativelanguage.googleapis.com" in self.base_url:
-                body["reasoning_effort"] = "none"  # Gemini: thinking off (Flash models)
+                body["reasoning"] = {"enabled": True} if e == "on" else {"effort": e}
             elif e not in ("off", "on"):
                 body["reasoning_effort"] = e
         elif "think" in opts:  # model profile: OpenRouter's reasoning switch, else the OpenAI reasoning_effort field
@@ -1128,15 +1195,14 @@ class OpenAICompatProvider(Provider):
                 body["reasoning_effort"] = "medium"
         if opts.get("tools"):
             body["tools"] = [{"type": "function", "function": t} for t in opts["tools"]]
-        if off and "api.cerebras.ai" in self.base_url:
-            body["reasoning_effort"] = "none"  # Cerebras: "none" turns reasoning off (disable_reasoning was removed)
         if opts.get("tools") and "api.groq.com" in self.base_url and re.search(r"qwen", model, re.I):
             # Groq: with tools a reasoning model's format must be parsed or hidden ("raw" is a 400). Only its Qwen
             # reasoning models take the field (gpt-oss uses include_reasoning, other models reject it).
             body["reasoning_format"] = "hidden" if off else "parsed"
         if (sw := _thinking_switch(self.base_url, model, opts)) is not None:
             body.update(sw)
-            body.pop("reasoning_effort", None)  # Kimi K2.x / GLM take their own switch, not this field (Kimi docs)
+            if not {"low", "high"} & set(families.host_levels(self.base_url, model) or ()):
+                body.pop("reasoning_effort", None)  # Kimi K2.x / GLM take their own switch, not this field (Kimi docs)
         if off and self.local and LMS_THINK_OFF.get((self.base_url, model)):
             body["reasoning_effort"] = "none"  # LM Studio: its switch; it does not read chat_template_kwargs (measured)
         # vLLM / SGLang / NIM servers read chat_template_kwargs; a self-hosted one is marked so in its provider settings
@@ -1359,7 +1425,7 @@ class OpenAICompatProvider(Provider):
                             # The arguments stop mid-JSON: the output limit cut the call (finish_reason "length") or
                             # the stream ended early. Running it would write a broken file: report it instead.
                             yield {"type": "truncated", "name": slot["name"], "chars": len(slot["args"]),
-                                   "reason": finish or "cut"}
+                                   "reason": finish or "cut", **({"broken": args["_why"]} if args.get("_why") and finish != "length" else {})}
                             continue
                         yield {"type": "tool_call", "id": slot["id"] or uuid.uuid4().hex[:12], "name": slot["name"],
                                "arguments": args, **({"extra": slot["extra"]} if slot["extra"] else {})}
@@ -1381,7 +1447,7 @@ def _thinking_switch(base_url: str, model: str, opts: dict) -> dict | None:
     choice made). Kimi K2.5/K2.6 and Z.ai GLM: thinking={"type": ...}. kimi-k2-thinking cannot turn it off, Kimi
     K3 uses reasoning_effort, GLM-5.3 rejects "disabled" - nothing is sent for those."""
     off = opts.get("no_think") or opts.get("think") is False or opts.get("effort") == "off"
-    on = opts.get("think") is True or opts.get("effort") in ("low", "medium", "high")
+    on = opts.get("think") is True or opts.get("effort") not in (None, "", "off")  # xhigh / max too
     if not (off or on):
         return None
     m = model.lower()
@@ -1390,7 +1456,7 @@ def _thinking_switch(base_url: str, model: str, opts: dict) -> dict | None:
             return {"thinking": {"type": "disabled" if off else "enabled"}}
         return None
     if "api.z.ai" in base_url or "bigmodel.cn" in base_url:
-        if off and re.search(r"glm-5\.3", m):
+        if off and re.search(r"glm-(5\.[3-9]|[6-9])", m):
             return None
         return {"thinking": {"type": "disabled" if off else "enabled"}}
     if "dashscope" in base_url or "aliyuncs.com" in base_url:
@@ -1496,10 +1562,10 @@ def _mistral_ids(msgs: list[dict]) -> list[dict]:
 def claude_gen(model: str) -> str:
     """Which thinking / sampling rules a Claude model follows:
     legacy (before 4.6: budget_tokens, temperature), 4.6 (adaptive, temperature still allowed), new (4.7+: adaptive,
-    no sampling params), between_tools (Sonnet 5.5: off = between_tools), always_on (Opus 5.5, Fable, Mythos: thinking
+    no sampling params), between_tools (Sonnet 5.5: off = between_tools), always_on (Opus 5.5+, Sonnet 5.6+, Fable, Mythos: thinking
     cannot be turned off)."""
     m = (model or "").lower().split("/")[-1]
-    if re.search(r"fable|mythos|opus-5-5", m):
+    if re.search(r"fable|mythos|opus-5-[5-9]|sonnet-5-[6-9]|(opus|sonnet)-[6-9]", m):  # 5.6: "disabled" is an error (finding 519)
         return "always_on"
     if "sonnet-5-5" in m:
         return "between_tools"
@@ -1764,8 +1830,13 @@ class GeminiProvider(Provider):
         body: dict = {"contents": contents}
         gen = {k: v for k, v in (("temperature", opts.get("temperature")), ("maxOutputTokens", opts.get("max_tokens")))
                if v is not None}
-        if (e := opts.get("effort")) in ("off", "low", "medium", "high"):
-            gen["thinkingConfig"] = {"thinkingBudget": {"off": 0, "low": 1024, "medium": 8192, "high": 24576}[e]}
+        from . import families
+        e = "off" if opts.get("no_think") or opts.get("think") is False else opts.get("effort")
+        levels = families.host_levels("generativelanguage.googleapis.com", model) or []
+        if e and e != "on" and (e := families.nearest(e, levels)):
+            # Gemini 3 and later name a level, 2.5 takes a budget (2.5 Pro cannot go below 128)
+            gen["thinkingConfig"] = {"thinkingBudget": {"off": 0, "low": 1024, "medium": 8192, "high": 24576}[e]} \
+                if "gemini-2.5" in model else {"thinkingLevel": e}
         if gen:
             body["generationConfig"] = gen
         if system:

@@ -4,16 +4,18 @@ the second source, downloaded into the working folder and resized, so a page sho
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import io
 import re
+import time
 from pathlib import Path
 
 import httpx
 
 from ..config import get_secret
 from . import services
+from .web import HONEST_UA as UA  # Wikimedia answers 403 to a program that does not say where it comes from (its robot policy; seen 2026-12-25)
 
-UA = "AI-IQ-300/0.12 (local assistant; image search)"
 MAX_W = 1600
 
 
@@ -65,6 +67,30 @@ async def _english(q: str) -> str:
         return q
 
 
+_TROUBLE: contextvars.ContextVar[list[str]] = contextvars.ContextVar("stock_trouble", default=[])
+_REST: dict[str, tuple[float, str]] = {}  # a free source that refused: (not asked again before, what it said)
+
+
+def trouble() -> list[str]:
+    """Why the free sources could not be searched in the last find() ([] when they answered): then other words do not help.
+    2026-12-25: Openverse refused for 23 hours and Commons was too busy, and the model was told "no photo found, try other
+    words" four times in a row."""
+    return list(dict.fromkeys(_TROUBLE.get()))
+
+
+def _refused(r: httpx.Response) -> str:
+    """The source answered "too many requests" / "too busy": it rests as long as it says."""
+    name = "Openverse" if "openverse" in r.url.host else "Wikimedia Commons"
+    text = r.text[:600]
+    if r.status_code != 429 and "too-busy" not in text and "ratelimited" not in text:
+        return ""
+    m = re.search(r"available in (\d+) second", text)
+    secs = int(m[1]) if m else int(r.headers["retry-after"]) if r.headers.get("retry-after", "").isdigit() else 60
+    said = "daily limit without a key reached" if secs > 7200 else "too many requests" if r.status_code == 429 else "its search is too busy"
+    _REST[name] = (time.time() + min(secs, 86400), said)
+    return said
+
+
 async def _openverse(c: httpx.AsyncClient, q: str, n: int, wide: bool) -> list[dict]:
     # page_size 20: the most an anonymous request may ask for. The license filter had slipped into this comment, so
     # non-commercial / no-derivatives photos (CC BY-NC-ND) were downloaded for sites.
@@ -73,6 +99,7 @@ async def _openverse(c: httpx.AsyncClient, q: str, n: int, wide: bool) -> list[d
     if wide:
         params["aspect_ratio"] = "wide"
     r = await c.get("https://api.openverse.org/v1/images/", params=params)
+    _refused(r)
     r.raise_for_status()
     return [{"url": x["url"], "title": x.get("title") or q, "author": x.get("creator") or "unknown",
              "license": (("" if x.get("license", "").lower() in ("cc0", "pdm") else "CC ")
@@ -81,13 +108,37 @@ async def _openverse(c: httpx.AsyncClient, q: str, n: int, wide: bool) -> list[d
             for x in r.json().get("results", []) if x.get("url") and (x.get("width") or 1000) >= 800]
 
 
+_COMMONS = "https://commons.wikimedia.org/w/api.php"
+_INFO = {"action": "query", "format": "json", "prop": "imageinfo", "iiprop": "url|extmetadata|size", "iiurlwidth": MAX_W}
+
+
+async def _shelf(c: httpx.AsyncClient, q: str) -> tuple[str, dict]:
+    """The category of Commons with that name and its files: it answers while the search does not."""
+    for name in dict.fromkeys([q, *(x for x in _simpler(q) if " " in x or " " not in q)]):
+        r = await c.get(_COMMONS, params={"action": "query", "format": "json", "list": "allcategories", "acprefix": name[:1].upper() + name[1:].lower(), "acmin": 6, "aclimit": 4})
+        if r.status_code == 200 and (cats := [x["*"] for x in (r.json().get("query") or {}).get("allcategories", [])]):
+            got = await c.get(_COMMONS, params={**_INFO, "generator": "categorymembers", "gcmtitle": f"Category:{cats[0]}", "gcmtype": "file", "gcmlimit": 40})
+            if got.status_code == 200 and (pages := (got.json().get("query") or {}).get("pages")):
+                return cats[0], pages
+    return "", {}
+
+
 async def _commons(c: httpx.AsyncClient, q: str, n: int, wide: bool) -> list[dict]:
-    r = await c.get("https://commons.wikimedia.org/w/api.php", params={
-        "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6, "gsrlimit": max(n * 3, 10),
-        "gsrsearch": f"{q} filetype:bitmap", "prop": "imageinfo", "iiprop": "url|extmetadata|size", "iiurlwidth": MAX_W})
-    r.raise_for_status()
+    cat, pages = "", {}
+    if _REST.get("Commons search", (0, ""))[0] < time.time():
+        r = await c.get(_COMMONS, params={**_INFO, "generator": "search", "gsrnamespace": 6, "gsrlimit": max(n * 3, 10), "gsrsearch": f"{q} filetype:bitmap"})
+        if r.status_code == 200 and "too-busy" in r.text[:300]:
+            _REST["Commons search"] = (time.time() + 90, "")
+        else:
+            _refused(r)
+            r.raise_for_status()
+            pages = (r.json().get("query") or {}).get("pages", {})
+    if not pages:
+        cat, pages = await _shelf(c, q)
+        if not pages and _REST.get("Commons search", (0, ""))[0] > time.time():
+            _TROUBLE.get().append("Wikimedia Commons: its search is too busy")
     out = []
-    for p in (r.json().get("query") or {}).get("pages", {}).values():
+    for p in pages.values():
         ii = (p.get("imageinfo") or [{}])[0]
         meta = ii.get("extmetadata") or {}
         w, h = ii.get("width") or 0, ii.get("height") or 1
@@ -96,7 +147,7 @@ async def _commons(c: httpx.AsyncClient, q: str, n: int, wide: bool) -> list[dic
         author = re.sub(r"<[^>]+>", "", (meta.get("Artist") or {}).get("value", "unknown")).strip()[:80]
         out.append({"url": ii["thumburl"], "title": p.get("title", q).removeprefix("File:"), "author": author,
                     "license": (meta.get("LicenseShortName") or {}).get("value", "see source"),
-                    "source": ii.get("descriptionurl") or ii["thumburl"]})
+                    "source": ii.get("descriptionurl") or ii["thumburl"], "tags": [cat] if cat else [], "shelf": bool(cat)})
     return out
 
 
@@ -117,11 +168,12 @@ async def find(query: str, folder: Path, n: int = 3, wide: bool = True) -> list[
     query ("coffee shop interior, coffee cup, latte art") are searched one by one (together they matched nothing),
     at least one photo each."""
     n = max(1, min(int(n or 3), 8))
+    _TROUBLE.set([])  # the searches below run in tasks of their own and write into this list
     parts = [p.strip() for p in re.split(r"[,;|\n]+|\s+(?:ve|and)\s+", query) if p.strip()]
     if len(parts) > 1:
         each = max(1, n // len(parts))
         found = await asyncio.gather(*(_find_one(p, folder, each, wide) for p in parts[:8]))
-        return [x for group in found for x in group]
+        return [{**x, "subject": p} for p, group in zip(parts, found) for x in group]
     return await _find_one(query, folder, n, wide)
 
 
@@ -299,10 +351,18 @@ async def _search(query: str, folder: Path, n: int, wide: bool, offset: int = 0,
         for source in (_openverse, _commons):
             if len(found) >= n * 2:
                 break
-            try:
-                got = await source(c, query, n, wide)
-            except (httpx.HTTPError, ValueError, KeyError):
+            who = "Openverse" if source is _openverse else "Wikimedia Commons"
+            until, said = _REST.get(who, (0, ""))
+            if until <= time.time():
+                try:
+                    got, said = await source(c, query, n, wide), ""
+                except (httpx.HTTPError, ValueError, KeyError) as e:
+                    said = _REST.get(who, (0, ""))[1] if _REST.get(who, (0, ""))[0] > time.time() else f"{type(e).__name__} {e}"[:120]
+            if said:
+                _TROUBLE.get().append(f"{who}: {said}")
                 continue
+            # A category's files are all of one thing: only when its name says most of what was asked ("hands" for "barista hands" is not it)
+            got = [x for x in got if not x.pop("shelf", False) or _score(x, _words(name or query)) > 0.5]
             # The most relevant first (stable: the engine's own order breaks ties); photos naming none of the
             # query's words are dropped.
             found += sorted((x for x in got if _score(x, words) > 0), key=lambda x: -_score(x, words))

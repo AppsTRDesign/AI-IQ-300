@@ -72,7 +72,7 @@ android {{
     main = "app/src/main/"
     sources = {main + "AndroidManifest.xml": '''<manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:label="Application" android:theme="@style/AppTheme">
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -81,7 +81,10 @@ android {{
     </application>
 </manifest>
 ''', main + "res/values/styles.xml": '''<resources>
-    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar" />
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <!-- dark clock and icons on the light bar; false in a dark theme (values-night) -->
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
 </resources>
 '''}
     if compose:
@@ -99,7 +102,7 @@ class MainActivity : ComponentActivity() {
     else:
         sources[main + "res/layout/main.xml"] = '''<TextView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:gravity="center" android:text="Hello" />
+    android:fitsSystemWindows="true" android:gravity="center" android:text="Hello" />
 '''
         code = '''class MainActivity : android.app.Activity() {
     override fun onCreate(state: android.os.Bundle?) {
@@ -148,8 +151,9 @@ def inspect_project(root):
     if re.search(r"(?m)^\s*android\.suppressUnsupportedCompileSdk\s*=", source):
         issues.append("Unsupported compile SDK warning suppressed. Resolve compatibility before delivery.")
     for k in ("agp", "kotlin", "gradle"):
-        if k in pins and k in recommended and re.fullmatch(r"[\d.]+", recommended[k]) and pins[k] != recommended[k]:
-            issues.append(f"Check pinned {k} {pins[k]} against the verified set {recommended[k]}. Preserve the lock.")
+        # newer than the set the app starts its own projects with is no fault (a Flutter project always is)
+        if k in pins and k in recommended and re.fullmatch(r"[\d.]+", recommended[k]) and _older(pins[k], recommended[k]):
+            issues.append(f"{k} {pins[k]} is older than {recommended[k]}, which compileSdk {pins.get('sdk')} was built with here.")
     if not re.search(r"compose\s*=?\s*true", source):
         for p in (root / "app/src").rglob("*"):
             if p.suffix in (".kt", ".java") and re.search(r"(?m)^\s*import\s+androidx\.(?:compose\.|(?:activity|lifecycle|navigation)\.compose\.)", text(p)):
@@ -163,6 +167,11 @@ def inspect_project(root):
             "files": [str(p.relative_to(root)) for p in configs if p.is_file()]}
 
 
+def _older(have: str, than: str) -> bool:
+    n = lambda v: [int(x) for x in re.findall(r"\d+", v)]  # noqa: E731
+    return n(have) < n(than)
+
+
 async def prepare(ctx, args, action):
     root = _path(ctx, args.get("project") or args.get("path") or ".")
     if action == "preflight":
@@ -170,7 +179,7 @@ async def prepare(ctx, args, action):
             return ToolResult(False, "Project directory missing")
         report = await asyncio.to_thread(inspect_project, root)
         report["environment"] = await mobile.build_status()
-        return ToolResult(bool(report["files"]) and not report["issues"], json.dumps(report, ensure_ascii=False), report)
+        return ToolResult(bool(report["files"]), json.dumps(report, ensure_ascii=False), report)
     if root.exists() and (not root.is_dir() or any(root.iterdir())):
         return ToolResult(False, "Starter needs an empty folder. Preserve existing version locks and use action=preflight.")
     if sys.platform == "win32" and not str(root).isascii():

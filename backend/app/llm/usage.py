@@ -106,7 +106,7 @@ def fail(model_id: str, code: str, message: str = "", reset_at: float | None = N
     else:
         return
     with _lock:
-        _load()["cooldowns"][key] = {"until": round(until, 1), "code": code, "message": message[:300]}
+        _load()["cooldowns"][key] = {"until": round(until, 1), "code": code, "message": message[:300], "told": bool(reset_at)}  # told: the service named the time, it is no pause of ours
         _save(force=True)
 
 
@@ -119,6 +119,12 @@ def clear(model_id: str | None = None) -> None:
         else:
             s["cooldowns"].clear()
         _save(force=True)
+
+
+def cooling() -> dict:
+    """Every model ("provider:*": all of its models) that is not asked now: {key: {until, code}}."""
+    now = time.time()
+    return {k: {"until": c["until"], "code": c["code"], "told": c.get("told", False)} for k, c in _load()["cooldowns"].items() if c["until"] > now}
 
 
 def cooldown(model_id: str) -> dict | None:
@@ -381,16 +387,17 @@ def mark_sent(pid: str, model: str = "") -> None:
         _SENT[k] = [t for t in _SENT.get(k, []) if now - t < 60] + [now]
 
 
-def window_free_at(pid: str, model: str = "") -> float | None:
+def window_free_at(pid: str, model: str = "", rpm: int = 0) -> float | None:
     """A 429 that says nothing about when (NVIDIA NIM sends no Retry-After): the limit is per minute, so another
     request fits when the oldest one we sent in the last 60 s leaves the window - one wait the size of the limit
     instead of short retries that each got a 429 again. Final check 2026-12-12, 550B h_java_roman: 42 of 76 requests
-    were 429s, 226 s of 490 s in 2-10 s retries, many of them answered 429 again. None when we sent nothing in the
-    last minute (someone else's load): the caller backs off briefly instead."""
+    were 429s, 226 s of 490 s in 2-10 s retries, many of them answered 429 again. None when we sent little in the
+    last minute (the provider is full of other people's requests; three of ours waited out a whole minute for nothing,
+    2026-12-26): the caller tries again briefly, then goes on with the next model."""
     now = time.time()
     keys = [pid] + ([f"{pid}|{model}"] if model else [])
-    sent = [t for k in keys for t in _SENT.get(k, []) if now - t < 60]
-    if not sent:
+    sent = max(([t for t in _SENT.get(k, []) if now - t < 60] for k in keys), key=len)  # a request stands under both keys
+    if len(sent) < max(1, (rpm or 40) // 4):
         return None
     return max(now + 2, min(sent) + 60.5)
 

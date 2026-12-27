@@ -40,27 +40,27 @@ def put_config(body: ConfigIn):
     if body.sms is not None:
         prov = str(body.sms.get("provider") or "")
         if prov and prov not in notifier.SMS_PROVIDERS:
-            raise HTTPException(400, "Unknown SMS provider")
+            raise HTTPException(400, {"code": "unknown_item", "message": "Unknown SMS provider"})
         patch["sms"] = {"provider": prov, **{k: str(body.sms.get(k) or "").strip()[:200] for k in ("to", "from", "base")}}
     if body.whatsapp is not None:
         patch["whatsapp"] = {"phone_id": str(body.whatsapp.get("phone_id") or "").strip()[:40]}
     if body.push_contact is not None:
         c = body.push_contact.strip()
         if c and not c.startswith(("mailto:", "https://")):
-            raise HTTPException(400, "The push contact is a mailto: or https:// address")
+            raise HTTPException(400, {"code": "invalid_value", "message": "The push contact is a mailto: or https:// address"})
         patch["push_contact"] = c
     out: dict = {}  # only what changed: two switches flipped at once never write back each other's old value
     if patch:
         out["notify"] = patch
     if body.keep_awake is not None:
         if body.keep_awake not in keepawake.MODES:
-            raise HTTPException(400, "keep_awake is off, runs or timed")
+            raise HTTPException(400, {"code": "invalid_value", "message": "keep_awake is off, runs or timed"})
         out["automation"] = {"keep_awake": body.keep_awake}
     if out:
         save_settings(out)
     for name, value in (body.secrets or {}).items():
         if name not in SECRET_NAMES:
-            raise HTTPException(400, f"Unknown secret {name}")
+            raise HTTPException(400, {"code": "unknown_item", "message": f"Unknown secret {name}"})
         set_secret(name, (value or "").strip() or None)
     keepawake.refresh()
     return get_config()
@@ -75,7 +75,7 @@ class TestIn(BaseModel):
 @router.post("/test")
 async def test(body: TestIn):
     if body.channel not in notifier.CHANNELS:
-        raise HTTPException(400, "Unknown channel")
+        raise HTTPException(400, {"code": "unknown_item", "message": "Unknown channel"})
     from .agents.checks import ui_text
     lang = ui_lang()
     res = await notifier.send(body.title or ui_text(lang, "nt_test_title", "AI IQ 300 test notification"),
@@ -140,7 +140,7 @@ class BellIn(BaseModel):
 @router.put("/chats/{sid}")
 def chat_bell(sid: str, body: BellIn):
     if not sid or len(sid) > 80 or not all(c.isalnum() or c in "-_" for c in sid):
-        raise HTTPException(400, "Bad chat id")
+        raise HTTPException(400, {"code": "unknown_item", "message": "Bad chat id"})
     chats = notifier.set_chat_flag(sid, body.on)
     _changed()  # the same bell in another window
     return {"chats": chats, "channels": notifier.on_channels()}

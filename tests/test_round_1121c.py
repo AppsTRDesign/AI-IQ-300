@@ -34,7 +34,7 @@ def test_started_server_does_not_finish_test_and_fix_item():
     from app.agents.tooling import _auto_todo
     from app.tools.registry import ToolResult
     todos = [{"content": "index.html yaz", "status": "completed"},
-             {"content": "Tarayıcıda test et ve hataları düzelt", "status": "in_progress"}]
+             {"content": "Tarayıcıda test et ve hataları düzelt", "status": "in_progress", "kind": "test", "check": "browser"}]
     run = types.SimpleNamespace(todos=todos, written_names=set(), auto_ticked=0, id="r", events=[], session={})
     import app.agents.tooling as tooling
     old = tooling._emit
@@ -42,7 +42,7 @@ def test_started_server_does_not_finish_test_and_fix_item():
     try:
         _auto_todo(run, "start", {}, ToolResult(True, "process_id=x state=running"))
         assert run.todos[1]["status"] == "in_progress"
-        run.todos = [{"content": "Sunucuyu başlat", "status": "in_progress"}, {"content": "Testleri çalıştır", "status": "pending"}]
+        run.todos = [{"content": "Sunucuyu başlat", "status": "in_progress", "kind": "run"}, {"content": "Testleri çalıştır", "status": "pending", "kind": "test"}]
         _auto_todo(run, "start", {}, ToolResult(True, "process_id=x state=running"))
         assert run.todos[0]["status"] == "completed" and run.todos[1]["status"] == "in_progress"
         # 2026-12-06: a command alone ticks nothing; a passing check ticks it with the engine's proof
@@ -61,8 +61,9 @@ def test_batch_steps_parse_as_models_write_them():
     from app.tools.browser_tools import _batch_json
     assert _batch_json('```json\n[{"action": "js", "code": "const a = 1;\n a + 1"},]\n```') == \
         [{"action": "js", "code": "const a = 1;\n a + 1"}]
+    assert _batch_json('[{"action": "js", "code": "document.querySelector("#x")"}]') == [{"action": "js", "code": 'document.querySelector("#x")'}]
     with pytest.raises(json.JSONDecodeError):
-        _batch_json('[{"action": "js", "code": "document.querySelector("#x")"}]')
+        _batch_json('[{"action": "js", "code": tru}]')
 
 
 def test_numbers_and_durations_as_models_send_them():

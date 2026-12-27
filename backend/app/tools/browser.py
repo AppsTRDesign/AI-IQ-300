@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import sys
+import json
 import time
 from collections import deque
 from pathlib import Path
@@ -152,15 +153,28 @@ SNAPSHOT_JS = r"""(opts) => {
     }
     return x.length ? ' ' + x.join(' ') : '';
   };
-  const ownText = (el) => {
-    let t = '';
-    for (const c of el.childNodes) if (c.nodeType === 3) t += c.textContent;
-    return clean(t, 180);
-  };
+  // Words with <b>, <code>, <span> among them are one line of text: PHP writes "<b>Warning</b>: Failed to open ... in
+  // <b>x.php</b> on line <b>3</b>" straight into the body, and only "Warning", "x.php" and "3" were listed.
+  const PHRASE = new Set(['B','STRONG','I','EM','SPAN','CODE','SMALL','U','MARK','SUB','SUP','TIME','KBD','FONT','ABBR','S','DEL','INS']);
+  const plain = (el) => PHRASE.has(el.tagName) && !roleOf(el) && !el.shadowRoot
+    && ![...el.querySelectorAll('*')].some((c) => !PHRASE.has(c.tagName) || roleOf(c) || c.shadowRoot);
   let truncated = false;
-  const walk = (root, depth) => {
-    for (const el of root.children) {
+  const walk = (root, depth, said) => {
+    let run = '';
+    const flush = () => {
+      const t = clean(run, root === document.body ? 500 : 180);
+      run = '';
+      if (!onlyInt && (t.length > 1 || /[\p{L}\p{N}]/u.test(t))) out.push('  '.repeat(depth) + '- text "' + t.replace(/"/g, "'") + '"');
+    };
+    for (const el of root.childNodes) {
       if (out.length >= MAX) { truncated = true; return; }
+      if (el.nodeType === 3) { if (!said) run += el.textContent; continue; }
+      if (el.nodeType !== 1) continue;
+      if (!said && el.tagName !== 'BR' && plain(el)) {
+        if (!hidden(el)) { const gap = getComputedStyle(el).display === 'inline' ? '' : ' '; run += gap + (el.innerText || '') + gap; }
+        continue;
+      }
+      if (run) flush();
       const tag = el.tagName;
       if (['SCRIPT','STYLE','NOSCRIPT','TEMPLATE','LINK','META'].includes(tag) || tag.toLowerCase() === 'svg') continue;
       if (hidden(el)) continue;
@@ -177,21 +191,17 @@ SNAPSHOT_JS = r"""(opts) => {
           const name = nameOf(el, role);
           out.push(pad + '- ' + role + (name ? ' "' + name.replace(/"/g, "'") + '"' : '') + extras(el, role) + ' [' + ref(el) + ']');
         }
-        if (!LEAF.has(role)) walk(el, depth + 1);
+        if (!LEAF.has(role)) walk(el, depth + 1, true);
       } else if (role && GROUP_ROLE.has(role)) {
-        const name = ['alert','status','dialog','alertdialog'].includes(role) ? nameOf(el, 'x') : clean(el.getAttribute('aria-label'), 60);
+        const said = ['alert','status','dialog','alertdialog'].includes(role);
+        const name = said ? nameOf(el, 'x') : clean(el.getAttribute('aria-label'), 60);
         if (!onlyInt || ['dialog','alertdialog','alert','form'].includes(role))
           out.push(pad + '- ' + role + (name ? ' "' + name.replace(/"/g, "'") + '"' : '') + ':');
-        walk(el, depth + 1);
-      } else {
-        if (!onlyInt) {
-          const t = ownText(el);
-          if (t.length > 1 || /[\p{L}\p{N}]/u.test(t)) out.push(pad + '- text "' + t.replace(/"/g, "'") + '"');
-        }
-        walk(el, depth);
-      }
+        walk(el, depth + 1, said);
+      } else walk(el, depth);
       if (el.shadowRoot) walk(el.shadowRoot, depth);
     }
+    if (run) flush();
   };
   let start = document.body;
   if (opts.ref) start = document.querySelector('[data-aiiq-ref="' + opts.ref + '"]');
@@ -241,6 +251,26 @@ def loose(t: str):
         return t
     cls = "[" + re.escape(QUOTES) + "]"
     return re.compile(r"^\s*" + "".join(cls if ch in QUOTES else re.escape(ch) for ch in t) + r"\s*$")
+
+
+FIELD_CSS = ('input:not([type="hidden"]),textarea,select,[contenteditable=""],[contenteditable="true"],[role="textbox"],[role="combobox"],'
+             '[role="searchbox"],[role="spinbutton"],[role="slider"],[role="switch"],[role="checkbox"],[role="radio"]')
+def no_password_warning(profile: Path) -> None:
+    """Chrome warns with a window of its own when a password is on a list of leaked ones, as every test password is ("deneme123"). While
+    it is open the page gets no click at all, and the app reported "clicked" for buttons that were never pressed (2026-12-25)."""
+    f = profile / "Default" / "Preferences"
+    try:
+        had = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+        mine = had.setdefault("profile", {})
+        if mine.get("password_manager_leak_detection") is False:
+            return
+        mine["password_manager_leak_detection"] = False
+        f.parent.mkdir(parents=True, exist_ok=True)
+        part = f.with_name("Preferences.aiiq")
+        part.write_text(json.dumps(had, ensure_ascii=False), encoding="utf-8")
+        part.replace(f)
+    except (OSError, ValueError, AttributeError):  # in use or unreadable: the browser starts with what it has
+        return
 
 
 ARIA_ROLES = {"button", "link", "textbox", "combobox", "checkbox", "radio", "heading", "tab", "menuitem", "option",
@@ -340,6 +370,11 @@ DISMISS_JS = r"""(opts) => {
 }"""
 
 
+def locale(lang: str = "") -> str:
+    """The browser speaks the user's language: a date field read mm/dd/yyyy on a Turkish site."""
+    return {"tr": "tr-TR", "en": "en-US", "de": "de-DE", "fr": "fr-FR", "pt": "pt-BR", "ja": "ja-JP", "zh": "zh-CN", "ar": "ar"}.get(lang or ui_lang() or "tr", "en-US")
+
+
 def is_local(url: str) -> bool:
     """A local development address (or a page of the working folder): test sign-ins are allowed here."""
     if url.startswith("file:") or url in ("", "about:blank"):
@@ -429,18 +464,22 @@ class BrowserAgent:
         self.responses: dict = {}  # request id -> response (bodies on demand)
         self._status: dict = {}  # id(request) -> HTTP status from the response event
         self.dialogs: deque = deque(maxlen=20)
+        self.going: dict = {}  # page -> the request of a page change that is under way
         self.dialog_choice = "dismiss"  # for confirm/prompt dialogs of the next action
         self.downloads: list[str] = []
         self.download_dir: Path | None = None
         self.seen_console: dict = {}  # tab id -> console count already reported
         self.names: dict = {}  # tab id -> role + name of its refs
         self.located: dict = {}  # tab id -> (page url, task) of the syntax check that places a SyntaxError
+        self.flying: dict = {}  # tab id -> requests and open sockets not answered yet
         self.bad: dict = {}  # tab id -> failed requests not reported yet (4xx / 5xx, failed loads)
         self.last = 0.0
         self.reaper: asyncio.Task | None = None
         self.headless = False
         self.quiet = False
         self.fast = False
+        self.viewed = False  # the user looks at a page of it in the app's own browser window (live_browser.py)
+        self.asks: dict = {}  # page -> who answers its dialogs, when that is the user
         self.channel = ""
         self.crashes: dict[str, int] = {}  # host -> renderer crashes in this browser session
 
@@ -540,16 +579,17 @@ class BrowserAgent:
         # "fast": the quick reader - always hidden, no images/media/fonts loaded (pages open and read much faster).
         # force_visible: a CAPTCHA/sign-in was handed to the user, who needs a real window (and images) to do it.
         force = getattr(self, "force_visible", False) and not no_display
-        self.fast = self.channel == "fast" and not force
+        self.fast = self.channel == "fast" and not force and not self.viewed
         self.quiet = quiet
         self.headless = quiet or not force and (self.fast or os.environ.get("AIIQ_BROWSER_HEADLESS") == "1"
                                        or not cfg.get("visible", True) or no_display)
         PROFILE_DIR.mkdir(parents=True, exist_ok=True)
+        no_password_warning(PROFILE_DIR)
         self.pw = await async_playwright().start()
-        lang = "tr-TR" if (ui_lang() or "tr") == "tr" else "en-US"
+        lang = locale()
         kw = dict(user_data_dir=str(PROFILE_DIR), headless=self.headless, locale=lang, accept_downloads=True)
         channel = self.channel if self.channel in ("chrome", "msedge") else ("chromium" if self.headless else "")
-        accept_lang = "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7" if lang == "tr-TR" else "en-US,en;q=0.9,tr;q=0.6"
+        accept_lang = "en-US,en;q=0.9,tr;q=0.6" if lang == "en-US" else ",".join(dict.fromkeys((lang, f"{lang[:2]};q=0.9"))) + ",en-US;q=0.8,en;q=0.7"
         kw["extra_http_headers"] = {"Accept-Language": accept_lang}
         if self.headless:
             # A full background profile: the old headless shell crashed on heavy pages ("Target crashed" in a loop),
@@ -558,11 +598,11 @@ class BrowserAgent:
             # with the "Headless" marker removed (sites send such clients a different, often broken page). Nothing
             # here hides automation from bot checks: those are still reported and handed to the user.
             kw.update(viewport={"width": 1366, "height": 900}, screen={"width": 1920, "height": 1080},
-                      device_scale_factor=1, color_scheme="light", args=HIDDEN_ARGS)
+                      device_scale_factor=1, color_scheme="light", args=[*HIDDEN_ARGS, f"--lang={lang}"])
             if ua := await self._normal_ua(channel):
                 kw["user_agent"] = ua
         else:
-            kw.update(no_viewport=True, args=["--window-size=1320,900"])
+            kw.update(no_viewport=True, args=["--window-size=1320,900", f"--lang={lang}"])
         try:
             try:
                 self.context = await self.pw.chromium.launch_persistent_context(**kw, **({"channel": channel} if channel else {}))
@@ -642,10 +682,16 @@ class BrowserAgent:
         # The status straight from the response event: request.response() came back empty for 404 / 500 answers, so
         # failed requests were listed without a status and never reported as failed.
         page.on("response", lambda r, t=tid: self._on_response(t, r))
+        air = self.flying[tid] = set()
+        page.on("request", lambda r: air.add(r))
+        page.on("requestfinished", lambda r: air.discard(r))
+        page.on("requestfailed", lambda r: air.discard(r))
+        page.on("websocket", lambda w: (air.add(w), w.on("close", lambda _: air.discard(w))))
         page.on("requestfinished", lambda r, t=tid: asyncio.ensure_future(self._finished(t, r)))
         page.on("requestfailed", lambda r, t=tid: None if self.fast and r.resource_type in ("image", "media", "font")
                 else self._failed_req(t, r))  # fast mode skips those on purpose
         page.on("dialog", lambda d: asyncio.ensure_future(self._dialog(d)))
+        self._follow(page)
         page.on("download", lambda d: asyncio.ensure_future(self._download(d)))
         page.on("close", lambda p: self._page_closed(p))
 
@@ -656,7 +702,7 @@ class BrowserAgent:
             self.active = self.pages[-1] if self.pages else None
         tid = self.ids.get(page)
         if tid:  # a long test opens and closes many tabs: their logs do not stay in memory
-            for d in (self.console, self.network, self.bad, self.seen_console, self.located, self.names):
+            for d in (self.console, self.network, self.flying, self.bad, self.seen_console, self.located, self.names):
                 d.pop(tid, None)
 
     def _on_page_error(self, tid, page, e) -> None:
@@ -746,6 +792,8 @@ class BrowserAgent:
 
     async def _dialog(self, dialog):
         kind = dialog.type
+        if ask := self.asks.get(dialog.page):
+            return await ask(dialog)
         accept = kind in ("alert", "beforeunload") or self.dialog_choice == "accept"
         self.dialogs.append({"type": kind, "message": dialog.message[:300], "answer": "accepted" if accept else "dismissed",
                              "ts": time.time()})
@@ -829,7 +877,33 @@ class BrowserAgent:
         await self.settle(page)
         return resp
 
+    def _follow(self, page) -> None:
+        """Notes that a page change is under way, from its request until the new page is there. A click only waited for the old
+        page to be loaded, which it was: the next step ran on the page that was about to go away, and failed (2026-12-25)."""
+        def asked(r):
+            try:
+                if r.is_navigation_request() and r.frame == page.main_frame:
+                    self.going[page] = r
+            except Exception:  # noqa: BLE001 - a request of a worker has no frame
+                pass
+
+        def over(r):
+            if self.going.get(page) is r:
+                self.going.pop(page, None)
+
+        def answered(r):  # no new page comes: "no content", a download
+            if r.status in (204, 205) or "attachment" in r.headers.get("content-disposition", ""):
+                over(r.request)
+        page.on("request", asked)
+        page.on("requestfailed", over)
+        page.on("response", answered)
+        page.on("framenavigated", lambda f: self.going.pop(page, None) if f == page.main_frame else None)
+        page.on("close", lambda *_: self.going.pop(page, None))
+
     async def settle(self, page, idle_ms: int = 1500):
+        until = time.monotonic() + 20  # a slow answer of the server is waited for, not run past
+        while page in self.going and time.monotonic() < until:
+            await asyncio.sleep(0.05)
         try:
             await page.wait_for_load_state("domcontentloaded", timeout=8000)
         except Exception:
@@ -868,14 +942,48 @@ class BrowserAgent:
     async def element(self, loc, what: str) -> dict:
         try:
             if await loc.count() == 0:
-                raise BrowserError(f"{what} is not on the page (it changed): take browser_snapshot and use a current ref.")
+                raise BrowserError(await self.missing(what))
             return await loc.evaluate(ELEMENT_JS)
         except BrowserError:
             raise
         except Exception as e:
             raise BrowserError(f"{what}: {str(e).splitlines()[0][:200]}") from e
 
-    async def target(self, ref: str = "", selector: str = "", text: str = "") -> tuple:
+    async def missing(self, what: str) -> str:
+        """What is there instead. "(it changed)" stood here also when another page than the wanted one was open, a login page most of the
+        time, and the models looked for the fault in the form (2026-12-25)."""
+        try:
+            got = await self.page.evaluate("""() => { const seen = (e) => e.offsetParent !== null, cut = (s) => (s || '').replace(/\\s+/g, ' ').trim().slice(0, 40);
+                const f = [...document.querySelectorAll('input:not([type=hidden]),select,textarea')].filter(seen).slice(0, 14).map((e) => e.name || e.id || cut(e.placeholder)).filter(Boolean);
+                const b = [...document.querySelectorAll('button,[type=submit],[role=button]')].filter(seen).slice(0, 10).map((e) => cut(e.innerText || e.value || e.getAttribute('aria-label'))).filter(Boolean);
+                return { title: document.title, fields: f, buttons: b }; }""")
+        except Exception:  # noqa: BLE001 - the page is just loading
+            return f"{what} is not on this page: take browser_snapshot and use a current ref."
+        return (f"{what} is not on this page. Open is \"{got['title'] or 'no title'}\" ({self.page.url}). Its fields: {', '.join(got['fields']) or 'none'}. "
+                f"Its buttons: {', '.join(got['buttons']) or 'none'}.")
+
+    async def field(self, t: str):
+        """The form field a label, placeholder or name stands for. "E-posta" was taken as the word in the footer, because the
+        field's own label reads "E-posta *" (2026-12-25)."""
+        page = self.page
+        any_ = page.locator(FIELD_CSS)
+        label = page.locator("label")
+        whole = re.compile(rf"^\s*{re.escape(t)}\s*[*:]*\s*$", re.I)
+        # by the names the page's own code gives it, which "Its fields: email, password" shows: "email" was "not on this page"
+        # one word before that list named it (2026-12-26)
+        q = t.strip().strip("[]").replace("\\", "").replace('"', "")
+        own = page.locator(f'[name="{q}" i],[id="{q}" i],[data-testid="{q}" i]').and_(any_)
+        kind = page.locator(f'input[type="{q}" i],[autocomplete="{q}" i]').and_(any_)
+        for c in (page.get_by_label(t, exact=True).and_(any_), page.get_by_placeholder(t, exact=True).and_(any_), page.get_by_label(whole).and_(any_),
+                  own, label.filter(has_text=whole), page.get_by_label(t).and_(any_), label.filter(has_text=t), page.get_by_placeholder(t).and_(any_), kind):
+            try:
+                if k := await c.count():
+                    return c, k
+            except Exception:  # noqa: BLE001 - the next way
+                continue
+        return None, 0
+
+    async def target(self, ref: str = "", selector: str = "", text: str = "", field: bool = False) -> tuple:
         """The element to act on, found robustly: a ref that went stale (the page re-rendered) is found again by the
         role and name it had in the last snapshot; of several matches the visible one is taken; a hidden element is
         reported at once (instead of an 8-second click timeout) with what to do."""
@@ -885,7 +993,12 @@ class BrowserAgent:
             n = await base.count()
         except Exception as e:  # an invalid CSS selector
             raise BrowserError(f"{what}: {str(e).splitlines()[0][:160]}. Use a ref from browser_snapshot or text=...") from e
-        if what.startswith('"') and n:
+        own = None
+        if field and what.startswith('"'):
+            own, k = await self.field(loose(what[1:-1]))
+            if own is not None:
+                base, n = own, k
+        if what.startswith('"') and n and own is None:
             # by text: the most specific kind first - a button / link with that name, a field with that label or
             # placeholder, an element with exactly that text - then any element containing it
             t = loose(what[1:-1])
@@ -1095,6 +1208,13 @@ class BrowserAgent:
         failed = [f for f in dict.fromkeys(self.bad.get(tid, [])) if not AUTO_REQUEST.search(f)
                   and not (f.split(" ")[1:2] == ["document"] and f.split(" ", 2)[-1].rstrip("/") != here.rstrip("/"))]
         self.bad.pop(tid, None)
+        # A record that is not there, asked for on purpose: the page itself answers 404 and says so in its own words.
+        # "Fix these errors in the code now" sent the checker after a page that was right.
+        gone = [f for f in failed if re.match(r"4\d\d document ", f)]
+        if gone:
+            failed = [f for f in failed if f not in gone]
+            errors = [m for m in errors if not ("Failed to load resource" in m["text"] and (m.get("url") or "").split("#")[0].rstrip("/") == here.rstrip("/"))]
+            out.append(f"[The page itself answered {gone[0][:3]}: right for an address that must not exist, a fault for one that must.]")
         if errors:
             out.append(f"[{len(errors)} new console error/warning: " + " | ".join(m["text"][:200] for m in errors[:4]) + "]")
         if failed:

@@ -1,3 +1,4 @@
+import { Paged } from "./Pager";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronLeft, CloudOff, Loader2, Play, Plus, ShieldCheck, Square, Workflow, X } from "lucide-react";
 import { api } from "../lib/api";
@@ -54,7 +55,9 @@ export default function WorkflowsView() {
   }, [cat, loadCat]);
   useEffect(() => { if (tick) load(); }, [tick, load]);
   useEffect(() => { // the one opened last, else the first; on a phone the list comes first
-    if (!list?.length || sel || !wide || target) return;
+    if (!list || target || list.some((w) => w.id === sel)) return;
+    // The open one is gone (deleted here or in another window): it stayed chosen and the page waited for it for ever
+    if (!list.length || !wide) { if (sel) setSel(null); return; }
     const last = localStorage.getItem(LAST);
     setSel(list.some((w) => w.id === last) ? last : list[0].id);
   }, [list, wide, sel, target]);
@@ -92,13 +95,13 @@ export default function WorkflowsView() {
                 <Button variant="primary" onClick={() => setMaking(true)}><Plus size={14} /> {t("wf_new_title")}</Button>
               </div>
             )}
-            {list?.map((w) => <ListRow key={w.id} w={w} active={wide && w.id === sel} onClick={() => setSel(w.id)} onChange={load} />)}
+            <Paged items={list || []} size={15} sm at={(list || []).findIndex((w) => w.id === sel)}>{(w) => <ListRow key={w.id} w={w} active={wide && w.id === sel} onClick={() => setSel(w.id)} onChange={load} />}</Paged>
           </div>
         </aside>
       )}
       {current && cat ? (
         <Editor key={current.id} initial={current} cat={cat} onBack={wide ? null : () => setSel(null)} onChanged={load} target={target?.wid === current.id ? target : null}
-          onDeleted={() => { setSel(null); load(); }} onCopy={(wf) => create({ workflow: { ...wf, name: `${wf.name} (2)` } })} />
+          onDeleted={() => { setList((l) => l?.filter((w) => w.id !== current.id)); load(); }} onCopy={(wf) => create({ workflow: { ...wf, name: `${wf.name} (2)` } })} />
       ) : (current || (wide && list?.length > 0)) && (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-[13px] text-subtle">
           {noCat ? <><CloudOff size={22} /><p>{noCat}</p></> : <Loader2 size={18} className="animate-spin" />}
@@ -220,8 +223,8 @@ function Editor({ initial, cat, onBack, onChanged, onDeleted, onCopy, target }) 
     update((w) => {
       const anchor = w.nodes.find((n) => n.id === (edge ? edge.from : selNode)) || w.nodes.reduce((a, b) => (b.pos.y > a.pos.y ? b : a), w.nodes[0]);
       const params = type === "tool" ? { tool, args: {} } : type === "condition" ? { match: "all", rules: [{ left: "", op: "contains", right: "" }] }
-        : type === "delay" ? { seconds: 60 } : type === "notify" ? { title: w.name, text: "" } : type === "ai" ? { prompt: "", model: "" } : {};
-      const n = { id, type, label: "", params, pos: { x: 0, y: 0 }, retry: 0, timeout: ["edit_video", "generate_video", "animate_image"].includes(tool) ? 1800 : 600 };
+        : type === "delay" ? { seconds: 60 } : type === "notify" ? { title: w.name, text: "" } : type === "ai" ? { prompt: "", model: "" } : type === "team" ? { task: "", work: "", who: [], as: {}, model: "" } : {};
+      const n = { id, type, label: "", params, pos: { x: 0, y: 0 }, retry: 0, timeout: ["edit_video", "generate_video", "animate_image"].includes(tool) ? 1800 : type === "team" ? 7200 : 600 };
       if (edge) {
         const to = w.nodes.find((x) => x.id === edge.to);
         n.pos = { x: to.pos.x, y: to.pos.y };
@@ -274,9 +277,7 @@ function Editor({ initial, cat, onBack, onChanged, onDeleted, onCopy, target }) 
   };
   const stop = () => live && api.post(`/api/workflows/runs/${live.id}/stop`).catch((e) => st.notify(e.message, "error"));
   const del = async () => {
-    if (!(await st.confirm({ title: t("wf_delete_q"), message: wf.name, confirmLabel: t("delete"), danger: true }))) return;
-    try { await api.del(`/api/workflows/${wf.id}`); quiet.current = mine.current; onDeleted(); }
-    catch (e) { st.notify(e.message, "error"); }
+    if (await st.deleteWork({ wid: wf.id, title: wf.name })) { quiet.current = mine.current; onDeleted(); }
   };
   const node = wf.nodes.find((n) => n.id === selNode);
   const trig = triggerOf(wf);

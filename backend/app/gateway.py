@@ -11,6 +11,7 @@ port. Every answer carries a CSP sandbox (no allow-same-origin): the page runs i
 cannot reach the app's API with the device cookie (SameSite=strict, and /api refuses unpaired calls anyway)."""
 from __future__ import annotations
 
+import asyncio
 import re
 import secrets
 import threading
@@ -26,6 +27,7 @@ LOCAL = re.compile(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(?::(\d+))?(/.*)?
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers", "transfer-encoding",
        "upgrade", "content-length", "content-encoding", "x-frame-options", "set-cookie", "strict-transport-security"}
 SANDBOX = "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads allow-popups-to-escape-sandbox"
+_JARS: dict[str, httpx.Cookies] = {}  # page token -> its cookies: the page stands in a closed-off origin whose browser keeps none, so no sign-in held
 HTML_MAX = 20 * 1024 * 1024
 # root-relative links in a page (/login, /css/app.css) stay inside its own /pv/<token>/ path
 _ROOT_ATTR = re.compile(rb"""(\s(?:href|src|action|poster|data-src)\s*=\s*["'])/(?!/)""", re.I)
@@ -111,12 +113,18 @@ async def handle(scope, receive, send) -> None:
             continue
         headers[name] = v.decode("latin-1")
     headers["host"] = f"localhost:{port}"
+    if scope["method"] not in ("GET", "HEAD"):
+        headers["origin"] = f"http://localhost:{port}"
+        headers["referer"] = f"http://localhost:{port}/{rest}"
+    jar = _JARS.setdefault(f"{scope.get('aiiq_device') or ''}|{token}", httpx.Cookies())
     q = scope.get("query_string") or b""
-    url = f"http://127.0.0.1:{port}{base}/{rest}" + (f"?{q.decode('latin-1')}" if q else "")
+    from .tools import ports
+    url = f"http://{await asyncio.to_thread(ports.loopback, port)}:{port}{base}/{rest}" + (f"?{q.decode('latin-1')}" if q else "")
     own = f"{PREFIX}{token}/"
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=10), follow_redirects=False) as c:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=10), follow_redirects=False, cookies=jar) as c:
             async with c.stream(scope["method"], url, content=body or None, headers=headers) as r:
+                jar.update(c.cookies)
                 out = []
                 for k, v in r.headers.multi_items():
                     low = k.lower()

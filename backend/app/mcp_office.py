@@ -312,7 +312,8 @@ def csv_rows(p: Path, most: int = MAX_ROWS + 1) -> list[list[str]]:
 def csv_table(p: Path, limit: int) -> tuple[str, bool]:
     rows = csv_rows(p)
     more, rows = len(rows) > MAX_ROWS, rows[:MAX_ROWS]
-    wide = min(max((len(r) for r in rows), default=0), MAX_COLS)
+    wide = max((len(r) for r in rows), default=0)
+    more, wide = more or wide > MAX_COLS, min(wide, MAX_COLS)
     if not wide:
         return "", False
     rows = [(r + [""] * wide)[:wide] for r in rows]
@@ -336,8 +337,9 @@ def xlsx_table(p: Path, limit: int) -> tuple[str, bool]:
         more = len(shown) > MAX_SHEETS
         shown = shown[:MAX_SHEETS]
         for ws in shown:
-            grid = [list(r[:MAX_COLS]) for r in islice(ws.iter_rows(), MAX_ROWS + 1)]
-            more |= len(grid) > MAX_ROWS
+            grid = [list(r[:MAX_COLS + 1]) for r in islice(ws.iter_rows(), MAX_ROWS + 1)]
+            more |= len(grid) > MAX_ROWS or any(len(r) > MAX_COLS and r[MAX_COLS].value is not None for r in grid)
+            grid = [r[:MAX_COLS] for r in grid]
             grid = grid[:MAX_ROWS]
             while grid and all(c.value is None for c in grid[-1]):
                 grid.pop()

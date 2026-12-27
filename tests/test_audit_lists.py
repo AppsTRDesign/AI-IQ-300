@@ -5,7 +5,8 @@ import re
 
 from app import mcp_client
 from app.agents import catalog
-from app.agents.checks import CORE_TOOLS, GROUP_TOOLS, SKILL_COMPANIONS
+from app.agents.checks import CORE_TOOLS, GROUP_TOOLS, SKILL_COMPANIONS, groups_of
+from app.agents.orchestrator import SKILL_BASE
 from app.agents.prompts import CAPABILITIES, CAPABILITIES_LEAN
 from app.tools.pw_bridge import PLAYWRIGHT_NAMES
 from app.tools.registry import TOOLS
@@ -16,10 +17,12 @@ def test_skill_and_agent_texts_match_their_tool_lists():
     for items in (catalog.skills(), catalog.agents()):
         for name, v in items.items():
             listed = set(v.get("tools") or [])
-            if not listed or name in ("skill-maker", "agent-maker"):
+            if not listed or name in ("skill-maker", "agent-maker") or v.get("pack"):  # a pack's own words ("team") are no tool names
                 continue
             assert not listed - set(TOOLS) - PLAYWRIGHT_NAMES, name
-            have = listed | set(CORE_TOOLS) | set().union(*(SKILL_COMPANIONS.get(t, set()) for t in listed))
+            # what the task really offers: the list, its companions, the base every skill keeps and the groups the text opens
+            have = listed | SKILL_BASE | set().union(*(SKILL_COMPANIONS.get(t, set()) for t in listed)) \
+                | set().union(*(GROUP_TOOLS[g] for g in groups_of(catalog.uses(v))))
             said = {t for t in TOOLS if t not in ("start", "process") and re.search(rf"(?<![\w/]){re.escape(t)}(?![\w])", v["prompt"])}
             if said - have:
                 bad.append((name, sorted(said - have)))

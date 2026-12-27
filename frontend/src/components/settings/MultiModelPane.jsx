@@ -1,13 +1,16 @@
+import { Paged } from "../Pager";
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowUp, Check, Cloud, Cpu, Info, KeyRound, Loader2, Pencil, Plus, RefreshCw, Server, Trash2, X, Zap, LogIn, LogOut, Sparkles, ExternalLink, Terminal } from "lucide-react";
+import { coolText, fmtIn } from "../../lib/fmtIn";
+import { AlertTriangle, ArrowUp, Check, ChevronDown, Cloud, Cpu, Info, KeyRound, Loader2, Pencil, Plus, RefreshCw, Server, Trash2, X, Zap, LogIn, LogOut, Sparkles, ExternalLink, Terminal } from "lucide-react";
 import { useStore, useT, useListTick } from "../../lib/store";
 import { api } from "../../lib/api";
 import { formatPercent, formatTokens } from "../../lib/fileTypes";
 import { Button, Modal, Toggle, inputCls } from "../ui";
 import Select from "../Select";
 import RangeField from "../RangeField";
+import { CapIcons } from "../Caps";
 import { useModelTrouble } from "./ModelsPane";
-import { Advanced, Card, Col, Cols, Page, Row, ModelSelect, SliderRow } from "./parts";
+import { Advanced, Card, ModelSelect, Page, Row, SliderRow } from "./parts";
 
 // Settings page: MultiModel.
 const CAPS = ["code", "reasoning", "fast", "vision", "long_context", "writing"];
@@ -18,14 +21,6 @@ function useClock(ms = 30000) {
   const [now, setNow] = useState(Date.now() / 1000);
   useEffect(() => { const id = setInterval(() => setNow(Date.now() / 1000), ms); return () => clearInterval(id); }, [ms]);
   return now;
-}
-function fmtIn(t, ts, now) {
-  if (!ts) return "";
-  const s = Math.max(0, ts - now);
-  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.max(1, Math.round((s % 3600) / 60));
-  const rel = d ? `${d} ${t("unit_d")} ${h} ${t("unit_h")}` : h ? `${h} ${t("unit_h")} ${m} ${t("unit_min")}` : `${m} ${t("unit_min")}`;
-  const at = new Date(ts * 1000).toLocaleString(document.documentElement.lang || [], d ? { weekday: "short", hour: "2-digit", minute: "2-digit" } : { hour: "2-digit", minute: "2-digit" });
-  return t("quota_in", { rel, at });
 }
 
 function UsageBar({ used, limit }) {
@@ -73,29 +68,6 @@ function PlanBars({ t, plan, now, onSync }) {
   );
 }
 
-function QuotaWindow({ t, name, w, limits, now }) {
-  return (
-    <div className="min-w-0 flex-1 space-y-2 rounded-xl bg-panel p-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[12px] font-semibold">{t(`quota_${name}`)}</span>
-        <span className="truncate text-[11px] text-subtle">{w.reset_at ? fmtIn(t, w.reset_at, now) : t("quota_unused")}</span>
-      </div>
-      {["requests", "tokens"].map((kind) => {
-        const used = w[kind], lim = limits[`${kind}_${name}`], show = kind === "tokens" ? formatTokens : String;
-        return (
-          <div key={kind} className="space-y-1">
-            <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span className="text-muted">{t(`quota_${kind}`)}</span>
-              <span className="whitespace-nowrap font-mono tabular-nums">{show(used)}{lim ? ` / ${show(lim)}` : ""}</span>
-            </div>
-            {lim > 0 && <UsageBar used={used} limit={lim} />}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 // The user's own limits of one provider: closed until asked for (four sliders per provider filled the page)
 function QuotaLimits({ limits, onLimit, applied }) {
   const t = useT();
@@ -112,101 +84,94 @@ function QuotaLimits({ limits, onLimit, applied }) {
   );
 }
 
-function QuotaPanel({ data, limits, applied, onLimit, onClear, onSync }) {
+// How much of one window is used, short enough for a line: a share with its bar when there is a limit, else the count
+function QuotaBrief({ name, p, limits }) {
+  const t = useT();
+  const w = p.windows?.[name], share = p.subscription ? (name === "5h" ? p.plan?.quota_5h : p.plan?.quota_week)
+    : Math.max(0, ...["requests", "tokens"].map((k) => (limits[`${k}_${name}`] ? ((w?.[k] || 0) / limits[`${k}_${name}`]) * 100 : -1)));
+  const limited = p.subscription ? share != null : ["requests", "tokens"].some((k) => limits[`${k}_${name}`]);
+  return (
+    <span className="block w-full @xl:w-32">
+      <span className="block text-[11.5px] text-subtle">{t(`quota_${name}`)}</span>
+      <span className="mt-0.5 block text-[12.5px] font-medium tabular-nums">{limited ? formatPercent(Math.min(100, share)) : w?.requests ? t("quota_brief", { n: w.requests, tok: formatTokens(w.tokens) }) : "–"}</span>
+      {limited && <span className="mt-1 block"><UsageBar used={Math.min(100, share)} limit={100} /></span>}
+    </span>
+  );
+}
+
+function QuotaRow({ pid, p, own, applied, now, onLimit, onClear, onSync }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const hdr = p.headers || {}, nLimits = Object.values(own).filter(Boolean).length, models = Object.entries(p.models || {}), cools = Object.entries(p.cooldowns || {});
+  const facts = [
+    ...["requests", "tokens"].filter((k) => hdr[k]).map((k) => [`${t("quota_reported")} · ${t(`quota_${k}`)}`, `${hdr[k].remaining ?? "?"} / ${hdr[k].limit ?? "?"}${hdr[k].reset_at ? ` · ${fmtIn(t, hdr[k].reset_at, now)}` : ""}`]),
+    ...(p.account ? [["quota_balance", p.account.balance], ["quota_credits_left", p.account.credits_left != null ? Number(p.account.credits_left).toFixed(2) : p.account.remaining_cr],
+      ["quota_credits_used", p.account.credits_used != null ? Number(p.account.credits_used).toFixed(4) : null], ["quota_level", p.account.level],
+      ["quota_rate", p.account.rate?.requests ? `${p.account.rate.requests}/${p.account.rate.interval}` : null],
+      ["quota_account", p.account.available === false ? t("quota_no_balance") : p.account.free_tier == null ? null : t(p.account.free_tier ? "quota_free_tier" : "quota_paid_tier")]] : []).filter(([, v]) => v != null).map(([k, v]) => [t(k), v]),
+    ...(p.plan?.cost_total != null ? [["", t("quota_plan_cost", { n: Number(p.plan.cost_total).toFixed(4) })]] : []),
+  ];
+  return (
+    <div>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-start hover:bg-hover/60 @md:px-5">
+        <span className="grid min-w-0 flex-1 gap-x-4 gap-y-2 @xl:grid-cols-[1fr_auto_auto] @xl:items-center">
+          <span className="min-w-0">
+            <span className="flex min-w-0 items-center gap-2">{p.local ? <Cpu size={15} className="shrink-0 text-subtle" /> : p.subscription ? <Terminal size={15} className="shrink-0 text-subtle" /> : <Cloud size={15} className="shrink-0 text-subtle" />}
+              <span className="truncate text-[13px] font-medium">{p.name}</span></span>
+            <span className="mt-0.5 block ps-[23px] text-[12px] text-muted">{t(p.local ? "local" : p.subscription ? "subscription" : "cloud")}{nLimits > 0 && ` · ${t("quota_limits_set", { n: nLimits })}`}</span>
+          </span>
+          <span className="grid grid-cols-2 gap-4 ps-[23px] @xl:contents"><QuotaBrief name="5h" p={p} limits={own} /><QuotaBrief name="week" p={p} limits={own} /></span>
+        </span>
+        <ChevronDown size={16} className={`shrink-0 text-subtle transition ${open ? "rotate-180" : ""}`} />
+      </button>
+      {cools.map(([key, c]) => (
+        <div key={key} className="flex items-start gap-2 px-4 pb-3 text-[12px] text-danger @md:px-5" title={c.message}>
+          <AlertTriangle size={14} className="mt-px shrink-0" />
+          <span className="min-w-0 flex-1 break-words">{key.endsWith(":*") ? t("quota_all_models") : key.split(":").slice(1).join(":")} · {coolText(t, c, now)}</span>
+          <button onClick={() => onClear(key.endsWith(":*") ? `${pid}:` : key)} className="shrink-0 font-medium underline underline-offset-2">{t("quota_retry_now")}</button>
+        </div>
+      ))}
+      {open && (
+        <div className="fade-in divide-y divide-line border-t border-line bg-panel/50">
+          {p.subscription && <div className="px-4 py-4 @md:px-5"><PlanBars t={t} plan={p.plan || {}} now={now} onSync={onSync} /></div>}
+          {!p.subscription && ["5h", "week"].map((n) => p.windows?.[n]?.reset_at && (
+            <div key={n} className="flex justify-between gap-3 px-4 py-2.5 text-[12.5px] @md:px-5"><span className="text-muted">{t(`quota_${n}`)}</span><span className="tabular-nums">{fmtIn(t, p.windows[n].reset_at, now)}</span></div>
+          ))}
+          {facts.map(([k, v], n) => (
+            <div key={k + n} className="flex justify-between gap-3 px-4 py-2.5 text-[12.5px] @md:px-5"><span className="text-muted">{k}</span><span className="tabular-nums">{v}</span></div>
+          ))}
+          {!p.subscription && <QuotaLimits limits={own} applied={applied} onLimit={(k, v) => onLimit(pid, k, v)} />}
+          {models.length > 0 && (
+            <div className="overflow-x-auto px-4 py-3 @md:px-5">
+              <table className="w-full text-[12px]">
+                <thead><tr className="text-subtle">
+                  <th className="py-1.5 pe-3 text-start font-medium">{t("model")}</th><th className="px-3 py-1.5 text-end font-medium">{t("quota_5h")}</th><th className="py-1.5 ps-3 text-end font-medium">{t("quota_week")}</th>
+                </tr></thead>
+                <tbody>
+                  <Paged items={models.sort((a, b) => (b[1].week?.tokens || 0) - (a[1].week?.tokens || 0))} size={10} cols={3} className="!px-0">{([mid, w]) => (
+                    <tr key={mid} className="border-t border-line">
+                      <td className="max-w-[320px] truncate py-2 pe-3" title={mid}>{mid.split(":").slice(1).join(":")}</td>
+                      {["5h", "week"].map((n) => <td key={n} className="whitespace-nowrap px-3 py-2 text-end tabular-nums last:pe-0">{w[n]?.requests ? t("quota_brief", { n: w[n].requests, tok: formatTokens(w[n].tokens || 0) }) : "–"}</td>)}
+                    </tr>
+                  )}</Paged>
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function QuotaPanel({ data, limits, applied, ...act }) {
   const t = useT();
   const now = useClock();
   const providers = Object.entries(data?.providers || {});
-  const box = "overflow-hidden rounded-2xl border border-line bg-elev"; // each provider in a box of its own
-  if (!data) return <div className={`${box} grid h-24 place-items-center`}><Loader2 size={18} className="animate-spin text-accent" /></div>;
-  if (!providers.length) return <div className={`${box} px-5 py-6 text-center text-[13px] text-muted`}>{t("quota_empty")}</div>;
-  return providers.map(([pid, p]) => {
-    const hdr = p.headers || {}, own = limits[pid] || {}; // the saved limits, not the last count's copy of them
-    const nLimits = Object.values(own).filter(Boolean).length, nModels = Object.keys(p.models || {}).length;
-    return (
-      <section key={pid} aria-label={p.name} className={box}>
-      <div className="space-y-2.5 px-4 py-4 @md:px-5">
-        <div className="flex flex-wrap items-center gap-2">
-          {p.local ? <Cpu size={14} className="text-muted" /> : <Cloud size={14} className="text-muted" />}
-          <span className="text-[13px] font-semibold">{p.name}</span>
-          <span className={`rounded-md px-1.5 py-0.5 text-[10px] ${p.subscription ? "bg-accent/10 text-accent" : "bg-hover text-muted"}`}>{t(p.local ? "local" : p.subscription ? "subscription" : "cloud")}</span>
-          {Object.entries(p.cooldowns || {}).map(([key, c]) => (
-            <span key={key} className="flex items-center gap-1 rounded-md bg-danger/10 px-1.5 py-0.5 text-[11px] text-danger" title={c.message}>
-              <AlertTriangle size={11} /> {key.endsWith(":*") ? t("quota_all_models") : key.split(":").slice(1).join(":")} · {t(`cd_${c.code}`)} · {fmtIn(t, c.until, now)}
-              <button onClick={() => onClear(key.endsWith(":*") ? `${pid}:` : key)} className="ms-1 underline">{t("quota_retry_now")}</button>
-            </span>
-          ))}
-        </div>
-        {p.subscription && <PlanBars t={t} plan={p.plan || {}} now={now} onSync={onSync} />}
-        {!p.subscription && <div className="flex flex-col gap-2 sm:flex-row">
-          {["5h", "week"].map((n) => (
-            <QuotaWindow key={n} t={t} name={n} w={p.windows[n]} limits={own} now={now} />
-          ))}
-        </div>}
-        {(hdr.requests || hdr.tokens) && (
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted">
-            <span className="font-medium">{t("quota_reported")}:</span>
-            {["requests", "tokens"].filter((k) => hdr[k]).map((k) => (
-              <span key={k}>{t(`quota_${k}`)}: {hdr[k].remaining ?? "?"}/{hdr[k].limit ?? "?"}{hdr[k].reset_at ? ` · ${fmtIn(t, hdr[k].reset_at, now)}` : ""}</span>
-            ))}
-          </div>
-        )}
-        {p.account && (
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted">
-            <span className="font-medium">{t("quota_account")}:</span>
-            {p.account.balance != null && <span>{t("quota_balance")}: {p.account.balance}</span>}
-            {p.account.credits_left != null && <span>{t("quota_credits_left")}: {Number(p.account.credits_left).toFixed(2)}</span>}
-            {p.account.credits_used != null && <span>{t("quota_credits_used")}: {Number(p.account.credits_used).toFixed(4)}</span>}
-            {p.account.free_tier != null && <span>{p.account.free_tier ? t("quota_free_tier") : t("quota_paid_tier")}</span>}
-            {p.account.rate?.requests && <span>{t("quota_rate")}: {p.account.rate.requests}/{p.account.rate.interval}</span>}
-            {p.account.remaining_cr != null && <span>{t("quota_credits_left")}: {p.account.remaining_cr}</span>}
-            {p.account.level != null && <span>{t("quota_level")}: {p.account.level}</span>}
-            {p.account.available === false && <span className="text-danger">{t("quota_no_balance")}</span>}
-          </div>
-        )}
-        {p.plan && (!p.subscription || p.plan.cost_total != null) && (
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted">
-            <span className="font-medium">{t("quota_plan")}:</span>
-            {!p.subscription && p.plan.quota_5h != null && <span>{t("quota_plan_5h", { n: Math.round(p.plan.quota_5h) })}</span>}
-            {!p.subscription && p.plan.quota_week != null && <span>{t("quota_plan_week", { n: Math.round(p.plan.quota_week) })}</span>}
-            {p.plan.cost_total != null && <span>{t("quota_plan_cost", { n: Number(p.plan.cost_total).toFixed(4) })}</span>}
-            {!p.subscription && p.plan.at && <span className="text-subtle">{t("quota_plan_at", { time: new Date(p.plan.at * 1000).toLocaleString(document.documentElement.lang || []) })}</span>}
-          </div>
-        )}
-      </div>
-      {(nModels > 0 || !p.subscription) && (
-        <div className="border-t border-line">
-          <Advanced title={t(p.subscription ? "quota_by_model" : "quota_details")} desc={nLimits ? t("quota_limits_set", { n: nLimits }) : undefined}>
-            {!p.subscription && <QuotaLimits limits={own} applied={applied} onLimit={(k, v) => onLimit(pid, k, v)} />}
-            {nModels > 0 && (
-          <div className="overflow-x-auto px-4 py-3 @md:px-5">
-            <table className="w-full text-[11.5px]">
-              <thead><tr className="bg-panel text-start text-subtle">
-                <th className="px-2.5 py-1.5 font-medium">{t("model")}</th>
-                <th className="px-2.5 py-1.5 text-end font-medium">5 {t("unit_h")} · {t("quota_requests")}</th>
-                <th className="px-2.5 py-1.5 text-end font-medium">5 {t("unit_h")} · {t("quota_tokens")}</th>
-                <th className="px-2.5 py-1.5 text-end font-medium">{t("quota_week")} · {t("quota_requests")}</th>
-                <th className="px-2.5 py-1.5 text-end font-medium">{t("quota_week")} · {t("quota_tokens")}</th>
-              </tr></thead>
-              <tbody>
-                {Object.entries(p.models).sort((a, b) => (b[1].week?.tokens || 0) - (a[1].week?.tokens || 0)).map(([mid, w]) => (
-                  <tr key={mid} className="border-t border-line">
-                    <td className="max-w-[260px] truncate px-2.5 py-1.5 font-mono" title={mid}>{mid.split(":").slice(1).join(":")}</td>
-                    <td className="px-2.5 py-1.5 text-end tabular-nums">{w["5h"]?.requests || 0}</td>
-                    <td className="px-2.5 py-1.5 text-end tabular-nums">{formatTokens(w["5h"]?.tokens || 0)}</td>
-                    <td className="px-2.5 py-1.5 text-end tabular-nums">{w.week?.requests || 0}</td>
-                    <td className="px-2.5 py-1.5 text-end tabular-nums">{formatTokens(w.week?.tokens || 0)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-            )}
-          </Advanced>
-        </div>
-      )}
-      </section>
-    );
-  });
+  if (!data) return <div className="grid h-24 place-items-center"><Loader2 size={18} className="animate-spin text-accent" /></div>;
+  if (!providers.length) return <div className="px-5 py-6 text-center text-[13px] text-muted">{t("quota_empty")}</div>;
+  // the saved limits, not the last count's copy of them
+  return providers.map(([pid, p]) => <QuotaRow key={pid} pid={pid} p={p} own={limits[pid] || {}} applied={applied} now={now} {...act} />);
 }
 
 const poolOf = (mm) => (mm?.pool || []).map((e) => (typeof e === "string" ? { model: e, tags: [] } : e)).filter((e) => e.model);
@@ -226,27 +191,37 @@ function PoolRow({ e, i, stt, taken, ordered, trouble, onModel, onTags, onAuto, 
       </button>
     );
   };
+  const caps = useStore((x) => x.modelCaps(e.model)), provider = useStore((x) => x.models[e.model.split(":")[0]]?.name || x.settings.providers?.[e.model.split(":")[0]]?.name || "");
+  const works = !bad && stt?.available !== false;
+  const trouble_ = bad ? t(bad) : stt && !stt.available ? (stt.cooldown ? coolText(t, stt.cooldown, Date.now() / 1000) : t("mm_limit_reached", { w: t(`quota_${stt.limit}`) })) : "";
+  const words = [...CAPS.filter((c) => tags.includes(c)).map((c) => t(`mm_tag_${c}`)), ...ROLES.filter((r) => tags.includes(r)).map((r) => t(`mm_role_${r}`))];
   return (
-    <div className="space-y-2 px-4 py-3.5 @md:px-5">
-      <div className="flex items-center gap-1.5">
-        <div className="min-w-0 flex-1"><ModelSelect cloudOnly noAgents without={taken} value={e.model} onChange={onModel} /></div>
-        {ordered && i > 0 && <button onClick={onUp} title={t("mm_up")} className="rounded-lg p-1.5 text-subtle hover:bg-hover hover:text-fg"><ArrowUp size={15} /></button>}
-        <button onClick={() => setOpen(!open)} aria-expanded={open} title={t("mm_edit_tags")} className={`rounded-lg p-1.5 hover:bg-hover hover:text-fg ${open ? "bg-hover text-fg" : "text-subtle"}`}><Pencil size={15} /></button>
-        <button onClick={onRemove} title={t("delete")} className="rounded-lg p-1.5 text-subtle hover:bg-hover hover:text-danger"><Trash2 size={15} /></button>
-      </div>
-      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-        {bad ? <span className="rounded-md bg-warn/10 px-1.5 py-0.5 text-warn">{t(bad)}</span>
-          : stt && <span className={`rounded-md px-1.5 py-0.5 ${stt.available ? "bg-ok/10 text-ok" : "bg-danger/10 text-danger"}`} title={stt.cooldown?.message || ""}>
-            {stt.available ? t("mm_available") : stt.cooldown ? `${t(`cd_${stt.cooldown.code}`)} · ${fmtIn(t, stt.cooldown.until, Date.now() / 1000)}`
-              : t("mm_limit_reached", { w: t(`quota_${stt.limit}`) })}</span>}
-        {!open && [...CAPS.filter((c) => tags.includes(c)).map((c) => `mm_tag_${c}`), ...ROLES.filter((r) => tags.includes(r)).map((r) => `mm_role_${r}`)]
-          .map((k) => <span key={k} className="rounded-md bg-hover px-1.5 py-0.5 text-muted">{t(k)}</span>)}
+    <div>
+      <div className="flex items-center gap-3 px-4 py-3 @md:px-5">
+        <span className={`h-2 w-2 shrink-0 rounded-full ${works ? "bg-ok" : bad ? "bg-warn" : "bg-danger"}`} role="img" aria-label={trouble_ || t("mm_available")} title={trouble_ || t("mm_available")} />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-[13px] font-medium" title={e.model}>{e.model.slice(e.model.indexOf(":") + 1).split("/").pop()}</span>
+            <span className="hidden @lg:contents"><CapIcons m={caps} /></span>
+          </div>
+          <div className="mt-0.5 truncate text-[12px] text-muted" title={words.join(", ")}>{[provider, ...words].filter(Boolean).join(" · ")}</div>
+          {trouble_ && <div className={`mt-0.5 text-[12px] ${bad ? "text-warn" : "text-danger"}`} title={stt?.cooldown?.message || ""}>{trouble_}</div>}
+        </div>
+        {caps?.context > 0 && <span className="hidden shrink-0 text-[12px] tabular-nums text-subtle @md:inline" title={t("context")}>{formatTokens(caps.context)}</span>}
+        <div className="flex shrink-0 items-center">
+          {ordered && i > 0 && <button onClick={onUp} title={t("mm_up")} aria-label={t("mm_up")} className="rounded-lg p-1.5 text-subtle hover:bg-hover hover:text-fg"><ArrowUp size={15} /></button>}
+          <button onClick={() => setOpen(!open)} aria-expanded={open} title={t("mm_edit_tags")} aria-label={t("mm_edit_tags")} className={`rounded-lg p-1.5 hover:bg-hover hover:text-fg ${open ? "bg-hover text-fg" : "text-subtle"}`}><Pencil size={15} /></button>
+          <button onClick={onRemove} title={t("delete")} aria-label={t("delete")} className="rounded-lg p-1.5 text-subtle hover:bg-hover hover:text-danger"><Trash2 size={15} /></button>
+        </div>
       </div>
       {open && (
-        <div className="fade-in space-y-2 rounded-xl border border-line p-3">
-          <div className="flex flex-wrap items-center gap-1.5"><span className="w-full text-[11px] text-subtle @lg:w-24">{t("mm_strengths")}</span>{CAPS.map((c) => chip(c, `mm_tag_${c}`))}</div>
-          <div className="flex flex-wrap items-center gap-1.5"><span className="w-full text-[11px] text-subtle @lg:w-24">{t("mm_roles")}</span>{ROLES.map((r) => chip(r, `mm_role_${r}`, true))}</div>
-          <button onClick={onAuto} title={t("mm_auto_tags_desc")} className="flex items-center gap-1 text-[11.5px] text-accent hover:underline"><Sparkles size={13} />{t("mm_auto_tags")}</button>
+        <div className="fade-in space-y-3.5 border-t border-line bg-panel/50 px-4 py-4 @md:px-5">
+          {[["mm_change", <ModelSelect key="m" cloudOnly noAgents without={taken} value={e.model} onChange={onModel} />],
+            ["mm_strengths", CAPS.map((c) => chip(c, `mm_tag_${c}`))], ["mm_roles", ROLES.map((r) => chip(r, `mm_role_${r}`, true))]].map(([k, body]) => (
+            <div key={k} className="grid gap-1.5 @xl:grid-cols-[140px_1fr] @xl:items-center"><span className="text-[12px] text-muted">{t(k)}</span>
+              <div className={k === "mm_change" ? "min-w-0" : "flex flex-wrap gap-1.5"}>{body}</div></div>
+          ))}
+          <button onClick={onAuto} title={t("mm_auto_tags_desc")} className="flex items-center gap-1.5 text-[12px] font-medium text-accent hover:underline @xl:ms-[146px]"><Sparkles size={13} />{t("mm_auto_tags")}</button>
         </div>
       )}
     </div>
@@ -283,7 +258,7 @@ export default function MultiModel() {
       const r = await api.post(`/api/usage/clear?model=${encodeURIComponent(key)}`);
       st.dismiss(id);
       if (r.ok) st.notify(t("quota_probe_ok", { model: r.model || key, ms: r.ms ?? "" }), "ok");
-      else st.notify(t("quota_probe_failed", { model: r.model || key }), "error", r.error);
+      else st.notify(t("quota_probe_failed", { model: r.model || key }), "error", r.error, { code: r.code });
     } catch (e) { st.dismiss(id); st.notify(e.message, "error"); }
     load();
   };
@@ -291,8 +266,6 @@ export default function MultiModel() {
   const idle = mm.enabled && pool.length > 0 && pool.every((e) => trouble(e.model));
   return (
     <Page>
-      <Cols>
-      <Col>
       <Card title={t("mm_title")} desc={t("mm_desc")} action={<Toggle checked={!!mm.enabled} label={t("mm_title")} onChange={(v) => save({ enabled: v })} />}>
         {!mm.enabled && pool.length > 0 && <div className="px-4 py-3 text-xs text-muted @md:px-5">{t("mm_off_note", { n: pool.length })}</div>}
         {mm.enabled && <>
@@ -301,34 +274,28 @@ export default function MultiModel() {
           <Row tight label={t("mm_prefer_fast")} desc={t("mm_prefer_fast_desc")}><Toggle checked={mm.prefer_fast !== false} onChange={(v) => save({ prefer_fast: v })} /></Row>
         </>}
       </Card>
-      <ExternalAgentsLink />
-      </Col>
       {mm.enabled && (
-        <Col><Card title={t("mm_pool")} desc={t("mm_pool_desc")}
+        <Card title={t("mm_pool")} desc={t("mm_pool_desc")}
           action={<Button className="text-xs" onClick={() => setAdding(!adding)}>{adding ? <X size={14} /> : <Plus size={14} />} {t(adding ? "cancel" : "add")}</Button>}>
           {idle && <div className="flex gap-1.5 px-4 py-3 text-xs text-warn @md:px-5"><AlertTriangle size={13} className="mt-px shrink-0" />{t("mm_idle")}</div>}
           {pool.length === 0 && !adding && <div className="px-5 py-6 text-center text-[13px] text-muted">{t("mm_empty_pool")}</div>}
-          {pool.map((e, i) => (
+          <Paged items={pool} size={8}>{(e, i) => (
             <PoolRow key={e.model} e={e} i={i} trouble={trouble} ordered={mm.prefer_fast === false} taken={taken}
               stt={usage?.pool?.find((p) => p.model === e.model)} onModel={(v) => change(e.model, v)} onTags={(tags) => setTags(e.model, tags)}
               onAuto={() => suggest(e.model)} onUp={() => up(e.model)} onRemove={() => edit((list) => list.filter((x) => x.model !== e.model))} />
-          ))}
+          )}</Paged>
           {adding && <div className="px-4 py-3.5 @md:px-5"><ModelSelect cloudOnly noAgents without={taken} value="" onChange={add} /></div>}
-        </Card></Col>
+        </Card>
       )}
-      </Cols>
-
-      <div className="flex items-start justify-between gap-3 px-1 pt-3">
-        <div className="min-w-0"><h3 className="text-[14px] font-semibold">{t("quota_title")}</h3><p className="mt-0.5 text-xs text-muted">{t("quota_desc")}</p></div>
-        <button onClick={load} title={t("refresh")} aria-label={t("refresh")} className="rounded-lg p-1.5 text-muted hover:bg-hover"><RefreshCw size={15} /></button>
-      </div>
-      <div className="grid gap-4 @[1240px]:grid-cols-2 @[1240px]:items-start @[1240px]:gap-5">
+      <ExternalAgentsLink />
+      <Card title={t("quota_title")} desc={t("quota_desc")}
+        action={<button onClick={load} title={t("refresh")} aria-label={t("refresh")} className="rounded-lg p-1.5 text-muted hover:bg-hover"><RefreshCw size={15} /></button>}>
         <QuotaPanel data={usage} limits={mm.limits || {}} applied={!!mm.enabled} onClear={clear} onSync={async () => {
           try { await api.post("/api/external-agents/quota/sync"); } catch (e) { st.notify(e.message, "error"); }
           load();
         }}
           onLimit={(pid, k, v) => save({ limits: { [pid]: { [k]: v } } })} />
-      </div>
+      </Card>
     </Page>
   );
 }
@@ -551,7 +518,7 @@ function AgentLogin({ agent, d, apiKey, onChange }) {
         </div>
       )}
       {lg && lg.ok === false && lg.error === "remote" && <div className="rounded-lg bg-warn/10 px-2.5 py-1.5 text-[11.5px] text-warn">{t("ext_login_console_remote", { name: d.name })}</div>}
-      {lg && lg.state === "failed" && <div className="rounded-lg bg-danger/10 px-2.5 py-1.5 text-[11.5px] text-danger">✕ {t("ext_login_failed")}{lg.output ? <div className="mt-0.5 break-words font-mono text-[10.5px] opacity-80">{lg.output}</div> : null}</div>}
+      {lg && lg.state === "failed" && <div className="rounded-lg bg-danger/10 px-2.5 py-1.5 text-[11.5px] text-danger">✕ {t("ext_login_failed")}{lg.fix_url ? <div className="mt-1 flex flex-wrap items-center gap-2 text-fg"><span className="min-w-0 flex-1">{t("ext_login_fix", { name: d.name })}</span><a href={lg.fix_url} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-accent px-2.5 py-1 font-medium text-accent-fg hover:opacity-90"><ExternalLink size={13} />{t("ext_login_fix_open")}</a></div> : null}{lg.output ? <div className="mt-0.5 break-words font-mono text-[10.5px] opacity-80">{lg.output}</div> : null}</div>}
       {waiting && (
         <div className="space-y-2 rounded-xl border border-accent/30 bg-accent/5 px-3 py-2.5 text-xs">
           <div className="font-medium">{t(lg.manual ? "ext_login_manual_steps" : lg.remote ? "ext_login_remote" : "ext_login_local", { name: d.name })}</div>

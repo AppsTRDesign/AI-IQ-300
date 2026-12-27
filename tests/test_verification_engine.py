@@ -308,6 +308,7 @@ def test_the_ledger_keeps_what_verification_did_not_confirm(tmp_path):
     import uuid
     from app.agents import ledger
     sid = uuid.uuid4().hex[:16]
+    (tmp_path / "m.py").write_text("x = 1\n", encoding="utf-8")
     bad = {"kind": "tool", "title": "edit", "status": "done", "detail": "",
            "data": {"tool": "edit_file", "path": "m.py", "output": "x",
                     "verification": {"status": "FAILED", "codes": ["PATCH_NEW_MISSING"]}}}

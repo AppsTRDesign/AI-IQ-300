@@ -4,6 +4,173 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](docs/PROJECT_STATE.tr.md) dosyasında.
 
+## v1.7.7 ile gelenler (iş sürerken ulaşan mesajlar, kendi tasarımı olan belgeler, sesli konuşma)
+
+v1.7.6 ayrıca yayımlanmadı: bu sürüm, alttaki bölümle birlikte ikisini de getirir. Denetimin 809–1442 arası bulgularından üçü kaldı; biri emülatör, ikisi oturumu açık bir ElevenLabs hesabı istiyor. 1.060 test geçiyor. Fabrikalar ve ofis gerçek modellerle denendi; mesajlardaki ve durdurmadaki son değişiklikler, Claude Code programının yerine geçen bir deneme programıyla uçtan uca sınandı.
+
+### Mesajlar ve durdurma
+
+- **Mesaj müdüre iş sürerken ulaşır:** müdür Claude Code olsa da. Sıradaki adımında gelir; Codex ve Antigravity'de uygulamanın bir aracını kullandıkları anda.
+- **"Hemen oku" artık ekibi kesmez:** üyeler çalışırken müdür yanlarında yanıtlar, istediğiniz iş ekibin sonucuyla birlikte sürer. Ekip yokken tur yalnız 20 saniye içinde adım gelmezse kesilir ve iş kaldığı yerden sürer.
+- **Yanıtlanan mesaj sıradan kalkar,** sohbette de ofiste de.
+- **Durdurulan iş durur:** durdurulan görevin üyeleri artık çalışıyor görünmez, eski sohbetlerde de.
+- **İş ortasında kapanırsa:** Codex, Claude Code ya da Antigravity çalışırken uygulama kapanırsa oturumları saklanır, "devam et" aynı yerden sürer.
+
+### Bilgisayarda zaten olan Android araçları
+
+- **Android Studio kendiliğinden bulunur, hangi sürücüde olursa olsun:** uygulama ve kurulum sihirbazı Studio'nun kendi ayarlarını okur; SDK'sını, sanal cihazlarını, JDK, Gradle, Flutter, Kotlin derleyicisi ve Maestro'yu bulur. Var olan kullanılır, yalnız eksik olan kurulur.
+- **Doğru Java:** yeni Android Studio sürümleri Java 25 ile gelir, Gradle 8.13 onunla çalışmaz. JDK 21 ya da 17 öne alınır, ikisi de yoksa JDK 21 kurulur.
+- **AIQ_ değişkenleri kendini onarır:** artık var olmayan yol ilk açılışta yenisiyle değişir, sizin yazdığınız geçerli yol kalır.
+
+### Ekipler, ofis ve fabrikalar
+
+- **Müdür dağıtır, dener ve onarır:** fabrikada yalnız kısa bir plan yazar, ortak dosyalar üyelerindir. Gerçek bir koşuda ekip üç dakika yerine 57 saniyede başladı. Sonda müdür sonucu bilgisayar ve telefon boyunda dener, bulduğunu kendisi düzeltir; parçalar artık gidip gelmez.
+- **Kimse rapor beklemez:** bekleyen üye, ihtiyaç duyduğu dosya oluşur oluşmaz başlar.
+- **Yoğun ya da susan sağlayıcı** ekibi bekletmez: üye başka modelle sürer, kartında yazar. Uzun düşünen kodlama ajanı artık kesilmez.
+- **Jetonlar ayrı ayrı:** her kartta önbellek, yeni ve çıktı jetonları görünür.
+- **Aynı anda tek iş:** ofiste planlanan işler süren işi bekler; yeniden açılışta ve planın kotası dolduğunda da.
+- **Ofis kartları yenilendi:** baş üstü kartlar, kişinin sayfası, müdürün dosya planı ve sonuçlar.
+
+### Belgeler
+
+- **Kendi tasarımı:** Word, PDF ve PowerPoint markanın renklerini ve kapaksız düzeni alır; davetiye artık rapora benzemez. Hizalama, kutular, iç içe tablolar ve SVG çizimler Word'e yazıldığı gibi gelir.
+- **İstediğiniz uzunlukta:** kaç sayfa istediğinizi söyleyin; modele kaç sayfa olduğu bildirilir, yalnız eksik kısmı ekler.
+- **Metni yazılırken görürsünüz,** model de yaptığı slaytlara bakabilir.
+
+### Konuşma, video ve hazır araçlar
+
+- **Sesli konuşma:** mesaj kutusundaki kulaklık düğmesi. Konuşun; yanıt sesli okunur, sonra uygulama yeniden dinler.
+- **Video programları:** HyperFrames, Remotion ve OpenMontage, Ayarlar > Modüller'den eksiksiz kurulur ve tek bir rehberle uygulamanın kendi video düzenleyicisiyle birlikte çalışır.
+- **Hazır araçlar:** beceriler ve roller denenmiş küçük programlarla gelir: sayfa iskeleti, simge, yazı tipi, sayfa ve proje denetimi. Bütün modeller, ekipler ve kodlama ajanları kullanır.
+
+### Düzenleyici, tarayıcı ve MCP
+
+- **Solda düzenleyici ya da tarayıcı, sağda sohbet:** açık dosya mesaj kutusunda çip olarak durur; komut çıktısı, son sohbetler ve yer imleri sohbetin içinde.
+- **Gömülü tarayıcı:** sitelere giriş yapılabiliyor; bilgisayar, tablet ve telefon boyu var, Jinja şablonları sayfa olarak açılıyor.
+- **MCP sunucusu ekleme:** pencere, adresin ne istediğini (oturum, anahtar, OAuth istemcisi) kendisi bulur. Arama sonuçları sıralanıp süzülebilir.
+- **Arama kutuları:** bulut API listesinde ve MCP sunucularınızda.
+- **Antigravity girişi:** Google doğrulama isteyince sayfa tek düğmeyle açılır.
+- **Görev kayıtları** kart oldu: dosyalar, nedeniyle hatalar ve kalan işler.
+
+### Denetimler
+
+- **Yalnız kesin hatalar söylenir:** yazım hatası, olmayan dosya, ölçülen taşma ve kontrast, 404 ve betik hatası. Görünüm hakkındaki görüşler kendiliğinden başlamaz; model isteyince `look_over` ile bakar.
+- **Hata, onu yapan adımda:** PHP, Python, JavaScript, TypeScript, Java ve Kotlin'e C# ve Dart katıldı. Olmayan sütun, hiç yüklenmeyen dosya ve silinmiş işlevi çağıran satır hemen bulunur.
+- **Giriş gerektiren sayfalar da açılır,** formlar bir kopyada gönderilir.
+- **Yaklaşık 30 ret ve yanlış öğüt kalktı:** doğru komut, arama, düzenleme ve Git adımı artık geri çevrilmiyor, başarısız sayılmıyor.
+- **Daha hızlı:** ekran görüntüsü bir saniyenin altında, dosya araması sohbeti durdurmuyor, kod yalnız değişince yeniden okunuyor.
+- **Güvenlik:** modelin düşüncesindeki bir bağlantı uygulamanın penceresinde kod çalıştırabiliyordu; kapatıldı. axios paketi güncellendi.
+
+## v1.7.6 ile gelenler (sanal ofis, görüntüyle denetlenen sayfalar, unutmayan modeller)
+
+Denetimin 460–808 arası bulguları kapandı. Gerçek modellerle denendi: son ekip üç sayfalık siteyi 710 saniyede, hatalı araç çağrısı olmadan yaptı.
+
+### Sanal ofis
+
+- **Ofis sayfası:** çalışan ekip, Otomasyonlar'ın altındaki 3B ofiste iş başında. Her kişi gerçek bir ajandır; işler, biten parçalar ve geri verilen hatalar masadan masaya kâğıt uçakla gider (rengi ne taşıdığını söyler), ekranlar gerçek adımları gösterir.
+- **Kendi ekibiniz:** adı, yüzü, rolü, modeli ve notu olan kişiler. Rollerin görev tanımını siz yazarsınız; işin türünü seçince uygun ekip kurulur.
+- **Açılış toplantısı:** iş verilince ekip toplantı odasına geçer. Müdür işi orada planlayıp dağıtır, sonra herkes masasına döner. Toplantı işi bekletmez.
+- **Açılış toplantısı canlandı:** müdür masada, ekranda ve tahtada anlatır; ekip söz alır, not tutar, başını sallar.
+- **Toplantı ve danışma:** müdür ekibi toplantı odasına çağırır, üyeler birbirine yanıt verir, karar ekibin hafızasına yazılır. Üyeler çalışırken birbirine sorar ve yanıtı bekler.
+- **Takvim:** pano gerçek bir takvim (ay ve hafta). Güne basınca o günün işleri, yapanları, süreleri, dosyaları ve sonuçları açılır. Yeni işe tarih ve saat verin, zamanı gelince kendisi başlar; seçmezseniz o an kaydedilir. Geçmişe iş yazılamaz.
+- **Düzenli takip işe bağlı:** Mesai, sabah toplantısı, akşam özeti ve haftalık rapor yalnız seçtiğiniz iş için çalışır (kapalı gelir). Otomasyonlarda "Ekibe görev ver" adımı vardır.
+- **Kişi kartındaki değişiklik o an geçerli:** ad, model, düşünme seviyesi, rol ve not süren işte de işler, bütün ekip öğrenir, ses yeni adı okur.
+- **Yeni ekip sohbeti:** konuşmalar, toplantılar, teslim edilen dosyalar ve sonuçlar tek, okunaklı akışta; izlemek için gerçek bir işin kaydı da var.
+- **Anında cevap:** müdüre, bir üyeye ya da herkese yazın; işini bırakmadan saniyeler içinde yanıtlar. Değişiklik isteği sıradaki adıma eklenir ve mesajınızın altında yazar. Üyeden ayrı bir iş (araştırma gibi) isterseniz kendi parçasının yanında yapar.
+- **İş bittikten sonra da:** "İşe devam et" aynı ekiple ve aynı sohbette sürer; uygulama yeniden açılmış olsa bile önceki konuşma durur.
+- **Her adım açık:** kişiye basınca bütün adımları gelir; her adım açılır: ne düşündü, ne yaptı, ne çıktı. İş bittikten sonra da durur.
+- **Müdür işi denetler:** biten her parçanın raporuna ve dosyalarına bakar, bulduğunu sohbete yazar. Eksik varsa sahibine geri verir, sıradaki kişi ondan sonra başlar. Takılana ne olduğunu sorar. Yapılacaklar listesi parçalar bittikçe işaretlenir.
+- **Hata sahibine döner:** test eden kişi başkasının işini kendisi düzeltmez. Raporuyla geri verir, işi yapan düzeltir, test eden yeniden bakar. Üç turdan sonra karar müdürün.
+- **Herkes herkese sorar:** üyeler birbirine ve müdüre, müdür de çalışan ekibe sorar; cevap saniyeler içinde gelir, iş durmaz. "Ekibe sor" derseniz müdür sorar ve size özetler.
+- **Raporların tamamı:** ekip raporları uzun olunca sonu kesilmez; müdür de siz de bütününü görürsünüz. Rapor penceresi baştan tasarlandı: yazan kişi, düzgün tablolar, dosyalar ve kopyalama düğmesi.
+- **Canlı düşünce:** düşünen bir modelin düşüncesi yazıldıkça kişinin iş akışında ve görev panosunda akar.
+- **Ana sohbetin görünümü:** ofiste yazılar, düşünceler ve adımlar Markdown, formül ve renkli kod bloklarıyla görünür.
+- **Müdürün modeli:** Ekip sayfasından seçilir; ana sohbetin modeliyle aynıdır, biri değişince öteki de değişir.
+- **Ekip hafızası işe göre gruplu:** solda işler, sağda seçilen işin kararları ve öğrendikleri; isterseniz türe göre, içinde arama var. Ekibin projesi de aranabilen bir listeden seçilir.
+- **Yeni görev panosu kartı:** takım mesajları okunaklı bir sohbet, üyeler adımlarına ve raporlarına açılır.
+- **Ekibi oradan yönetin:** yeni iş, ekip, tek üyeye mesaj, onay, bir üyeyi ya da hepsini durdurma. Bütün pencereler ve telefon aynı anda yenilenir.
+- **Üyeler:** etkin her bulut modeli, kodlama ajanı ve kodlama ajanının tek bir modeli (örneğin Claude Haiku) seçilebilir. Seçtiğiniz model kullanılamıyorsa yerine hangisinin çalıştığı yazar. Bu bilgisayardaki model yalnız yönetir.
+- **Kısa iş adları:** adsız verilen işe ekip kısa ve anlaşılır bir ad koyar.
+- **Ofisteki işler:** son işler üstte durur, tamamı sohbet başlığından açılır, telefonda da. Eskiler "Geçmiş" penceresinde aranır, istediğiniz ofise geri getirilir.
+- **Ofiste sesler:** iş başlayınca, toplantıda, kâğıt uçaklarda, parça teslim edilince, soru ve onayda, iş bitince kısa sesler. Kapatılabilir, düzeyi ayarlanır.
+- **Ofiste sesler:** her kişiye ve müdüre ses seçin. Açarsanız iş başlarken, teslim edilirken ve bitince kısa bir cümle söylerler.
+- **Ofis kamerası:** birine odaklandıktan sonra "Bütün ofisi göster" ile eski görünüme dönülür. Biten her parça müdüre uçakla gider.
+- **Tek ad, tek yüz:** ekip üyesi sohbette ve ofiste aynı görünür. Yüzler ve gövdeler yenilendi; işi olmayanlar kitap okur, sohbet eder, kahve içer ya da yürür.
+- **Yeni ofis:** yeni kişiler ve hareketler, her ekranda ortalı; kişi kartı modelin neler yapabildiğini ve yalnız onda olan düşünme seviyelerini gösterir.
+- **Hafif:** yalnız bir şey değişince çizer, sayfa kapalıyken hiç çizmez. Liste görünümü, koyu tema, sekiz dil.
+
+### Görüntüyle denetim
+
+- **Her sayfa ve ekran görüntüyle denetlenir:** iş bitmeden her sayfa masaüstü, tablet ve telefonda, uygulamanın her ekranı emülatörde açılıp görüntülenir; gören bir model kusurları düzeltmesiyle bildirir. Tek model, çoklu ajan, ekip, ofis, fabrikalar ve kodlama ajanlarında çalışır; MCP'de aracı `look_over`.
+- **Bulunan her kusur yapana ulaşır:** görüntü denetiminin listesi kısaltılmadan, sizin dilinizde sayfayı yapana gider. Tarayıcı PHP hatasını bütün cümlesiyle gösterir; boş form gönderimi ve uyuşmayan stil adları da denetlenir.
+- **Resimler denetlenir:** gören bir model, üretilen her resme ve alınan her ekran görüntüsüne kendiliğinden bakar; neyin yanlış olduğunu ve nasıl düzeleceğini söyler. Sohbette, ekipte, kodlama ajanlarında, yerel ve bulut modellerde.
+- **Resimler:** göremeyen model, gören bir modelden tam açıklama alır; sohbette, iş ortasında ve ekran görüntülerinde.
+
+### Kod ve hata denetimi
+
+- **Yazılan her dosya, her dilde denetlenir:** PHP, Java, Kotlin, JavaScript, TypeScript ve Python; Codex ya da Claude Code'un yazdıkları da. Yerleştirilen 31 hatanın 31'i bulunuyor (önce 14), üç büyük açık kaynak projede yanlış alarm yok.
+- **İş bitmeden site açılıp denetlenir:** uygulama, projenin bir kopyasında her bağlantıyı gerçek tarayıcıda açar ve her hatayı dosya, satır ve koduyla modele verir: 200 dönen sayfanın arkasındaki sunucu hatası, betik hatası, eksik resim, stilsiz sayfa.
+- **Formlar da denenir:** iş bitmeden uygulama sitedeki her formu bir kopyada bir kez gönderir, her hatayı satırıyla modele verir.
+- **Kendi kendine dolan veritabanı bulunur:** sayfa her açıldığında aynı satırlar yeniden ekleniyorsa modele hangi tabloların büyüdüğü söylenir. Hazırlanıp çalıştırılmayan PHP sorgusu satırıyla bildirilir.
+- **Hata yeriyle gelir:** başarısız her komut, derleme ve sayfada hatalı satır ve kodu birlikte gelir; bütün dillerde, Gradle ve PowerShell'de de.
+- **Sunucu ve cihaz her an bilinir:** model hangi sunucunun ve emülatörün açık olduğunu görür. Uygulamanın kapattığı sunucu gerekince kendiliğinden açılır. Açılırken çöken Android uygulaması sebebi ve satırıyla bildirilir.
+
+### Modeller, hafıza ve hız
+
+- **Uzun projede unutmak yok:** model yazdığı her dosyayı, penceresi gerçekten dolana kadar bütün olarak görür; aynı sohbette model değişse bile. Sohbet, ekip, ofis, kodlama ajanları ve yerel modeller için geçerli.
+- **Düşünme seviyesi her yerde:** müdüre, her üyeye ve otomasyonun yapay zekâ adımına ayrı seçilir; istenirse kapatılır. Sohbetteki seçim o modelin çalıştığı her yerde geçerlidir: ekip, otomasyon, MCP, kodlama ajanları.
+- **Daha kısa düşünme:** siz seviye seçmediyseniz Nemotron modelleri orta, GLM 5.3 yüksek seviyede çalışır (önceden ikisi de en yükseğindeydi). Nemotron aynı dosyayı yarı sürede, GLM altıda bir sürede yazdı.
+- **Kararı her yerde modelin ailesi verir:** adı ne olursa olsun çağrı biçimi modelin kendi şablonundan okunur; sohbet, takım, ofis ve MCP aynı kaynağı kullanır.
+- **Bu bilgisayardaki modeller daha hızlı:** her çekirdeği iki iş parçacığı çalıştıran işlemcilerde artık hepsi kullanılır (6 çekirdekli i5'te gpt-oss 20B ile ölçüm: okuma 52'den 65'e, yazma 15,8'den 18,1 token/sn'ye). Düşünmesi kapatılamayan model sohbet boyunca tek seviyede kalır, istemi baştan okunmaz.
+- **gpt-oss bu bilgisayarda kendi biçiminde çalışır:** uygulama bu biçimi kendisi yazar ve okur. Dosyalar yazılırken görünür, tek tuhaf karakter yüzünden çağrı kaybolmaz, eski dosyalar yarısından az yer tutar.
+- **Yerel modeller önceki işin dosyalarını hatırlar:** yeniden açmadan yanıtlar.
+- **Bir modelin belleği geri gelmeden ikincisi yüklenmez:** sıradaki, bellek boşalana kadar bekler.
+- **Herkes bilgisayarı tanır:** ekip ve ofis üyelerine de sistem, kabuk ve kurulu programlar söylenir.
+- **Ofis dışındaki ekipler:** işaretlediğiniz modeller gerçekten iş alır, herkesin dayandığı bölüm önce çalışır, müdürün çağrısındaki küçük bir yazım hatası ekibi düşürmez. On sayfalık site 930 yerine 315 saniyede bitti.
+- **Beceriler ekibe ulaşır:** müdür beceriyi parçayla birlikte seçer, adımları üyeye hemen gider.
+- **Ekip resim, ses ve video üretir:** üyeler bu araçları kendileri açar.
+- **Güncel aramalar:** modelin eğitiminden kalan yıllar ve ürün adları aramayı yönlendirmez, her sonuçta tarih yazar.
+- **Tarayıcı işlemleri tek seferde:** model önce plan yapar; sayfayı açmak, formu doldurmak ve göndermek tek adımdır.
+- **Tarayıcı boşuna beklemez:** sayfada hiçbir şey yüklenmiyor ve değişmiyorsa bir yazıyı bekleme 15 yerine 5 saniyede biter. Toplu adım aynı sayfayı modele iki kez göndermez.
+- **Uzun işler:** görev sürerken uyku yok, onay daha uzun bekler (2 saat, ayarlanır), yeniden başlatmayla kesilen iş kendiliğinden sürebilir (kapalı gelir).
+
+### Beceriler, video ve Android
+
+- **Beceri paketleri:** başkalarının yazdığı sekiz koleksiyon, kurulum yöneticisinden ve Ayarlar > Modüller'den eklenir, güncellenir, kaldırılır: Modern Web Guidance, Strix, Marketing Skills, AIQ Claude SEO, GEO SEO, Context7 Becerisi, AIQ Claude-Mem ve AIQ Claude Code Setup. Sohbette, takımda, kodlama ajanlarında ve MCP üzerinden bütün modeller kullanır; yalnız gereken bölüm okunur.
+- **Video programları:** HyperFrames, Remotion ve OpenMontage birer modül; ffmpeg onlarla birlikte gelir. Video becerisi işe uygun yolu seçer.
+- **Kendi becerilerimiz yenilendi:** aynı işi yapanlar birleşti (31'den 22'ye, ajanlar 12'den 10'a); eski adlar çalışmaya devam eder. Web sitesi, yönetim paneli, üyelik sayfaları ve uygulama için tasarım becerisi baştan yazıldı.
+- **Önce test, en son cevap:** sayfalar, ekranlar ve tasarım kapanış metninden önce denetlenir ve onarılır.
+- **Fabrika listesi kendiliğinden ilerler:** işi gerçekten ortada olan aşama tiklenir: yazılan dosyalar, geçen testler, oluşan uygulama dosyası, cihazda açılan uygulama, geçen akış. Önceden sona kadar 1/8'de kalıyordu.
+- **Android araçları bulunur:** kurulu SDK, JDK, Gradle ve Flutter her komutun yolundadır ve kendi adları vardır (`AIQ_ANDROID_HOME`, `AIQ_JAVA_HOME` ve diğerleri). Flutter'ın NDK'sı Flutter modülüyle gelir, ilk derleme artık onu beklemez.
+- **Dosya planı:** iş bölünürken lider her dosyanın sahibini, ötekilere ne verdiğini ve neyi kullandığını baştan yazar. Uygulama eksikleri sayar, kimse başkasının dosyasını yazamaz, ortak dosyayı bekleyen olmaz: herkes aynı anda başlar. Tek model ve MCP programları da aynı planı kullanır.
+- **Lider ekip çalışırken de iş başında:** biten parçayı hemen denetler, hatayı o dosyayı yapana geri verir. İstekte adı geçen hesap ve parola, iş bitti denmeden denenir.
+- **Mesajlar yanıtsız kalmaz:** üyeler ve lider işini bırakmadan saniyeler içinde yanıt verir; her mesajın altında gönderildi, okundu ya da cevaplandı yazar.
+- **Girişin arkasındaki sayfalar da denetlenir:** uygulama sitenin kopyasında giriş yapar, profil ve panel gibi sayfaları da açıp görüntüler.
+- **Bir model birkaç parça yapabilir:** lider parça sayısını işe göre seçer, model sayısına göre değil.
+- **Liderin kuralı:** hata yapana bir kez geri gider; kalanı lider düzeltir. Yeni istek yeniden dağıtılır.
+
+### Uygulama
+
+- **Düzgün sayaçlar:** saniyeler atlamaz, hız rozeti kaybolmaz; ondalıklar dilinize göre yazılır.
+- **Sohbette linkler ve resimler:** link site simgesi ve kısa adla, yapıştırılan resim küçük görsel olarak görünür; sağ tıkla kopyalanır ya da kaydedilir.
+- **Sohbetler ve projeler iki sekmede,** uzun listeler her yerde sayfa sayfa gelir.
+- **Ayarlar yeniden tasarlandı:** her sayfada tek, düzenli sütun; model performansı, bağlam, çoklu model ve bağlantılar yenilendi.
+- **Hakkında sayfası yenilendi:** ne yaptığı, bu sürümle gelenler ve bağlantılar, uygulamanın sekiz dilinde.
+- **SQLite penceresi:** tablo ve sütun eklenir, adı değiştirilir, silinir; telefonda yeni görünüm.
+- **Sekiz dilde anlaşılır hata:** 55 hata kodunun çevirisi yoktu. Seçili ve üzerine gelinen satırlar artık birbirine değmiyor.
+- **Silinen her yerden silinir:** sohbet listesinden, ofisten, takvimden ya da otomasyondan kaldırılan iş hepsinden aynı anda gider.
+- **Ücretsiz fotoğraf ve resim:** fotoğraf araması anahtarsız yeniden çalışır; ücretsiz servisin resimleri hata vermek yerine sırayla yapılır.
+- **Android derlemesi:** Expo 58 projeleri normal klasörlerde derlenir (C++ dosyalarının yolu Windows'un açamayacağı kadar uzundu); uzun derleme çıktısını sürerken gösterir.
+
+### Düzeltmeler
+
+- **Düzeltme:** uygulama ekip çalışırken kapanınca biten parçalar yeniden yapılıyordu. Artık yalnız kalanlar çalışır.
+- **Düzeltme:** bazı bulut modellerinin ekip arkadaşına yazdığı mesajlar "boş mesaj" diye kayboluyordu. Artık ulaşıyor.
+- **Düzeltme:** "düşünme kapalı" ve bazı seviyeler Z.ai, Kimi, DeepSeek, Mistral, xAI, Groq ve OpenAI'a hiç gitmiyordu; Gemini 3 ile Claude Opus/Sonnet 5.6'ya da kabul etmedikleri bir istek gidiyordu. Artık her sağlayıcıya kendi alanı gider, modelde olmayan seviye en yakınına çevrilir.
+- **Düzeltme:** hiçbir model toplantıya kimin katılacağını ya da işin zamanını seçemiyordu; çağrı reddediliyordu. Artık çalışıyor.
+- **Düzeltme:** mesajdaki PHP değişkenleri formül gibi görünüyordu; tek satırlık komuttaki yazım hatası da biten işi "Tamamlanmadı" diye başlatıyordu.
+- **Model performansı:** uygulamanın kendi hataları modelin karnesine yazılmaz.
+
 ## v1.7.5 ile gelenler (gerçekten çalışan anahtarlar, geniş ayarlar, düşünceleri gösteren canlı kart)
 
 - **Modüller doğruyu söyler:** Ayarlar > Modüller neyin gerçekten çalıştığını gösterir. Docker, SearXNG ve yerel model programlarının anahtarları artık programın kendisini açar ve kapatır; otomatik güncelleme ayrı bir seçimdir.

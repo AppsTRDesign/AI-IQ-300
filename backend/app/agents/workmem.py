@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from ..workspace import build_output
 
 WORKMEM_TAG = "[Working memory - the app's live map of this chat's files, read from disk now (exact, refreshed every turn)]"
 
@@ -236,6 +237,9 @@ def _resolve_refs(root, path, facts, refs):
     for ref, kind in refs:
         if isinstance(kind, bool):
             found = _find(root, path.parent, ref, kind)
+            if not found and path.suffix.lower() in (".php", ".phtml", ".twig", ".html", ".htm", ".inc"):
+                # a piece that pages include is read from the page's place: a header in includes/ with "assets/style.css" was called a broken link on every turn
+                found = next((q for up in path.parent.parents if up == root or root in up.parents if (q := up / ref.strip().lstrip("/").split("?")[0].split("#")[0]).exists()), None)
         else:
             found = _ref_target(root, path, ref, kind)
         if found is None:
@@ -281,7 +285,7 @@ def project_index(root: Path, written: list[str], since: float) -> dict:
             seen += 1
             try:
                 if e.is_dir(follow_symlinks=False):
-                    if e.name not in SKIP_DIRS and not e.name.startswith("."):
+                    if e.name not in SKIP_DIRS and not e.name.startswith(".") and not build_output(d, e.name):
                         stack.append(Path(e.path))
                     continue
                 if not e.is_file(follow_symlinks=False):
@@ -317,6 +321,10 @@ def _index_line(idx: dict, room: int) -> str:
     return line
 
 
+_OTHERS = {".php", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".vue", ".svelte", ".css", ".scss", ".html", ".htm", ".py", ".java",
+           ".kt", ".kts", ".gradle", ".xml", ".dart", ".swift", ".go", ".rs", ".rb", ".cs", ".c", ".h", ".cpp", ".hpp", ".sql", ".json", ".md"}
+
+
 def view(run, root: Path | None, session_id: str, lean: bool = False) -> str:
     """The block for the latest message ('' when the chat has no files yet). Never raises."""
     try:
@@ -328,6 +336,9 @@ def view(run, root: Path | None, session_id: str, lean: bool = False) -> str:
         idx = project_index(root, files, float(getattr(run, "started", 0) or 0))
         if not files and not idx["made"]:
             return ""
+        # what a member, a CLI agent or a command wrote stands in the map like the model's own files: the lead read
+        # "Files (0; ...)" over a finished site of ten
+        files = [m for m in idx["made"] if m not in files and Path(m).suffix.lower() in _OTHERS][:60] + files
         cap = CHARS[bool(lean)]
         try:  # this chat's running background processes, by the command line they were started with
             from ..process_manager import manager as _pm
@@ -375,14 +386,20 @@ def view(run, root: Path | None, session_id: str, lean: bool = False) -> str:
             rows.append(line)
         out = [WORKMEM_TAG]
         problems = []
-        if missing:
-            problems.append("Referenced but NOT on disk (write them or fix the reference): " + "; ".join(
-                f"{r} (in {', '.join(sorted(set(b))[:3])})" for r, b in list(missing.items())[:12]))
+        if missing:  # a fact of the map; the write's own result has said it once, and the check at the end names what stayed open
+            problems.append("Named in the files, not on disk yet: " + ", ".join(
+                f"{r} (in {', '.join(sorted(set(b))[:2])})" for r, b in list(missing.items())[:12]))
         if made:
-            no_table = {t: b for t, b in used.items() if t not in made}
+            no_table = {t: b for t, b in used.items() if t not in made and not re.match(r"(?i)sqlite_|information_schema|pg_", t)}
             if no_table:
                 problems.append("Tables used in code but created in none of these files: " + "; ".join(
                     f"{t} (in {', '.join(sorted(set(b))[:3])})" for t, b in list(no_table.items())[:10]))
+        if made:
+            from ..tools.code_links import tables
+            texts = {p: t for rel in dict.fromkeys(made.values()) if (t := _read(p := _abs(root, rel))) is not None}
+            cols = tables(root, texts) or {}
+            if tree := [f"{t}({', '.join(c)})" for t, c in cols.items() if c]:
+                out.append("Database tables and columns: " + cut_at("; ".join(tree), 700 if lean else 3000))
         if kdef:
             no_key = {k: b for k, b in kuse.items() if k not in kdef and k.split(".")[-1] not in kdef}
             if no_key:
@@ -397,7 +414,9 @@ def view(run, root: Path | None, session_id: str, lean: bool = False) -> str:
             if len(stem) < 3 or any(stem in w for r, w in words_of.items() if r != rel):
                 continue
             unused.append(rel)
-        if unused and len(words_of) >= 3:
+        coming = [f for f in getattr(run, "file_plan", None) or [] if isinstance(f, dict) and f.get("path") and not (root / f["path"]).is_file()]
+        coming = coming or [t for t in getattr(run, "todos", None) or [] if t.get("status") != "completed"]  # the pages that use it are still to come
+        if unused and len(words_of) >= 3 and not coming:
             problems.append("Written but used by no other file (nothing includes, renders or links it - wire it in or "
                             "remove it): " + ", ".join(unused[:10]))
         if eps_def:  # a Flask app here: every url_for() name must be a route ("bp.name" for a blueprint's)
@@ -426,13 +445,17 @@ def view(run, root: Path | None, session_id: str, lean: bool = False) -> str:
                 f"{k} {r.get('status')} - {'; '.join(r.get('problems') or [])[:160]}"
                 for k, r in list(checks.items())[:6]))
         out += problems
+        from ..tools.servers import line as servers_line
+        from ..tools.devices import line as device_line
+        if up := "\n".join(x for x in (servers_line(session_id), device_line(session_id)) if x):
+            out.append(up)
         if line := _index_line(idx, 300 if lean else 700):
             out.append(line)
         if plan := _plan(root, files, 500 if lean else 1100):
             out.append(plan)
         out.append(f"Files ({len(rows)}; names defined in each, local files it uses, tables it queries):")
         head = "\n".join(out)
-        if lean and not problems and len(rows) <= 3 and not idx["before"] and not idx["made"]:
+        if lean and not problems and not up and len(rows) <= 3 and not idx["before"] and not idx["made"]:
             # one to three small files, all written in this chat and nothing wrong with them: the write results above
             # already say it. The block was ~200 tokens (8 s on a CPU) after "write kdv.py".
             return ""
@@ -532,7 +555,7 @@ def task_note(request: str, answer: str, files: list[str], lang: str) -> str:
     head = _sentences(answer, 160) or (f"{cut_at(asked, 90)} → {listed}" if (listed := gist(answer, 70)) else cut_at(asked, 160))
     if not files:
         return head
-    return head + " → " + ui_text(lang, "ai_mem_files", "{n} files: {list}", n=len(files), list=", ".join(files[:5]))
+    return head + " → " + ui_text(lang, "ai_mem_files", n=len(files), list=", ".join(files[:5]))
 
 
 _URL = re.compile(r"https?://(?:localhost|127\.0\.0\.1)(?::\d+)?[^\s'\"<>)\]]*")
@@ -561,16 +584,16 @@ def note_events(run, session_id: str, project: dict | None, lang: str, root: Pat
             tool, args, out = d.get("tool"), d.get("args") or {}, str(d.get("output") or "")
             url = next(iter(_URL.findall(out)), "")
             if tool == "wsl_env" and str(args.get("action")) == "site" and url:
-                lines.append(ui_text(lang, "ai_mem_site", "Site served: {url} ({path})", url=url,
+                lines.append(ui_text(lang, "ai_mem_site", url=url,
                                      path=str(args.get("path") or "")[:120]))
             elif tool == "wsl_env" and str(args.get("action")) == "db":
-                lines.append(ui_text(lang, "ai_mem_db", "Database created: {name}",
+                lines.append(ui_text(lang, "ai_mem_db",
                                      name=str(args.get("name") or args.get("database") or "")[:60]))
             elif tool == "start" and url:
-                lines.append(ui_text(lang, "ai_mem_server", "Server started: {cmd} -> {url}",
+                lines.append(ui_text(lang, "ai_mem_server",
                                      cmd=str(args.get("command") or "")[:100], url=url))
             elif tool in ("write_file", "make_doc") and re.search(r"(?i)(architecture|plan)\.md$", str(d.get("path") or "")):
-                lines.append(ui_text(lang, "ai_mem_plan", "Plan written: {path}", path=str(d.get("path"))[:120]))
+                lines.append(ui_text(lang, "ai_mem_plan", path=str(d.get("path"))[:120]))
         todos = getattr(run, "todos", None) or []
         done_todos = run.__dict__.setdefault("_mem_todos", set())
         if len(todos) >= 3:
@@ -579,7 +602,7 @@ def note_events(run, session_id: str, project: dict | None, lang: str, root: Pat
                 # One plain "step done" line (T1, 2026-12-09): no verified / claimed labels in the working memory.
                 if t.get("status") == "completed" and c and c not in done_todos:
                     done_todos.add(c)
-                    lines.append(ui_text(lang, "ai_mem_stage", "Step done: {step}", step=c))
+                    lines.append(ui_text(lang, "ai_mem_stage", step=c))
         for ln in lines:
             memory.log_event(project["id"] if project else None, ln, lang, session_id=None if project else session_id)
         return len(lines)

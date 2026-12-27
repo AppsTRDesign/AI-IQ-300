@@ -1,0 +1,39 @@
+<!-- Letter on letterhead, A4: sender block with logo, date, recipient, subject, the text in paragraphs, greeting, signature, a footer line. Fill with fill.py; body paragraphs separated by a blank line. -->
+<!doctype html>
+<html lang="{{lang|tr}}">
+<head>
+<meta charset="utf-8">
+<style>
+  @page { size: A4; margin: 20mm 22mm; }
+  body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; font-size: 11pt; line-height: 1.5; color: {{ink|#1E293B}}; }
+  table.head { width: 100%; border-collapse: collapse; border-bottom: 0.8mm solid {{colour|#0F4C81}}; }
+  td.logo { width: 30mm; padding: 0 0 4mm 0; vertical-align: middle; }
+  img.logo { width: 24mm; height: 24mm; }
+  td.from { padding: 0 0 4mm 0; text-align: right; vertical-align: middle; }
+  p.org { font-size: 15pt; font-weight: bold; color: {{colour|#0F4C81}}; margin: 0; text-align: right; }
+  p.addr { font-size: 9.5pt; color: {{muted|#64748B}}; margin: 0; text-align: right; }
+  p.date { margin: 8mm 0 6mm 0; text-align: right; }
+  p.to { margin: 0 0 6mm 0; }
+  p.subject { font-weight: bold; margin: 0 0 5mm 0; }
+  p.body { margin: 0 0 3.5mm 0; text-align: justify; }
+  p.close { margin: 6mm 0 14mm 0; }
+  p.signer { font-weight: bold; margin: 0; }
+  p.role { color: {{muted|#64748B}}; margin: 0; }
+  p.foot { font-size: 8.5pt; color: {{muted|#64748B}}; border-top: 0.3mm solid #CBD5E1; padding-top: 2mm; margin: 16mm 0 0 0; text-align: center; }
+</style>
+</head>
+<body>
+<table class="head"><tr>
+  <td class="logo"><img class="logo" src="{{logo}}" alt="{{org}}"></td>
+  <td class="from"><p class="org">{{org}}</p><p class="addr">{{address}}</p></td>
+</tr></table>
+<p class="date">{{place_date}}</p>
+<p class="to">{{to}}</p>
+<p class="subject">{{subject_label|Konu}}: {{subject}}</p>
+{{body}}
+<p class="close">{{close|Saygılarımla,}}</p>
+<p class="signer">{{signer}}</p>
+<p class="role">{{signer_role}}</p>
+<p class="foot">{{foot}}</p>
+</body>
+</html>

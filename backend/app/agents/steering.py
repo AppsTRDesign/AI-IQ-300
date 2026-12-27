@@ -3,7 +3,8 @@
 A message waits in the task's queue (run.steer) and is shown there until the model really reads it; then it becomes a
 step of the task at that point. It is read at once while the model is only thinking or has not started to answer: that
 turn is stopped and asked again with the message. A file or an answer being written is finished first, unless the user
-says "read it now". A message that was not read when the user stops the task goes back to the message box.
+says "read it now". A coding agent (Codex, Claude Code) gets it with its next step (news). One the lead has answered beside
+the team's work leaves the queue at once; the model still gets what is to be done ("seen"). A message that was not read when the user stops the task goes back to the message box.
 """
 from __future__ import annotations
 
@@ -20,14 +21,14 @@ def of(session_id: str) -> Run | None:
 
 def view(run: Run) -> list[dict]:
     """The queue as the page shows it."""
-    return [{k: h[k] for k in ("id", "mid", "text", "attachments", "at", "now")} for h in run.steer]
+    return [{**{k: h[k] for k in ("id", "mid", "text", "attachments", "at", "now")}, **({"said": h["said"]} if h.get("said") else {}), **({"beside": True} if h.get("beside") else {})} for h in run.steer if not h.get("seen")]
 
 
 def _tell(run: Run) -> None:
     _emit(run, "steer", queue=view(run))
 
 
-def add(run: Run, text: str, display: str = "", attachments: list | None = None, images: list | None = None) -> dict:
+def add(run: Run, text: str, display: str = "", attachments: list | None = None, images: list | None = None, beside: bool = True) -> dict:
     """text: what the model gets (the attached files' contents and paths in it); display: what the user wrote."""
     now = time.time()
     h = {"id": uuid.uuid4().hex[:8], "for_model": text, "text": display or text, "attachments": attachments or [],
@@ -36,8 +37,76 @@ def add(run: Run, text: str, display: str = "", attachments: list | None = None,
         "steer": True, "steer_id": h["id"], "source": "steer", "received_at": now, "run_id": run.id,
         **({"attachments": h["attachments"]} if h["attachments"] else {})})
     run.steer.append(h)
+    from .. import office_talk
+    if beside and not images and not any(x.get("kind") != "ref" for x in attachments or []) and office_talk.to_lead(run, h):  # the editor's open file is no attachment  # a team is at work: the lead answers beside it, now
+        h["beside"] = True
     _tell(run)
     return h
+
+
+def answered(run: Run, h: dict, text: str, work: bool, handed: str = "") -> None:
+    """The lead has answered beside the team's work. A question is settled with it; work stays in the queue, with what was said."""
+    if h not in run.steer:
+        return  # read by the model itself in the meantime
+    h.pop("beside", None)
+    h["said"] = text
+    if work:
+        h["for_model"] += (f"\n\n[You have answered this while the team was working: \"{text[:600]}\" Do not answer it again, do what is asked."
+                           + (f" You have given it to {handed} already: do not do it yourself, look at the result when it is there." if handed else "") + "]")
+    else:
+        run.steer.remove(h)
+    show(run, [h])
+    h["seen"] = True  # the user has the answer: it does not hang over the message box until the team is through (2026-12-28)
+    _tell(run)
+
+
+def news(run: Run) -> str:
+    """What waits for a coding agent, given to it with the result of its own step (its hook) or of one of the app's tools. It read nothing
+    before its turn was over: messages hung in the queue, and "read now" ended the turn with the whole team in it (2026-12-28)."""
+    mine = [h for h in run.steer if not h.get("beside") and not h["images"]]  # pictures go in with a prompt only
+    ctx = getattr(run, "live_ctx", None)
+    told = ctx.__dict__.pop("team_news", "") if ctx is not None else ""
+    out = f"[App note] {told} Nothing to answer: go on with the work." if told else ""
+    if mine:
+        run.steer[:] = [h for h in run.steer if h not in mine]
+        show(run, mine)
+        _tell(run)
+        out += ("\n\n" if out else "") + ("[App note: the user sent this while you were working. These are the user's own words and go before your earlier plan]\n"
+                + "\n".join(f"<user_message>\n{h['for_model'].strip()}\n</user_message>" for h in mine)
+                + "\nWhat is finished stays. Do what the message asks within this task and then go on with the rest; a question is answered in one or two sentences, now.")
+    return out
+
+
+GRACE = 20.0  # seconds "read now" gives a coding agent to reach its next step before its turn is cut
+
+
+async def reach(run: Run, hid: str) -> bool:
+    """"Read now" for a coding agent. True: its turn has to be cut. Never while a team works in that turn: the cut stopped all members and
+    the work began again from nothing; there the lead answers beside it."""
+    import asyncio
+    from .. import office_talk
+    from . import team
+    h = next((x for x in run.steer if x["id"] == hid), None)
+    until = time.monotonic() + GRACE
+    while h and h in run.steer and not h.get("seen") and run.id in RUNS and not run.finishing:
+        if team.LIVE.get(run.id):
+            if not h.get("beside") and not h.get("said") and not h.get("asked") and not h["images"] and office_talk.to_lead(run, h):
+                h["beside"] = h["asked"] = True
+                _tell(run)
+            return False
+        if time.monotonic() >= until:
+            return True
+        await asyncio.sleep(0.5)
+    return False
+
+
+def beside_team(run: Run) -> None:
+    """The lead has just handed out the work: what still waits is answered beside it, not after the last member."""
+    from .. import office_talk
+    for h in run.steer:
+        if not any(h.get(k) for k in ("beside", "said", "asked")) and not h["images"] and office_talk.to_lead(run, h):
+            h["beside"] = h["asked"] = True
+    _tell(run)
 
 
 def hurry(run: Run, hid: str) -> bool:
@@ -68,8 +137,10 @@ def cut_due(run: Run, acting: bool) -> bool:
 def show(run: Run, hints: list[dict]) -> None:
     """The messages become steps of the task, at the point where the model reads them."""
     for h in hints:
+        if h.get("seen"):
+            continue
         _step(run, "note", "steer", "done", h["text"], {
-            "id": h["id"], "mid": h["mid"], "run_id": run.id, "received_at": h["at"], "applied_at": time.time(),
+            "id": h["id"], "mid": h["mid"], "run_id": run.id, "received_at": h["at"], "applied_at": time.time(), **({"said": h["said"]} if h.get("said") else {}),
             **({"attachments": h["attachments"]} if h["attachments"] else {})})
 
 
@@ -82,7 +153,7 @@ def take(run: Run) -> list[dict]:
 
 def give_back(run: Run) -> None:
     """The task was stopped with messages still waiting: nothing is lost, they return to the message box."""
-    hints, run.steer[:] = list(run.steer), []
+    hints, run.steer[:] = [h for h in run.steer if not h.get("seen")], []
     if not hints:
         return
     db.execute(f"DELETE FROM messages WHERE session_id=? AND id IN ({','.join('?' * len(hints))})",
@@ -104,7 +175,18 @@ def follow_up(run: Run, session: dict, status: str, opts: dict) -> bool:
     hints, run.steer[:] = list(run.steer), []
     _tell(run)
     images = [i for h in hints for i in h["images"] or []]
-    start_run(session, "\n\n".join(h["for_model"] for h in hints), {
-        **opts, "skip_user_msg": True, "steer_hints": hints, "resume": False, "attachments": [], "images": images or None,
+    keep = {k: v for k, v in opts.items() if not k.startswith("_") and k not in ("app_event", "carry_todos")}  # what only that round was about ends with it
+    if getattr(run, "factory", ""):
+        if run.todos and all(t.get("status") == "completed" for t in run.todos):
+            keep["factory_mode"] = None  # the factory is through: this is a wish about what it made
+        else:
+            keep["carry_todos"] = [dict(t) for t in run.todos]
+    text = "\n\n".join(h["for_model"] for h in hints)
+    if cut := status == "cancelled":
+        text += "\n\n[App note: your turn was cut so that you read this now. All you have made stands. Do what the message asks, then go on with the task where it stood; nothing is planned or handed out a second time.]"
+    new = start_run(session, text, {
+        **keep, "skip_user_msg": True, "_cut": cut, "steer_hints": hints, "resume": False, "attachments": [], "images": images or None,
         "saved_attachments": [], "display_text": None, "text": None, "plan_mode": False})
+    if cut:
+        new.__dict__["no_meeting"] = True  # the same task goes on
     return True

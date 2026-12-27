@@ -110,8 +110,6 @@ def _epoch(v):
         return datetime.fromisoformat(str(v).replace("Z", "+00:00")).timestamp()
     except ValueError:
         return None
-# without it the newer models' thinking blocks come empty (measured 2026-12-23 with Opus 5.5: "" without, a summary with it)
-SHOW_THOUGHTS = ["--settings", '{"showThinkingSummaries":true}']
 
 
 class Claude(CliAgent):
@@ -179,7 +177,8 @@ class Claude(CliAgent):
         # structured: stream-json (2026-12-17) - one event per message, so a team card counts the member's tool calls
         # while it works (json printed only the result at the end: "0 steps" on a finished member)
         argv = [path, "-p", prompt, "--output-format", *(["stream-json", "--verbose"] if structured else ["text"]),
-                "--no-session-persistence", *(SHOW_THOUGHTS if structured else []),
+                "--no-session-persistence",
+                *(["--settings", json.dumps({"showThinkingSummaries": True, **(agent_bridge.claude_hooks(bridge) if bridge else {})})] if structured else []),
                 "--tools", WRITE_TOOLS if write else READ_TOOLS]
         argv += ["--allowedTools", WEB_TOOLS + (f",mcp__{agent_bridge.SERVER}" if bridge else "")]
         argv += ["--permission-mode", "acceptEdits"] if write else []
@@ -220,7 +219,8 @@ class Claude(CliAgent):
     def main_argv(self, path, model, effort, mode, cwd, bridge, resume, system):
         from .. import agent_bridge
         perm = {"full": "bypassPermissions", "auto": "acceptEdits"}.get(mode, "default")
-        argv = [path, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", *SHOW_THOUGHTS,
+        argv = [path, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+                "--settings", json.dumps({"showThinkingSummaries": True, **agent_bridge.claude_hooks(bridge)}),
                 "--mcp-config", agent_bridge.claude_mcp_config(bridge), "--strict-mcp-config",
                 "--permission-mode", perm,
                 "--permission-prompt-tool", f"mcp__{agent_bridge.SERVER}__{agent_bridge.APPROVE}",
@@ -359,8 +359,8 @@ class Claude(CliAgent):
                     sid = turn.steps[tid]
                     cur = next((s for s in turn.run.steps if s["id"] == sid), None)
                     if cur:
-                        _step(turn.run, cur["kind"], cur["title"], "error" if b.get("is_error") else "done", out[:8000],
-                              {**cur.get("data", {}), "output": out[:4000]}, sid)
+                        turn.step(tid, cur["kind"], cur["title"], "error" if b.get("is_error") else "done", out[:8000],
+                                  {**cur.get("data", {}), "output": out[:4000]})
                     if not b.get("is_error") and (rel := turn.steps.get(f"file:{tid}")) \
                             and rel not in turn.ctx.files_changed:
                         turn.ctx.files_changed.append(rel)

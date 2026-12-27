@@ -35,7 +35,20 @@ def validate_wrapper(root, version=""):
         raise ValueError("Wrapper distribution version mismatch")
 
 
-def icons(svg, adaptive, rounded):
+async def _drawn(svg: bytes) -> bytes | None:
+    """The SVG as a 512 px PNG by the browser: PyMuPDF paints a colour gradient black (an app's icon came out as a black drop, 2026-12-26)."""
+    import base64
+    try:
+        from .warm_browser import page as warm_page
+        async with warm_page(viewport={"width": 512, "height": 512}) as page:
+            await page.set_content('<body style="margin:0"><img style="display:block;width:512px;height:512px;object-fit:contain" src="data:image/svg+xml;base64,'
+                                   + base64.b64encode(svg).decode() + '">', wait_until="load", timeout=15000)
+            return await page.screenshot(type="png", omit_background=True, timeout=15000)
+    except Exception:  # noqa: BLE001 - no browser here: PyMuPDF draws it
+        return None
+
+
+def icons(svg, adaptive, rounded, png=None):
     import pymupdf
     from PIL import Image, ImageDraw
     if len(svg) > 2_000_000 or re.search(rb"(?i)<!DOCTYPE|<!ENTITY|<script|<foreignObject|@import|"
@@ -43,13 +56,20 @@ def icons(svg, adaptive, rounded):
         raise ValueError("Use a standalone SVG without scripts, external images or links")
     if ElementTree.fromstring(svg).tag.split("}")[-1] != "svg":
         raise ValueError("Expected an SVG file")
-    with pymupdf.open(stream=svg, filetype="svg") as doc:
-        page = doc[0]
-        zoom = 512 / max(page.rect.width, page.rect.height)
-        pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=True)
-        original = Image.open(io.BytesIO(pix.tobytes("png"))).convert("RGBA")
+    if png:
+        original = Image.open(io.BytesIO(png)).convert("RGBA")
+    else:
+        with pymupdf.open(stream=svg, filetype="svg") as doc:
+            page = doc[0]
+            zoom = 512 / max(page.rect.width, page.rect.height)
+            pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=True)
+            original = Image.open(io.BytesIO(pix.tobytes("png"))).convert("RGBA")
     if not original.getbbox():
         raise ValueError("Empty SVG rendering")
+    # An icon with a ground of its own fills the phone's shape and that ground goes on to its edge; it stood as a small tile on white.
+    w, h = original.size
+    edge = [original.getpixel(p) for p in ((w // 2, h // 50), (w // 2, h - 1 - h // 50), (w // 50, h // 2), (w - 1 - w // 50, h // 2))]
+    ground = "#%02X%02X%02X" % tuple(sum(c[i] for c in edge) // 4 for i in range(3)) if min(c[3] for c in edge) > 250 else ""
     files = {}
     for density, size in zip(("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"), (48, 72, 96, 144, 192)):
         folder = f"mipmap-{density}"
@@ -59,7 +79,7 @@ def icons(svg, adaptive, rounded):
         if adaptive:
             variants.append(("ic_launcher_foreground", size * 108 // 48))
         for name, dim in variants:
-            side = size * 66 // 48 if name.endswith("_foreground") else size
+            side = size * (72 if ground else 66) // 48 if name.endswith("_foreground") else size
             image = original.copy()
             image.thumbnail((side, side), Image.Resampling.LANCZOS)
             canvas = Image.new("RGBA", (dim, dim))
@@ -75,7 +95,8 @@ def icons(svg, adaptive, rounded):
             files[f"{folder}/{name}.png"] = buf.getvalue()
     if adaptive:
         xml = (b'<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
-               b'    <background android:drawable="@android:color/white"/>\n'
+               + (f'    <background>\n        <color android:color="{ground}"/>\n    </background>\n'.encode() if ground else
+                  b'    <background android:drawable="@android:color/white"/>\n') +
                b'    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n</adaptive-icon>\n')
         files["mipmap-anydpi-v26/ic_launcher.xml"] = xml
         if rounded:
@@ -159,9 +180,9 @@ def validate_launcher(main, files, adaptive, rounded):
         if adaptive:
             tree = ElementTree.fromstring(files[key])
             if (tree.tag != "adaptive-icon" or tree.findtext("foreground") is None
-                    or tree.findtext("background") is None
+                    or (back := tree.find("background")) is None
                     or tree.find("foreground").get(ns + "drawable") != "@mipmap/ic_launcher_foreground"
-                    or tree.find("background").get(ns + "drawable") != "@android:color/white"):
+                    or not (back.get(ns + "drawable") == "@android:color/white" or back.find("color") is not None)):
                 raise ValueError(f"Broken adaptive layers: {name}")
         elif (main / key).exists():
             raise ValueError(f"Existing adaptive resource overrides PNGs: {key}. Use adaptive=true.")
@@ -188,9 +209,22 @@ def validate_launcher(main, files, adaptive, rounded):
     return []
 
 
+def _home(ctx, *said) -> Path:
+    """The Android project that is meant. The model named it under the other action's word (project="SuEkip" for path): the wrapper
+    was made beside the project and the first build found no gradlew (finding 671)."""
+    root = _path(ctx, ".")
+    if name := next((s for s in said if s), ""):
+        named = _path(ctx, name)
+        if any(named.glob("settings.gradle*")) or not any(root.glob("*/settings.gradle*")):
+            return named  # else it named the folder around it, or a file: the one project in there is meant
+    if not any(root.glob("settings.gradle*")) and len(only := {p.parent for p in root.glob("*/settings.gradle*")}) == 1:
+        return only.pop()
+    return root
+
+
 async def generate(ctx, action, args):
     if action == "wrapper":
-        root = _path(ctx, args.get("path") or ".")
+        root = _home(ctx, args.get("path"), args.get("project"))
         properties = root / WRAPPER[3]
         pinned = ""
         if properties.is_file():
@@ -231,16 +265,22 @@ async def generate(ctx, action, args):
         if pinned:
             files[WRAPPER[3]] = properties.read_bytes()
         return await publish(ctx, root, files, version)
-    project = _path(ctx, args.get("project") or ".")
+    project = _home(ctx, args.get("project"), args.get("path"))
     source = _path(ctx, args.get("source") or "icon.svg")
     if not source.exists() and not Path(args.get("source") or "icon.svg").is_absolute():
         source = _path(ctx, str(project / (args.get("source") or "icon.svg")))
     main = (project / "app" if (project / "app").is_dir() else project) / "src/main"
-    if not main.is_dir() or source.stat().st_size > 2_000_000 or source.is_relative_to(main / "res"):
-        return ToolResult(False, "Choose an Android project and an SVG (max 2 MB) outside compiled res/.")
+    if not main.is_dir():
+        return ToolResult(False, f"No Android project (app/src/main) in {_rel(ctx, project)}: name its folder in project=.")
+    if not source.is_file():
+        return ToolResult(False, f"No such drawing: {_rel(ctx, source)}. Write the icon as an SVG first and name it in source=.")
+    if source.stat().st_size > 2_000_000 or source.is_relative_to(main / "res"):
+        return ToolResult(False, "The icon's SVG must be under 2 MB and outside the app's res/ folder.")
     adaptive = str(args.get("adaptive", True)).lower() == "true"
     rounded = str(args.get("round", True)).lower() == "true"
-    images = await asyncio.to_thread(icons, source.read_bytes(), adaptive, rounded)
+    svg = source.read_bytes()
+    await asyncio.to_thread(icons, svg, False, False)  # refuses an SVG with scripts or outside links before a browser opens it
+    images = await asyncio.to_thread(icons, svg, adaptive, rounded, await _drawn(svg))
     files = {"res/" + name: data for name, data in images.items()}
     manifest = main / "AndroidManifest.xml"
     if manifest.is_file() and not manifest.is_symlink():

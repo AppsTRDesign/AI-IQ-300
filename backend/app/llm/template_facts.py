@@ -25,6 +25,19 @@ _FORMS = (("]<]minimax[>[", "minimax"), ("<minimax:tool_call>", "minimax"), ("�
           ("<｜tool▁call", "dsml"), ("<|tool_call_begin|>", "kimi"), ("<arg_key>", "glm"),
           ("<|tool_call>call:", "gemma4"), ("<|content_invoke_tool_json|>", "inkling"), ("[TOOL_CALLS]", "mistral"),
           ("to=functions.", "harmony"), ("<function=", "qwen_xml"), ("<|python_tag|>", "llama"))
+
+
+def form_of(template: str) -> str:
+    """The call form a template of any kind (jinja or Ollama's own) writes, read from its marks. The one list for everybody:
+    a second one with three forms left gpt-oss "unknown" and it was given ours (2026-12-24)."""
+    t = template or ""
+    if form := next((d for mark, d in _FORMS if mark in t), ""):
+        return form
+    if "<|channel|>" in t and "<|message|>" in t:
+        return "harmony"
+    return "hermes" if "<tool_call>" in t and re.search(r"\barguments\b", t) else ""
+
+
 SAMPLING_KEYS = ("temperature", "top_p", "top_k", "min_p", "presence_penalty")
 
 

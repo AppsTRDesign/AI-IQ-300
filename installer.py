@@ -81,7 +81,10 @@ T = {
     "ffmpeg": ("ffmpeg (video ve ses)", "ffmpeg (video and audio)"),
     "ngrok": ("ngrok (MCP internet adresi)", "ngrok (MCP internet address)"),
     "lmstudio": ("LM Studio (yerel modeller, ~675 MB)", "LM Studio (local models, ~675 MB)"),
+    "packs": ("Beceri paketleri ve video araçları", "Skill packs and video tools"),
     "colibri": ("Colibri motoru (dev MoE modelleri, deneysel)", "Colibri engine (huge MoE models, experimental)"),
+    "dotnet": (".NET SDK 10 + C# kod denetimi (~230 MB)", ".NET SDK 10 + C# code check (~230 MB)"),
+    "imagegen": ("Yerel resim motoru (stable-diffusion.cpp + SD-Turbo, ~5,2 GB)", "Local image engine (stable-diffusion.cpp + SD-Turbo, ~5.2 GB)"),
     "tools": ("PHP ve eklentileri", "PHP and extensions"),
     "venv": ("Python sanal ortamı", "Python virtual environment"),
     "pip": ("Python paketleri", "Python packages"),
@@ -589,6 +592,7 @@ class UI:
                     state["done"][s.key] = fingerprint(s.key)
                     atomic_json(STATE, state)
                 atomic_json(self.history_file, self.history)
+            tool_paths()
             warned = [tr(s.key) for s in self.steps if s.state == "warn"]
             self.line(f"== {fmt(time.monotonic() - self.t0)} · " + ((("Kurulum bitti, uyarılı adımlar: " if LANG == "tr"
                       else "Setup finished, steps with a warning: ") + ", ".join(warned)) if warned
@@ -607,6 +611,18 @@ class UI:
 
 class StepError(Exception):
     pass
+
+
+def tool_paths(remove: bool = False) -> None:
+    """AIQ_ANDROID_HOME, AIQ_JAVA_HOME, AIQ_NODE ...: where the tools are after this run (backend/app/tool_homes.py). The app
+    writes them at its start too, so a failure here costs nothing."""
+    if not VENV_PY.is_file():
+        return
+    try:
+        subprocess.run([str(VENV_PY), "-m", "app.tool_homes", *(["--remove"] if remove else [])], cwd=ROOT / "backend", capture_output=True,
+                       timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        pass
 
 
 def sh(ui: UI, argv: list[str], *, cwd: Path = ROOT, total_lines: int = 0, count: re.Pattern | None = None,
@@ -946,7 +962,7 @@ def checkers(ui: UI, kinds: list[str]) -> str:
     except (OSError, ValueError):
         st = {k: (ui.err or "no answer")[-200:] for k in kinds}
     ui.line("code check: " + ", ".join(f"{k} {v}" for k, v in st.items()))
-    bad = [f"{k}: {v}" for k, v in st.items() if v not in ("phpstan.phar", "kotlinc")]
+    bad = [f"{k}: {v}" for k, v in st.items() if v not in ("phpstan.phar", "kotlinc", "dotnet", "sdcpp")]
     return "; ".join(bad)
 
 
@@ -1438,6 +1454,49 @@ def step_colibri(ui: UI) -> str:
     return "ok" if code == 0 else "warn"
 
 
+def step_dotnet(ui: UI) -> str:
+    """The .NET SDK into data/bin/dotnet (the app's own download code, SHA-512 checked): C# builds and the C# code check."""
+    me = next(s for s in ui.steps if s.key == "dotnet")
+    if OFFLINE:
+        me.note = tr("offline")
+        return "warn"
+    if bad := checkers(ui, ["csharp"]):
+        me.note = bad[:160]
+        return "warn"
+    return "ok"
+
+
+def step_imagegen(ui: UI) -> str:
+    """The free local image engine into data/bin/sdcpp: stable-diffusion.cpp's CPU build and SD-Turbo, SHA-256 checked."""
+    me = next(s for s in ui.steps if s.key == "imagegen")
+    if OFFLINE:
+        me.note = tr("offline")
+        return "warn"
+    if bad := checkers(ui, ["image"]):
+        me.note = bad[:160]
+        return "warn"
+    return "ok"
+
+
+PACKS_PICK: list[str] = []  # the chosen skill packs / video programs (setup_kit/catalog.py PACKS)
+
+
+def step_packs(ui: UI) -> str:
+    """Skill packs into data/skill_packs, the video programs whole into data/video (backend/app/skillpacks.py). One that fails is a warning."""
+    me = next(s for s in ui.steps if s.key == "packs")
+    if OFFLINE:
+        me.note = tr("offline")
+        return "warn"
+    code = sh(ui, [str(VENV_PY), "-m", "app.skillpacks", "install", *PACKS_PICK], cwd=ROOT / "backend")
+    if code != 0:
+        me.note = (ui.err or ui.last or "")[:120]
+    return "ok" if code == 0 else "warn"
+
+
+def packs_here() -> set[str]:
+    return {p.parent.name for d in ("skill_packs", "video") for p in (_data() / d).glob("*/index.json")} & set(catalog.PACKS)
+
+
 # --- Docker + SearXNG (optional) -----------------------------------------------------------------------------------
 # The app's web research uses SearXNG first when Settings > Web and media has its address (backend/app/tools/web.py).
 SX_PORT = 8888
@@ -1785,10 +1844,19 @@ def _dirs(p: Path) -> list[str]:
         return []
 
 
+def find_tools():
+    """backend/app/find_tools.py (standard library only), loaded by its path: the app's packages may not be installed yet."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("aiiq_find_tools", ROOT / "backend" / "app" / "find_tools.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def mobile_check() -> dict:
     """What the machine already has (SDK, JDK, Gradle, Maestro), found with the standard library only - the same
     places backend/app/tools/mobile.py looks (it runs before the virtual environment exists on a fresh install)."""
-    home = Path.home()
+    home, ft = Path.home(), find_tools()
     saved = {}
     try:
         saved = json.loads((ROOT / "data" / "mobile" / "paths.json").read_text(encoding="utf-8"))
@@ -1797,9 +1865,9 @@ def mobile_check() -> dict:
     local = Path(os.environ.get("LOCALAPPDATA", home / "AppData/Local"))
     sdks = [Path(v) for v in (saved.get("sdk"), os.environ.get("ANDROID_SDK_ROOT"), os.environ.get("ANDROID_HOME")) if v]
     sdks += [local / "Android/Sdk", home / "Library/Android/sdk", home / "Android/Sdk", Path("C:/Android/Sdk"),
-             ROOT / "data" / "mobile" / "android-sdk"]
+             *ft.sdks(), ROOT / "data" / "mobile" / "android-sdk"]
     sdk = next((p for p in sdks if p.is_dir() and any((p / d).is_dir() for d in ("platform-tools", "cmdline-tools", "platforms"))), None)
-    jdk = None
+    jdk = next((str(p) for v, p in ft.jdks() if v in ft.JDK_FITS), None)
     exe = "java.exe" if os.name == "nt" else "java"
     for pat in ("C:/Program Files/Eclipse Adoptium/jdk-*", "C:/Program Files/Java/jdk-*", "C:/Program Files/Microsoft/jdk-*",
                 "C:/Program Files/Android/Android Studio/jbr", str(ROOT / "data/mobile/jdk/jdk-*"),
@@ -1808,9 +1876,9 @@ def mobile_check() -> dict:
         import glob
         for d in sorted(glob.glob(pat), reverse=True):
             m = re.search(r"(?:jdk|openjdk|temurin)-?(\d+)", d)
-            if (Path(d) / "bin" / exe).exists() and (not m or int(m.group(1)) >= 17):
+            if (Path(d) / "bin" / exe).exists() and (int(m.group(1)) if m else ft.java_major(Path(d))) in ft.JDK_FITS:
                 jdk = jdk or d
-    gradle = saved.get("gradle") or next(iter(sorted((ROOT / "data/mobile/gradle").glob("gradle-*/bin/gradle*"))), None) \
+    gradle = next((g for g in [saved.get("gradle")] if g and Path(g).is_file()), None) or ft.first("gradle") or next(iter(sorted((ROOT / "data/mobile/gradle").glob("gradle-*/bin/gradle*"))), None) \
         or shutil.which("gradle")
     images = []
     if sdk:
@@ -1820,9 +1888,9 @@ def mobile_check() -> dict:
     return {"sdk": str(sdk) if sdk else None, "sdk_found": bool(sdk), "jdk": jdk, "gradle": str(gradle) if gradle else None,
             "platforms": _dirs(sdk / "platforms") if sdk else [], "build_tools": _dirs(sdk / "build-tools") if sdk else [],
             "images": images,
-            "maestro": str(home / ".maestro" / "bin") if (home / ".maestro" / "bin").is_dir() else shutil.which("maestro"),
-            "flutter": str(f) if (f := ROOT / "data/mobile/flutter/bin").is_dir() else shutil.which("flutter"),
-            "kotlinc": (ROOT / "data/bin/kotlinc/lib/kotlin-compiler.jar").is_file()}
+            "maestro": str(m / "bin") if (m := ft.first("maestro")) else None,
+            "flutter": str(f) if (f := ROOT / "data/mobile/flutter/bin").is_dir() else str(f) if (f := ft.first("flutter")) else None,
+            "kotlinc": (ROOT / "data/bin/kotlinc/lib/kotlin-compiler.jar").is_file() or bool(ft.first("kotlin"))}
 
 
 # --- setup profiles -----------------------------------------------------------------------------------------------
@@ -1899,7 +1967,9 @@ def detect() -> dict:
             "java_env": java_env, "mobile": mobile_check(),
             "voices": any((data / "tts/piper").glob("*.onnx")), "tts": marked, "ngrok": nt and bool(dep_version("ngrok")),
             "llamacpp": (data / "bin/llama.cpp/llama-server.exe").is_file(), "agents": agents_here(),
-            "lmstudio": bool(_lmstudio()), "colibri": (data / "bin/colibri/coli").is_file()}
+            "packs": packs_here(), "lmstudio": bool(_lmstudio()), "colibri": (data / "bin/colibri/coli").is_file(),
+            "dotnet": any((data / "bin/dotnet/sdk").glob("*/Roslyn/bincore/csc.dll")),
+            "imagegen": (data / "bin/sdcpp/sd_turbo.safetensors").is_file()}
 
 
 def agents_here() -> dict[str, dict]:
@@ -2016,6 +2086,8 @@ def fingerprint(key: str) -> str:
         paths.append(ROOT / "backend" / inputs[key])
     if key == "tts":
         digest.update(json.dumps(TTS_PICK).encode())
+    if key == "packs":
+        digest.update(json.dumps(PACKS_PICK).encode())
     if key == "mobile":
         digest.update(json.dumps(MOBILE_PARTS).encode())
     if key in {"venv", "pip", "browser", "tts", "mobile", "voices", "llamacpp"} and VENV_PY.exists():
@@ -2059,6 +2131,10 @@ def intact(key: str) -> bool:
         return (data / "bin/llama.cpp/llama-server.exe").is_file()
     if key == "colibri":
         return (data / "bin/colibri/coli").is_file()
+    if key == "dotnet":
+        return any((data / "bin/dotnet/sdk").glob("*/Roslyn/bincore/csc.dll"))
+    if key == "imagegen":
+        return (data / "bin/sdcpp/sd_turbo.safetensors").is_file()
     if key == "mobile":
         m = mobile_check()
         return m["sdk_found"] and ("emulator" not in MOBILE_PARTS or bool(m["images"])) and (
@@ -2077,6 +2153,8 @@ def intact(key: str) -> bool:
         return False  # Re-probe external tools, never trust a stale record.
     if key == "searxng":
         return sx_installed()
+    if key == "packs":
+        return set(PACKS_PICK) <= packs_here()
     return True
 
 
@@ -2115,14 +2193,14 @@ def restore(steps, choices):
 # with a package manager is uninstalled with the same one. Never removable here: core, deps (the app itself) and wsl
 # (the Ubuntu distro holds the user's databases and sites - Windows' own "wsl --unregister" is the user's call).
 REMOVABLE = ("ffmpeg", "php", "searxng", "docker", "mobile.sdk", "mobile.emulator", "mobile.maestro", "mobile.flutter", "java.env",
-             "voices", "llamacpp", "ngrok", "lmstudio", "colibri")
+             "voices", "llamacpp", "ngrok", "lmstudio", "colibri", "dotnet", "imagegen")
 
 
 def removable(mid: str, agents: dict | None = None) -> bool:
     """agents: agents_here() - a coding agent a desktop app carries is not removable here."""
     if mid.startswith("agent."):
         return agents is None or agent_removable(agents.get(mid[6:]))
-    return mid in REMOVABLE or mid.startswith("tts.")
+    return mid in REMOVABLE or mid.startswith(("tts.", "pack."))
 
 
 def _data() -> Path:
@@ -2192,6 +2270,12 @@ def remove_module(ui, mid: str) -> str:
             raise StepError(f"voice_packs.py --remove {mid[4:]}: exit {code}")
         me.note = mid[4:]
         return "ok"
+    if mid.startswith("pack."):
+        code = sh(ui, [str(VENV_PY), "-m", "app.skillpacks", "remove", mid[5:]], cwd=ROOT / "backend")
+        if code:
+            raise StepError(ui.err or ui.last or f"exit {code}")
+        me.note = ui.last.removeprefix("[OK] ")[:200]
+        return "ok"
     if mid == "voices":
         gone = [n for n in ("piper", "kokoro") if _rmtree(ui, data / "tts" / n)]
         me.note = ", ".join(gone) or "—"
@@ -2201,6 +2285,12 @@ def remove_module(ui, mid: str) -> str:
         return "ok"
     if mid == "colibri":
         _rmtree(ui, data / "bin" / "colibri")
+        return "ok"
+    if mid == "dotnet":
+        _rmtree(ui, data / "bin" / "dotnet")
+        return "ok"
+    if mid == "imagegen":
+        _rmtree(ui, data / "bin" / "sdcpp")
         return "ok"
     if mid == "lmstudio":  # its models (~/.lmstudio) stay: they are the user's downloads
         _pkg_remove(ui, "ElementLabs.LMStudio")
@@ -2383,7 +2473,8 @@ def build_plan(chosen: set[str], profile: str = "ultimate") -> tuple[list, dict,
              Step("browser", 90, step_browser), Step("npm", 120, step_npm), Step("build", 45, step_build),
              Step("llamacpp", 30, step_llamacpp), Step("voices", 90, step_voices), Step("tts", 900, step_tts), Step("mobile", 600, step_mobile),
              Step("java", 2, step_java), Step("wsl", 600, step_wsl), Step("docker", 600, step_docker),
-             Step("lmstudio", 180, step_lmstudio), Step("colibri", 40, step_colibri),
+             Step("lmstudio", 180, step_lmstudio), Step("colibri", 40, step_colibri), Step("packs", 30, step_packs),
+             Step("dotnet", 60, step_dotnet), Step("imagegen", 900, step_imagegen),
              Step("searxng", 300, step_searxng),
              *(Step(AGENT_MOD[a[1]], 45, lambda ui, c=a[1]: step_agent(ui, c)) for a in AGENTS)]
     wanted = catalog.steps_for(chosen)
@@ -2421,6 +2512,13 @@ def build_plan(chosen: set[str], profile: str = "ultimate") -> tuple[list, dict,
         tts_step.state = "skip"
     else:  # the weight follows the download (~3 s per 10 MB)
         tts_step.weight = max(300, sum(catalog.TIER_MB[catalog.tts_tiers(names)[n]] for n in TTS_PICK if n in names) * 0.3)
+    # only what is not here yet: a pack that is here is renewed on the Modules page, with the other updates
+    PACKS_PICK[:] = [k for k in catalog.PACKS if f"pack.{k}" in chosen and k not in packs_here()]
+    packs_step = next(s for s in steps if s.key == "packs")
+    if not PACKS_PICK:
+        packs_step.state = "skip"
+    else:
+        packs_step.weight = sum(420 if catalog.PACKS[k].get("program") else 6 for k in PACKS_PICK)
     MOBILE_PARTS[:] = [p for p in ("sdk", "emulator", "maestro", "flutter") if f"mobile.{p}" in chosen]
     info = mobile_check() if "mobile" in wanted and os.name == "nt" else None
     mobile = "mobile" in wanted

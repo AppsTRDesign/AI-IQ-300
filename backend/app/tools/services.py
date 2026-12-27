@@ -47,6 +47,12 @@ CATALOG: dict[str, dict] = {
     "together": {"kind": "image", "name": "Together AI (FLUX)", "secret": "together_api_key"},
     "openai": {"kind": "image", "name": "OpenAI (gpt-image-1)", "secret": "openai_api_key"},
     "stability": {"kind": "image", "name": "Stability AI", "secret": "stability_api_key"},
+    # Free, and it draws far better than the last resort (measured 2026-12-25: 6-14 s a picture, no logo, faces whole).
+    # NVIDIA's own endpoints were tried too: FLUX.1 is gone, FLUX.2 klein answers a black picture to every prompt
+    "hf_flux": {"kind": "image", "name": "FLUX.1 (Hugging Face, free)", "free": True, "space": "black-forest-labs/FLUX.1-schnell"},
+    # The free local engine (Settings > Modules > Local image engine): no key, no internet, one picture at a time on the
+    # CPU (toolchain._sdcpp). After the web services, which draw better and faster, before the last resort.
+    "local_sd": {"kind": "image", "name": "SD-Turbo (this computer, free)", "free": True, "local": True},
     "pollinations": {"kind": "image", "name": "Pollinations (FLUX)", "secret": "pollinations_token", "system": True},
     "openverse": {"kind": "stock", "name": "Openverse", "system": True},
     "commons": {"kind": "stock", "name": "Wikimedia Commons", "system": True},
@@ -140,7 +146,11 @@ def has_key(sid: str) -> bool:
 
 
 def _missing_id(sid: str) -> bool:
-    """Cloudflare is addressed by an account id besides its key: without one every call fails."""
+    """Cloudflare is addressed by an account id besides its key: without one every call fails. The local engine is
+    there only when its module is installed."""
+    if sid == "local_sd":
+        from ..toolchain import sd_program
+        return sd_program() is None
     if sid != "cloudflare":
         return False
     s = load_settings()

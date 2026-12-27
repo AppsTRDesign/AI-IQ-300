@@ -606,7 +606,14 @@ def chat_turn_finished(session: dict, status: str, text: str) -> None:
     body = " ".join(str(text or "").split())[:240] or (
         ui_text(lang, "nt_turn_ok", "The answer is ready.") if status == "ok"
         else ui_text(lang, "nt_turn_bad", "The task did not finish."))
-    _fire(head, body, url=f"/#chat={sid}")  # the page opens this chat and marks the finished answer
+    _fire(head, body, url=chat_link(sid))  # the page opens this chat and marks the finished answer
+
+
+def chat_link(sid: str) -> str:
+    """A task of the office opens there, any other in its chat."""
+    from . import office_team
+    task = office_team.of_session(sid)
+    return f"/#office=task:{task['id']}" if task else f"/#chat={sid}"
 
 
 def approval_waiting(card: dict) -> None:
@@ -622,7 +629,7 @@ def approval_waiting(card: dict) -> None:
     wid = workflow_of(rid)
     _fire("⏳ " + ui_text(load_settings().get("language") or "en", "rc_n_approval", "Waiting for your approval"),
           str(card.get("summary") or op.get("command") or op.get("path") or op.get("tool") or "")[:240],
-          url=f"/#chat={sid}" if sid else run_link(wid, rid.removeprefix("wf-")) if wid else "/#workflows")
+          url=chat_link(sid) if sid else run_link(wid, rid.removeprefix("wf-")) if wid else "/#workflows")
 
 
 def wants(event: str) -> bool:

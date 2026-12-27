@@ -1,7 +1,9 @@
+import { applyOffice, EMPTY } from "../office/state";
 import { waitForApp } from "./appMove";
 import { create } from "zustand";
 import { copyText } from "./clipboard";
 import { api, setErrorTranslator } from "./api";
+import { explain } from "./errors";
 import { docKind, formatTokens, isAudio, isImage, isSqlite, isTextFile, isVideo, isWebPage } from "./fileTypes";
 // Static: the chat, settings and voice library import speech.js directly, so a dynamic import here split nothing off
 // and only made Vite warn on every build.
@@ -89,6 +91,7 @@ export const emptyRun = (extra = {}) => ({ id: null, text: "", steps: [], todos:
 // What browsers say when a request cannot reach the app at all (Chrome, Firefox, Safari)
 const BROWSER_DOWN = /^(TypeError: )?(failed to fetch|networkerror when attempting to fetch resource\.?|load failed|network error)$/i;
 
+const endedTick = {}; // per chat: how many tasks this page saw end (openSession: did one end while the chat was loading?)
 let saving = 0, saveTurn = Promise.resolve(); // settings changes on their way (updateSettings)
 // The server's own merge (backend config._merge): objects by key, everything else replaced, null removes a key
 const plain = (x) => x && typeof x === "object" && !Array.isArray(x);
@@ -109,6 +112,7 @@ export const useStore = create((set, get) => ({
   sidebarOpen: false,
   projectsOpen: true,
   editorOpen: false,
+  openFileOff: "", // the editor tab the user left out of the next messages (ChatBits OpenFileChip)
   panel: null,
   connected: false,
   prefs: { theme: "system", ...loadPrefs() },
@@ -140,6 +144,7 @@ export const useStore = create((set, get) => ({
   runs: {}, // sessionId -> live run
   context: null,
   attachments: [],
+  talk: false, // live voice talk is on in the message box: answers are read aloud
   processes: {},
   logs: {},
   editor: { tabs: [], active: null },
@@ -159,6 +164,13 @@ export const useStore = create((set, get) => ({
   serversTick: 0, // bumps when a server / WSL site starts, stops or is served -> Servers list reloads at once
 
   setView: (view) => set({ view, sidebarOpen: false }),
+  // A folder named in an answer ([kutuphane](kutuphane/)) opens the Files page there; it was read as a file and the
+  // server's bare "Not Found" came up (finding 1420). sid: the chat the folder belongs to, from the office.
+  async openFolder(path, sid) {
+    if (sid && sid !== get().sessionId) await get().openSession(sid);
+    set({ filesGo: String(path || "").replace(/^\.?\//, "").replace(/\/+$/, ""), fileScope: "" });
+    get().setView("files");
+  },
   toggle: (k) => set((s) => ({ [k]: !s[k] })),
   // Only this key is written over what is saved: a window opened earlier never puts back another window's old choice
   setPref: (k, v) => {
@@ -186,21 +198,29 @@ export const useStore = create((set, get) => ({
         else if (changed && id) notify(t("bg_back"), "ok");
       } });
   },
-  notify(text, kind = "info", detail, { sticky = false, actions } = {}) {
+  notify(text, kind = "info", detail, { sticky = false, actions, code } = {}) {
     if (get().appMove && kind === "error") return "";
     // A browser's own network words from a direct fetch (media, voices, previews) - never shown in English
     const down = (s) => typeof s === "string" && BROWSER_DOWN.test(s.trim());
     if (down(text)) [text, detail] = [get().t("err_app_down"), detail && !down(detail) ? detail : ""];
     else if (down(detail)) detail = get().t("err_app_down");
+    let raw = "";
+    if (kind === "error" || kind === "warn") { // what it means, in the app's language; the raw words on request
+      const head = explain(get().t, text);
+      if (head.raw) [text, detail] = [get().t("op_failed"), detail || text];
+      if (detail || code) ({ text: detail, raw } = explain(get().t, detail, code));
+      if (detail === text) detail = "";
+    }
     const id = Math.random().toString(36).slice(2);
     set((s) => { // four at most; one that waits for the user is not pushed out by the short ones
-      const all = [...s.toasts.filter((x) => x.text !== text), { id, text, kind, detail, actions, stays: sticky || kind === "busy" }];
+      const all = [...s.toasts.filter((x) => x.text !== text), { id, text, kind, detail, raw, actions, stays: sticky || kind === "busy" }];
       const over = all.filter((x) => !x.stays && x.id !== id).slice(0, Math.max(0, all.length - 4));
       return { toasts: all.filter((x) => !over.includes(x)) };
     });
-    if (kind !== "busy" && !sticky) setTimeout(() => get().dismiss(id), kind === "error" ? 7000 : 3500);
+    if (kind !== "busy" && !sticky) setTimeout(() => { if (!get().toasts.find((x) => x.id === id)?.stays) get().dismiss(id); }, kind === "error" ? 9000 : 3500);
     return id;
   },
+  hold: (id) => set((s) => ({ toasts: s.toasts.map((x) => (x.id === id ? { ...x, stays: true } : x)) })), // being read
   dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) })),
   // Internet dropped / came back: one notice that stays while offline, replaced by a short "back" notice.
   applyNet(n) {
@@ -304,7 +324,7 @@ export const useStore = create((set, get) => ({
     get().loadModels().then(() => get().startSync());
     api.get("/api/external-agents/list").then((l) => Array.isArray(l) && l.length && set({ cliAgents: l })).catch(() => {});
     get().loadCatalog();
-    api.get("/api/processes").then((list) => set({ processes: Object.fromEntries(list.map((p) => [p.id, p])) }));
+    get().syncProcesses();
     if (projects[0]) set({ projectId: projects[0].id });
     // "Open in new window": ?session=<id> opens that chat in this window.
     // A reload (an update replaced the build, F5) returns to the chat this tab had open, with its open viewer.
@@ -363,7 +383,7 @@ export const useStore = create((set, get) => ({
           await get().loadProviderModels(pid, true);
           get().ensureModel();
         } else if (!up && !p.error) {
-          set((s) => ({ models: { ...s.models, [pid]: { ...s.models[pid], error: `${p.name} is unreachable`, code: "unavailable" } } }));
+          set((s) => ({ models: { ...s.models, [pid]: { ...s.models[pid], error: `${p.name}: ${s.t("err_unavailable")}`, code: "unavailable" } } }));
         }
       }
     } catch { /* backend restarting: the next check tries again */ }
@@ -432,10 +452,10 @@ export const useStore = create((set, get) => ({
     if (r?.error) get().notify(t("provider_models_error", { name: r.name }), "error", r.error);
     else if (r) get().notify(t("provider_models_found", { name: r.name, n: r.models.length }), "ok");
   },
-  loadMcpTools: () => api.get("/api/mcp").then((all) => set({ mcpIds: Object.keys(all || {}), mcpTools: Object.entries(all || {}).filter(([, s]) => s.running)
+  loadMcpTools: () => api.get("/api/mcp").then((all) => set({ mcpIds: Object.keys(all || {}), mcpOn: Object.keys(all || {}).filter((k) => all[k].enabled !== false && !all[k].broken), mcpTools: Object.entries(all || {}).filter(([, s]) => s.running)
     .flatMap(([sid, s]) => (s.tools || []).map((tl) => ({ name: `${sid}/${tl.name}`, description: tl.description || "", schema: tl.input_schema || {} }))) }))
     .catch(() => {}),
-  loadCatalog: () => Promise.all([api.get("/api/skills"), api.get("/api/agents")])
+  loadCatalog: () => Promise.all([api.get("/api/skills?packs=1"), api.get("/api/agents")])
     .then(([skills, agents]) => set({ catalog: { skills, agents } })).catch(() => {}),
 
   // The change shows at once and the saves go out one after another: two switches flipped quickly each start from the
@@ -557,13 +577,36 @@ export const useStore = create((set, get) => ({
       } }] });
   },
   // What a delete removes and what it leaves, for the confirm window.
+  // One piece of work is a chat, a task of the office and a run of an automation: deleted in one place it is gone in all
+  // (backend gone.py). This is what the question names beside the thing itself.
+  async goesAlong(what) {
+    const t = get().t, x = await api.post("/api/office/also", what).catch(() => null);
+    const parts = x ? ["chats", "tasks", "plans", "runs"].filter((k) => x[k]).map((k) => t(`del_also_${k}`, { n: x[k] })) : [];
+    return parts.length ? t("del_also", { what: parts.join(", ") }) : "";
+  },
+  async deleteWork({ sid, tid, wid, rid, title }) { // from the office or an automation; true when it is gone
+    const t = get().t;
+    if (sid) return get().deleteSession(sid);
+    const url = tid ? `/api/office/tasks/${tid}` : rid ? `/api/workflows/${wid}/runs/${rid}` : `/api/workflows/${wid}`;
+    const more = await get().goesAlong(tid ? { tids: [tid] } : rid ? { runs: [[wid, rid]] } : { wids: [wid] });
+    if (!(await get().confirm({ title: t(tid ? "ofc_delete_q" : rid ? "wf_run_delete_q" : "wf_delete_q"), message: [title, more].filter(Boolean).join("\n\n"), confirmLabel: t("delete"), danger: true }))) return false;
+    try { await api.del(url); return true; } catch (e) { get().notify(e.message, "error"); return false; }
+  },
+  leaveChat(id) { // the chat is gone: an empty one takes its place, and whoever is on another page stays there
+    if (get().sessionId !== id) return;
+    const view = get().view;
+    get().newChat();
+    if (view !== "chat") set({ view });
+  },
   async deleteFacts(ids) {
     const t = get().t;
+    const along = await get().goesAlong({ sids: ids });
     const infos = await Promise.all(ids.slice(0, 20).map((id) => api.get(`/api/sessions/${id}/delete_info`).catch(() => null)));
     const ok = infos.filter(Boolean);
     const files = ok.reduce((n, x) => n + x.files, 0), size = ok.reduce((n, x) => n + x.bytes, 0);
     const lines = [];
     if (files) lines.push(t(ok.some((x) => x.partial) || ids.length > 20 ? "del_files_min" : "del_files", { n: files.toLocaleString(), size: fmtBytes(size) }));
+    if (along) lines.push(along);
     const projects = [...new Set(ok.map((x) => x.project).filter(Boolean))], outside = [...new Set(ok.flatMap((x) => x.outside || []))];
     if (projects.length || outside.length) lines.push(t("del_stays"));
     return { text: lines.join("\n"), items: [...projects, ...outside] };
@@ -578,7 +621,8 @@ export const useStore = create((set, get) => ({
     const r = await api.del(`/api/projects/${id}${yes === "checked" ? "?files=true" : ""}`);
     if (r?.path) get().notify(t(r.files_deleted ? "project_files_deleting" : "project_files_stay"), "info", r.path);
     set((s) => ({ projects: s.projects.filter((p) => p.id !== id), sessions: s.sessions.filter((x) => x.project_id !== id),
-      ...(s.projectId === id ? { projectId: null, sessionId: null, messages: [] } : {}) }));
+      ...(s.projectId === id ? { projectId: null } : {}), // an open chat that belongs to another place stays open
+      ...(s.sessions.find((x) => x.id === s.sessionId)?.project_id === id || (s.projectId === id && !s.sessionId) ? { sessionId: null, messages: [] } : {}) }));
   },
   async patchSession(id, patch) {
     await api.patch(`/api/sessions/${id}`, patch);
@@ -591,10 +635,11 @@ export const useStore = create((set, get) => ({
     const t = get().t;
     const facts = await get().deleteFacts([id]);
     if (!(await get().confirm({ title: t("delete_chat"), message: [t("confirm_delete_chat"), facts.text].filter(Boolean).join("\n\n"),
-      items: facts.items, confirmLabel: t("delete"), danger: true }))) return;
-    await api.del(`/api/sessions/${id}`);
+      items: facts.items, confirmLabel: t("delete"), danger: true }))) return false;
+    try { await api.del(`/api/sessions/${id}`); } catch (e) { get().notify(e.message, "error"); return false; }
     set((s) => ({ sessions: s.sessions.filter((x) => x.id !== id) }));
-    if (get().sessionId === id) get().newChat();
+    get().leaveChat(id);
+    return true;
   },
   newChat(projectId) {
     try { sessionStorage.removeItem("aiiq_tab"); } catch { /* no storage */ }
@@ -619,7 +664,10 @@ export const useStore = create((set, get) => ({
     get().loadContext();
     let page, active;
     try {
-      [page, active] = await Promise.all([api.get(`/api/sessions/${id}/messages?limit=${PAGE}`), api.get(`/api/sessions/${id}/active`)]);
+      for (let n = 0, at; n < 3 && at !== (endedTick[id] || 0); n++) { // a task that ended meanwhile: both answers are from before its end
+        at = endedTick[id] || 0;
+        [page, active] = await Promise.all([api.get(`/api/sessions/${id}/messages?limit=${PAGE}`), api.get(`/api/sessions/${id}/active`)]);
+      }
     } catch (e) {
       if (get().sessionId === id) set({ loadingMessages: false, loadFailed: true }); // the chat says so, with "try again"
       get().notify(e.message, "error");
@@ -662,7 +710,17 @@ export const useStore = create((set, get) => ({
     const have = new Set(get().messages.map((m) => m.id));
     const top = Math.max(0, ...get().messages.filter((m) => typeof m.id === "number").map((m) => m.id));
     const add = page.messages.filter((m) => typeof m.id === "number" && m.id > top && !have.has(m.id));
-    if (add.length) set((st) => ({ messages: [...st.messages, ...add] }));
+    if (!add.length) return;
+    // A stored answer still on screen under its live id ("run-…", before syncIds) takes that place: the app's revision run
+    // began 300 ms after the answer and the answer showed twice until a reload (user, 2026-12-27; finding 1428).
+    set((st) => {
+      const msgs = [...st.messages], same = (a, b) => a.role === b.role && (a.content || "").trim() === (b.content || "").trim();
+      for (const m of add) {
+        const i = msgs.findIndex((x) => typeof x.id !== "number" && same(x, m));
+        if (i >= 0) msgs[i] = m; else msgs.push(m);
+      }
+      return { messages: msgs };
+    });
   },
   async syncIds(sid) {
     if (get().sessionId !== sid || !get().messages.some((m) => typeof m.id !== "number")) return;
@@ -676,7 +734,7 @@ export const useStore = create((set, get) => ({
         const hit = stored.slice().reverse().find((x) => !taken.has(x.id) && x.role === m.role && (x.content || "").trim() === (m.content || "").trim());
         if (!hit) return m;
         taken.add(hit.id);
-        return { ...m, id: hit.id, meta: { ...hit.meta, ...m.meta } };
+        return { ...m, id: hit.id, key: m.key || m.id, meta: { ...hit.meta, ...m.meta } }; // the same place in the page: what was opened in it stays open
       }),
     }));
   },
@@ -784,6 +842,7 @@ export const useStore = create((set, get) => ({
       set({ view: "workflows", sidebarOpen: false, dialog: null, wfOpen: wid ? { wid, rid: rid || "", file: file === "file" } : null });
       return true;
     }
+    if (what === "office") { set({ view: "office", officeFloor: decodeURIComponent(id || ""), sidebarOpen: false, dialog: null }); return true; }
     if (what === "settings") { set({ view: "settings", settingsTab: id || "general", sidebarOpen: false }); return true; }
     if (what !== "chat") return false;
     if (!get().sessions.some((x) => x.id === id)) await get().refreshSessions().catch(() => {});
@@ -881,35 +940,37 @@ export const useStore = create((set, get) => ({
   },
   async send(text, opts = {}) {
     let sid;
+    const { attachments, quotes } = get(); // taken before the chat is made: another chat opened meanwhile keeps its own (finding 1333)
     try { sid = await get().ensureSession(); } catch (e) { // no chat for it: the text is not lost
       dispatchEvent(new CustomEvent("aiiq:back", { detail: { text } }));
       return get().notify(e.message, "error");
     }
-    const { attachments, settings, quotes } = get();
+    const { settings } = get();
     if (quotes.length) { // quoted parts of earlier messages go first, each with its optional comment
       text = quotes.map((q) => q.text.split("\n").map((l) => `> ${l}`).join("\n") + (q.comment ? `\n\n${q.comment}` : "")).join("\n\n")
         + "\n\n" + text;
-      set({ quotes: [] });
+      set((s) => ({ quotes: s.quotes.filter((q) => !quotes.includes(q)) }));
     }
     const images = attachments.filter((a) => a.kind === "image" && a.b64).map((a) => a.b64);
     if (images.length && get().modelCaps()?.vision === false) get().notify(get().t("no_vision_warning"), "warn");
     const meta = attachments.map(({ b64, ...a }) => a);
+    if (opts.openFile) meta.push({ kind: "ref", name: opts.openFile.split("/").pop(), path: opts.openFile }); // the file open in the editor (1341)
     // The chat is working: the message goes to the running task. It waits in the queue above the message box until the
     // model reads it, then it takes its place between the steps (see Timeline in ChatView).
     const busy = !!get().runs[sid] && get().runs[sid].status !== "error";
     const localId = `local-${Date.now()}`;
     const mine = { id: localId, role: "user", content: text, meta: { attachments: meta, ...(opts.chips?.length ? { chips: opts.chips } : {}) } };
     const queued = (f) => set((s) => (s.runs[sid] ? { runs: { ...s.runs, [sid]: { ...s.runs[sid], queue: f(s.runs[sid].queue || []) } } } : {}));
-    if (busy) { queued((q) => [...q, { id: localId, text, attachments: meta, at: Date.now() / 1000 }]); set({ attachments: [] }); }
-    else set((s) => ({ messages: [...s.messages, mine], runs: { ...s.runs, [sid]: emptyRun({ factory: opts.factoryMode || "" }) }, attachments: [] }));
+    if (busy) { queued((q) => [...q, { id: localId, text, attachments: meta, at: Date.now() / 1000 }]); set((s) => ({ attachments: s.attachments.filter((a) => !attachments.includes(a)) })); }
+    else set((s) => ({ ...(s.sessionId === sid ? { messages: [...s.messages, mine] } : {}), runs: { ...s.runs, [sid]: emptyRun({ factory: opts.factoryMode || "" }) }, attachments: s.attachments.filter((a) => !attachments.includes(a)) }));
     try {
       const { run_id, steered } = await api.post(`/api/sessions/${sid}/chat`, {
         text, model: get().currentModel(), permission_mode: settings?.permission_mode,
         resume: !!opts.resume, plan_mode: !!opts.planMode, goal_mode: !!opts.goalMode, factory_mode: opts.factoryMode || "", team_mode: !!opts.teamMode, team_members: opts.teamMode?.members || [], images, attachments: meta, ui_lang: get().prefs.lang,
-        chips: opts.chips || [], budget_add: opts.budgetAdd || 0,
+        chips: opts.chips || [], budget_add: opts.budgetAdd || 0, voice: !!opts.voice,
       });
       if (steered) return;
-      if (busy) set((s) => ({ messages: [...s.messages, mine] })); // the task ended just before: an ordinary new request
+      if (busy) set((s) => (s.sessionId === sid ? { messages: [...s.messages, mine] } : {})); // the task ended just before: an ordinary new request
       const stop = get().runs[sid]?.stopWanted; // Stop was pressed before the task had a number
       set((s) => ({ runs: { ...s.runs, [sid]: { ...(s.runs[sid] || emptyRun()), id: run_id, status: "running", stopWanted: false } } }));
       if (stop) api.post(`/api/runs/${run_id}/cancel`).catch((e) => get().notify(e.message, "error"));
@@ -937,7 +998,17 @@ export const useStore = create((set, get) => ({
       set((s) => ({ runs: { ...s.runs, [sid]: { ...s.runs[sid], status: "error", error: e.message, errorCode: e.status ? e.code || "request" : "request" } } }));
     }
   },
+  // The office page: a word to the lead of a running task (its chat), without leaving the page.
+  office: EMPTY, officeFloor: "", officeWho: "", // officeWho: the person to open once the floor is there ("lead" or a card id)
+  async officeSend(text, sid) {
+    if (sid === get().sessionId) return get().send(text);
+    await api.post(`/api/sessions/${sid}/chat`, { text, model: get().currentModel(), permission_mode: get().settings?.permission_mode, ui_lang: get().prefs.lang });
+  },
   // A message that waits for the model: "read it now", take it back to edit it, or delete it.
+  syncProcesses: () => api.get("/api/processes").then((list) => set((s) => ({
+    processes: Object.fromEntries(list.map(({ tail, ...p }) => [p.id, p])), // eslint-disable-line no-unused-vars
+    logs: { ...Object.fromEntries(list.filter((p) => p.tail?.length && (s.logs[p.id]?.length || 0) < p.tail.length).map((p) => [p.id, p.tail.map((line) => ({ line, ts: p.last_progress || p.started }))])), ...Object.fromEntries(Object.entries(s.logs).filter(([id, l]) => l.length && !list.some((p) => p.id === id && p.tail?.length > l.length))) }, // a reload holds a few lines: the server's longer tail wins (finding 1332)
+  }))).catch(() => {}),
   async steerNow(sid, id) {
     try { await api.post(`/api/sessions/${sid}/steer/${id}/now`); } catch (e) { if (e.status !== 409) get().notify(e.message, "error"); }
   },
@@ -1002,8 +1073,14 @@ export const useStore = create((set, get) => ({
   viewImages: (paths, index = 0) => set({ dialog: { type: "images", paths, index } }),
   // { path } in the working folder or { url }. A URL copied out of the task's notes can carry their ⟦ ⟧ brackets or a
   // trailing period ("http://127.0.0.1:4180⟧" left the pane blank, 2026-12-16): cut at the first such character.
-  browse: (target) => set({ dialog: { type: "browser", ...target,
-    ...(target?.url ? { url: String(target.url).trim().replace(/[⟦⟧<>"'`\s].*$/, "").replace(/[.,;:)\]]+$/, "") } : {}) } }),
+  // On a wide screen the page opens as a tab of the side pane, beside the chat (user request 1341, 2026-12-26); on a
+  // phone or tablet, where there is no room beside the chat, in the full-screen window as before.
+  browse: (target) => {
+    const to = { ...target, ...(target?.path && !target.base && get().sessionId ? { base: get().fileApi("") } : {}), ...(target?.url ? { url: String(target.url).trim().replace(/[⟦⟧<>"'`\s].*$/, "").replace(/[.,;:)\]]+$/, "") } : {}) };
+    if (target?.modal || !window.matchMedia("(min-width: 1024px)").matches) return set({ dialog: { type: "browser", ...to } });
+    set({ dialog: null });
+    get().openBuffer({ id: "browser", kind: "browser", title: get().t("browser"), target: to, nonce: Date.now() });
+  },
   // Each kind opens in its own viewer; editor=true opens any text file (also HTML) in the code editor.
   async openFile(path, editor = false) {
     if (isSqlite(path)) return get().openSqlite(path); // a database is a table editor, also from "open in editor"
@@ -1030,6 +1107,8 @@ export const useStore = create((set, get) => ({
     try {
       ({ content, readonly } = await api.get(get().fileApi(`/file?path=${encodeURIComponent(path)}`)));
     } catch (e) {
+      // a folder named without its "/" (finding 1420): its Files page, not "not found"
+      if (e.status === 404 && await api.get(get().fileApi(`/fs/list?path=${encodeURIComponent(path)}`)).then(() => true, () => false)) return get().openFolder(path);
       get().notify(e.message || get().t("save_failed"), "error", path);
       return;
     }
@@ -1089,6 +1168,7 @@ export const useStore = create((set, get) => ({
           if (get().settings?.providers?.[pid]?.enabled) await get().loadProviderModels(pid);
           return;
         }
+        if (what === "workflows") api.get("/api/office/plans").then((plans) => set((st) => ({ office: { ...st.office, plans } }))).catch(() => {});
         if (what === "places") return set((st) => ({ placeTick: st.placeTick + 1 }));
         if (what === "chats") {
           const projects = await api.get("/api/projects");
@@ -1113,7 +1193,7 @@ export const useStore = create((set, get) => ({
     get().listsChanged("settings");
     const sid = get().sessionId;
     get().refreshSessions().catch(() => {});
-    api.get("/api/processes").then((list) => set({ processes: Object.fromEntries(list.map((p) => [p.id, p])) })).catch(() => {});
+    get().syncProcesses();
     if (!sid) return;
     try {
       const page = await api.get(`/api/sessions/${sid}/messages?limit=${PAGE}`);
@@ -1142,7 +1222,7 @@ export const useStore = create((set, get) => ({
       runs[sid] = { ...(runs[sid] || emptyRun({ status: "running" })) };
       return runs[sid];
     };
-    let boot = s.boot, resync = false, netEvt = null;
+    let boot = s.boot, resync = false, netEvt = null, office = s.office;
     let wfLive = s.wfLive, wfApprovals = s.wfApprovals, wfTick = s.wfTick;
     const logCopied = new Set(); // a process's log array is copied once per batch, not once per line
     for (const e of events) {
@@ -1172,6 +1252,12 @@ export const useStore = create((set, get) => ({
         continue;
       }
       lastSeq = Math.max(lastSeq, e.seq || 0);
+      if (e.topic === "office") {
+        if (e.type === "chats") { get().listsChanged("chats"); setTimeout(() => get().refreshSessions().catch(() => {}), 300); continue; }
+        office = applyOffice(office, e.type, p);
+        if (p.gone === true || p.closed) setTimeout(() => { if ([`task:${p.id}`, p.floor].includes(get().officeFloor) && !(p.closed && get().office.tasks[get().officeFloor.slice(5)])) set({ officeFloor: "" }); }, 0);
+        continue;
+      }
       if (e.topic === "run" && e.type === "snapshot") { // a running task as it is right now (see "hello")
         if (runs === s.runs) runs = { ...runs };
         runs[p.session_id] = emptyRun({ id: p.run_id, text: p.text || "", steps: p.steps || [], todos: p.todos || [], factory: p.factory, role: p.role,
@@ -1224,6 +1310,7 @@ export const useStore = create((set, get) => ({
           if (e.type === "progress") Object.assign(next, { progress: p.text || "", pct: p.pct ?? null, meter: p.meter || {} });
           if (e.type === "state" && "job" in p) next.job = !!p.job;
           if (e.type === "state" && p.kind) next.kind = p.kind;
+          if (p.port) next.port = p.port;
           if (e.type === "state" && "stalled" in p) next.stalled = !!p.stalled;
           processes[p.process_id] = next;
         }
@@ -1232,7 +1319,7 @@ export const useStore = create((set, get) => ({
       if (e.topic === "session" && e.type === "deleted") { // deleted here or in another window: gone from the list
         if (Date.now() / 1000 - e.ts < 60) refresh = true;
         serversTick += 1; // its servers / sites go with it: the Servers list reloads
-        if (p.session_id === s.sessionId) setTimeout(() => get().sessionId === p.session_id && get().newChat(), 0); // open here, deleted in another window
+        setTimeout(() => { get().leaveChat(p.session_id); if (get().officeFloor === `talk:${p.session_id}`) set({ officeFloor: "" }); }, 0); // open here, deleted in another window
         continue;
       }
       if (e.topic === "session" && e.type === "context") { // compressed in the background (or its start / end)
@@ -1286,11 +1373,16 @@ export const useStore = create((set, get) => ({
       if (!sid) continue;
       // a chat made or woken elsewhere (another window, a background job's end): the list shows it at once
       if (!s.sessions.some((x) => x.id === sid) && Date.now() / 1000 - e.ts < 60) refresh = true;
-      if (e.type === "started" && p.app_event && Date.now() / 1000 - e.ts < 60) {
-        refresh = true;  // the woken chat moves to the top
-        if (sid === s.sessionId) setTimeout(() => get().pullNew(sid), 300); // the app's note shows in the open chat
+      if (e.type === "started" && Date.now() / 1000 - e.ts < 60) {
+        if (p.app_event) refresh = true;  // the woken chat moves to the top
+        // The app's note shows in the open chat, and so does a message given elsewhere: the office's "go on" was missing from
+        // it until a reload (finding 1432). One sent here is on screen already, under its live id.
+        if (sid === s.sessionId) setTimeout(() => {
+          if (p.app_event || !get().messages.some((m) => m.role === "user" && typeof m.id !== "number")) get().pullNew(sid);
+        }, 300);
       }
       if (e.type === "done") {
+        endedTick[sid] = (endedTick[sid] || 0) + 1;
         if (sid === s.sessionId) workmemTick++;
         // The error may have arrived in this same batch (only in the local copy yet): read it before the run goes.
         const live = runs[sid] || s.runs[sid];
@@ -1304,13 +1396,13 @@ export const useStore = create((set, get) => ({
           && (lastMsg.content || "").trim() === (p.text || "").trim();
         if (sid === s.sessionId && !known) {
           messages = [...messages, { id: `run-${p.run_id}`, role: "assistant", content: p.text,
-            meta: { steps: p.steps, todos: p.todos, factory: p.factory, outputs: p.outputs, timing: p.timing, changes: p.changes, status: p.status, resumable: p.resumable, budget: p.budget, model: p.model, ...(p.kept?.length ? { kept: p.kept } : {}), error: live?.error, errorCode: live?.errorCode } }];
+            meta: { steps: p.steps, todos: p.todos, factory: p.factory, outputs: p.outputs, timing: p.timing, changes: p.changes, status: p.status, resumable: p.resumable, budget: p.budget, model: p.model, ...(p.kept?.length ? { kept: p.kept } : {}), ...(p.record ? { record: p.record } : {}), error: live?.error, errorCode: live?.errorCode } }];
           setTimeout(() => get().syncIds(sid), 400); // the stored ids replace the live ones (select, delete)
           context = p.context_used;
           setTimeout(() => get().loadContext(), 0); // refresh the detailed context stats
           api.patch(`/api/sessions/${sid}`, { unread: false }).catch(() => {}); // seen: the answer is on screen
           const pr = s.prefs;  // spoken replies: only answers of a run seen live here (not history replays)
-          if (pr.voiceReply && s.runs[sid] && p.status === "ok" && p.text) {
+          if ((pr.voiceReply || get().talk) && s.runs[sid] && p.status === "ok" && p.text) {
             sayOnce(`run-${p.run_id}`, () => speech.speak(`run-${p.run_id}`, p.text, speech.speechOpts(pr)));
           }
         }
@@ -1408,7 +1500,7 @@ export const useStore = create((set, get) => ({
       const outputs = [...newOut.reverse(), ...mine].filter((o) => !seen.has(o.path) && seen.add(o.path));
       ctxNext = { ...base, outputs, sid: s.sessionId };
     }
-    set({ runs, processes, logs, messages, modelStatus, lastSeq, fsTick, serversTick, memoryTick, workmemTick, boot, wfLive, wfApprovals, wfTick, ...(ctxNext ? { context: ctxNext } : {}) });
+    set({ runs, processes, logs, messages, modelStatus, lastSeq, fsTick, serversTick, memoryTick, workmemTick, boot, wfLive, wfApprovals, wfTick, office, ...(ctxNext ? { context: ctxNext } : {}) });
     if (refresh) get().refreshSessions();
     if (resync && s.boot) get().resync(); // not on the first connection of a page (bootstrap loads everything)
     if (netEvt) get().applyNet(netEvt);

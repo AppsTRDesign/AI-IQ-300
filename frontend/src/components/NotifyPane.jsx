@@ -6,7 +6,7 @@ import { checkPush, disablePush, enablePush, notifyState, pushOn } from "../lib/
 import { notifyError } from "../lib/errors";
 import { Button, Toggle, inputCls } from "./ui";
 import Select from "./Select";
-import { Advanced, Card, Col, Cols, Row, SecretField, Segmented, useDraft } from "./settings/parts";
+import { Advanced, Card, Page, Row, SecretField, Segmented, useDraft } from "./settings/parts";
 
 // Settings > Notifications (backend/app/notifier.py, notify_api.py): where messages go, what sends one, and the
 // keep-awake rule of automations. A channel that is not set up yet shows as off: its switch opens its fields.
@@ -140,8 +140,8 @@ export default function NotifyPane() {
   const awake = d.keep_awake;
 
   return (
-    <Cols>
-      <Col><Card title={t("nt_where")}>
+    <Page>
+      <Card title={t("nt_where")}>
         <Channel icon={Monitor} name={t("nt_desktop")} desc={d.ready.desktop ? "" : t("nt_desktop_missing")} {...channel("desktop")} />
         <Channel icon={Smartphone} name={t("nt_push")} desc={d.push_list.length ? t(pushes ? "nt_push_n" : "nt_push_off", { n: d.push_list.length }) : t("nt_push_none")}
           {...channel("push")} busy={turning} onSetup={() => !blocked && thisDevice(true)}>
@@ -188,9 +188,8 @@ export default function NotifyPane() {
             </div>
           )}
         </Channel>
-      </Card></Col>
+      </Card>
 
-      <Col>
       <Card title={t("nt_events")} desc={t("nt_events_desc")}>
         {d.all_events.map((ev) => (
           <Row key={ev} tight label={t(`nt_ev_${ev}`)}><Toggle checked={d.events.includes(ev)} onChange={(v) => flip("events", ev, v)} label={t(`nt_ev_${ev}`)} /></Row>
@@ -216,7 +215,7 @@ export default function NotifyPane() {
           </Row>
         </Advanced>
       </Card>
-      </Col>
-    </Cols>
+
+    </Page>
   );
 }

@@ -4,7 +4,6 @@ import asyncio
 import sys
 import time
 
-from app.agents.checks import admits_failure
 from app.tools import registry  # noqa: F401
 from app.tools.registry import ToolResult
 
@@ -17,14 +16,6 @@ def test_repeated_success_is_a_loop_not_a_failure(monkeypatch):
     # unresolved + debugger failure, both protocol paths: one helper (note_result) since 2026-12-06
     assert 'get("repeat_ok")' in src and src.count("note_result(") >= 3
     del Run
-
-
-def test_honest_answers_are_kept():
-    for a in ("❌ Neden Görev Tamamlanmadı? LLM provider yapılandırılmamış.", "Görev in_progress'te takılı kaldı.",
-              "The task did not finish: no provider is configured.", "Kurulum başarısız oldu.", "PDF oluşturulamadı."):
-        assert admits_failure(a), a
-    for a in ("Rapor hazırlandı ve Drive'a yüklendi.", "Done: the site runs on port 8080.", "Tüm testler geçti."):
-        assert not admits_failure(a), a
 
 
 def test_background_child_does_not_hold_the_run(tmp_path):

@@ -12,6 +12,7 @@ and sent every time a model is loaded (REST /api/v1/models/load, or the lms CLI 
 """
 from __future__ import annotations
 
+import functools
 import asyncio
 import json
 import os
@@ -80,12 +81,28 @@ def apply_profile(kind: str = "read") -> dict:
 
 
 # ---------------------------------------------------------------- prompt reading speed (prefill) of a CPU model
+@functools.lru_cache(maxsize=1)
+def cpu_threads() -> int | None:
+    """Every logical core, where each physical one has two of the same kind; None = the server's own choice (the physical
+    cores). Measured 2026-12-24 (i5-12400F, gpt-oss 20B, one load, orders turned round): 12 instead of 6 threads read 65
+    instead of 52 tok/s and wrote 18.1 instead of 15.8. Not on a processor with slow and fast cores (the fast ones would
+    wait for the slow ones) and not beside an NVIDIA card, which does the work itself."""
+    try:
+        import psutil
+        phys, logical = psutil.cpu_count(logical=False) or 0, psutil.cpu_count(logical=True) or 0
+        from .memguard import _vram_nvidia
+        return logical if phys and logical == 2 * phys and not _vram_nvidia() else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def prefill_opts() -> dict:
     """The measured best num_batch / num_thread (settings local_profile, written by tune_prefill): the same values in
     every request and in the preload, because another value makes Ollama reload the model."""
     from ..config import load_settings
     prof = load_settings().get("local_profile") or {}
-    return {k: int(prof[k]) for k in ("num_batch", "num_thread") if isinstance(prof.get(k), int) and prof[k] > 0}
+    return {**({"num_thread": n} if (n := cpu_threads()) else {}),
+            **{k: int(prof[k]) for k in ("num_batch", "num_thread") if isinstance(prof.get(k), int) and prof[k] > 0}}
 
 
 _TUNE_TEXT = ("The quick brown fox jumps over the lazy dog while the engineers measure how fast a local model reads "
@@ -106,20 +123,32 @@ async def tune_prefill(base_url: str, model: str, num_ctx: int = 4096) -> dict:
     async with httpx.AsyncClient(timeout=httpx.Timeout(600, connect=5)) as c:
         for i, (nb, nt) in enumerate(pairs):
             # a different first line each time, so no run is served from the cache of the previous one
-            prompt = f"Run {i} {time.time()}\n" + _TUNE_TEXT + "\nAnswer with one word: ok"
+            prompt = f"Run {i} {time.time()}\n" + _TUNE_TEXT + "\nExplain in three sentences what this text says."
             try:
+                if i:  # the last pair's model goes first and its memory comes back: never two of them in the RAM at once
+                    await c.post(f"{base_url}/api/generate", json={"model": model, "keep_alive": 0})
+                    last = 0
+                    for _ in range(40):
+                        now = psutil.virtual_memory().available
+                        if last and abs(now - last) < 64 * 2**20:
+                            break
+                        last = now
+                        await asyncio.sleep(1.5)
                 r = await c.post(f"{base_url}/api/generate", json={
                     "model": model, "prompt": prompt, "stream": False, "keep_alive": "5m",
-                    "options": {"num_ctx": num_ctx, "num_batch": nb, "num_thread": nt, "num_predict": 1}})
+                    "options": {"num_ctx": num_ctx, "num_batch": nb, "num_thread": nt, "num_predict": 48}})
                 d = r.json()
                 n, ns = int(d.get("prompt_eval_count") or 0), int(d.get("prompt_eval_duration") or 0)
+                w, ws = int(d.get("eval_count") or 0), int(d.get("eval_duration") or 0)
                 if n and ns:
-                    results.append({"num_batch": nb, "num_thread": nt, "tokens_per_s": round(n / (ns / 1e9), 1)})
+                    results.append({"num_batch": nb, "num_thread": nt, "tokens_per_s": round(n / (ns / 1e9), 1),
+                                    "write_per_s": round(w / (ws / 1e9), 1) if w and ws else 0})
             except (httpx.HTTPError, ValueError):
                 continue
     if not results:
         return {"ok": False, "results": []}
-    best = max(results, key=lambda x: x["tokens_per_s"])
+    # a step of a task: about 1000 tokens read and 300 written; the pair that ends such a step first is the best one
+    best = min(results, key=lambda x: 1000 / x["tokens_per_s"] + (300 / x["write_per_s"] if x["write_per_s"] else 300))
     prof = dict(load_settings().get("local_profile") or {})
     save_settings({"local_profile": {**prof, "num_batch": best["num_batch"], "num_thread": best["num_thread"],
                                      "prefill_tps": best["tokens_per_s"], "tuned_model": model}})

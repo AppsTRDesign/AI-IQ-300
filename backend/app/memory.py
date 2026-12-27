@@ -42,7 +42,9 @@ GONE: set[str] = set()  # spaces deleted while the app runs
 SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{16,}|nvapi-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|"
                     r"gh[pousr]_[A-Za-z0-9]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|"
                     r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)|"
-                    r"(?:password|passwd|parola|[şs]ifre)\s*[:=]\s*[^\s,;]+)", re.I | re.S)
+                    # a value, not a sentence about passwords ("Password: at least 8 characters"): the only word there, or one with a digit or sign in it
+                    r"(?:password|passwd|parola|[şs]ifre)[^\S\n]*[:=][^\S\n]*(?:[^\s,;]+(?=[^\S\n]*(?:[,;\n]|\Z))|(?=[^\s,;]*[\d!@#$%^&*_+=])[^\s,;]{6,}|[\"'`][^\"'`\n]{4,}[\"'`]))",
+                    re.I | re.S)
 
 
 # --- spaces -----------------------------------------------------------------------------------------------------
@@ -397,8 +399,8 @@ def prompt_block(project_id: str | None, lean: bool = False, session_id: str | N
                 unlisted += 1
         if rows:
             out.append(f"## {where.get(scope) or ('this project' if scope.startswith('project') else 'this chat')}\n" + "\n".join(rows))
-    done = [ln for s in scopes_for(project_id, session_id) if (h := _history(s))
-            for ln in h["body"].splitlines()][:HISTORY_SHOWN[lean]]
+    done = sorted((ln for s in scopes_for(project_id, session_id) if (h := _history(s))
+                   for ln in h["body"].splitlines() if ln.strip()), key=lambda ln: ln[:18], reverse=True)[:HISTORY_SHOWN[lean]]  # each line starts with its date
     if done:
         out.append("## Finished work (written by the app, newest first)\n" + "\n".join(done))
     if fresh := [n for n in notes if n["id"] in news][:5]:
@@ -530,8 +532,6 @@ def forget_scope(scope: str) -> int:
 
 
 # --- the app's record of finished work ----------------------------------------------------------------------------
-HISTORY_NAME = {"tr": "Proje geçmişi", "en": "Project history"}
-CHAT_HISTORY_NAME = {"tr": "Sohbet geçmişi", "en": "Chat history"}
 
 
 def _history(scope: str) -> dict | None:
@@ -543,6 +543,13 @@ def _history(scope: str) -> dict | None:
     return _parse(p, scope) if p.is_file() else None
 
 
+def _stop_line() -> re.Pattern:
+    from .agents.checks import ui_text
+    from .config import LANG_DIR
+    said = {ui_text(f.stem, "ai_mem_left").split("{list}")[0] for f in LANG_DIR.glob("*.json")}
+    return re.compile("|".join(re.escape(s).replace(r"\{done\}", r"\d+").replace(r"\{n\}", r"\d+") for s in said))
+
+
 def log_event(project_id: str | None, line: str, lang: str = "en", session_id: str | None = None) -> None:
     """The app's own record of important events (a finished task that changed files, a site started, a package made):
     history.md of the project or the chat, newest first. It is kept even when the model saves nothing."""
@@ -550,7 +557,8 @@ def log_event(project_id: str | None, line: str, lang: str = "en", session_id: s
     if not line or not (project_id or session_id):
         return
     scope = own_scope(project_id, session_id)
-    table = HISTORY_NAME if project_id else CHAT_HISTORY_NAME
+    from .i18n import text
+    key = "ai_history_project" if project_id else "ai_history_chat"
     with _LOCK:
         try:
             d = _open(scope)
@@ -560,9 +568,12 @@ def log_event(project_id: str | None, line: str, lang: str = "en", session_id: s
         rows = [ln for ln in (old["body"].splitlines() if old else []) if ln.strip()]
         if rows and rows[0].split(" ", 3)[-1] == line:
             return  # the same event again (a site served twice): one line is enough
+        # "Stopped at 0/8, still open: ..." is true until the next thing happens; beside "3 stages done" it only confused
+        gone = _stop_line()
+        rows = [r for r in rows if not gone.match(r.split(" ", 3)[-1])]
         rows = [f"- {time.strftime('%Y-%m-%d %H:%M')} {line}"] + rows[:HISTORY_LINES - 1]
         now = time.time()
-        _write(d / HISTORY, _dump({"name": old["name"] if old else table.get(lang, table["en"]), "type": "project",
+        _write(d / HISTORY, _dump({"name": old["name"] if old else text(lang, key), "type": "project",
                                    "created": old["created"] if old else now, "updated": now, "by": "app",
                                    "body": "\n".join(rows)}))
     _changed("saved", f"{_key(scope)}.history")
@@ -586,7 +597,8 @@ def _ready() -> None:
         except OSError:
             old = []
         touched = set()
-        names = {*HISTORY_NAME.values(), *CHAT_HISTORY_NAME.values()}
+        from .i18n import texts
+        names = texts("ai_history_project") | texts("ai_history_chat")
         for p in old:
             try:
                 meta, body = head_fields(p.read_text(encoding="utf-8", errors="replace"))

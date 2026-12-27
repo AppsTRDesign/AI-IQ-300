@@ -38,7 +38,7 @@ def _wanted() -> bool:
     m = mode()
     if m == "off":
         return False
-    return any(r.startswith("run:") or (r == "timed" and m == "timed") for r in _reasons)
+    return any(r.startswith("run:") or (r.startswith("timed") and m == "timed") for r in _reasons)
 
 
 def set_reason(reason: str, on: bool) -> None:

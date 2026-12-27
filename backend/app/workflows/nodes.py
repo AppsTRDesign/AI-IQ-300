@@ -24,7 +24,7 @@ import re
 from collections import deque
 
 GOOGLE_STEPS = ("gdrive", "gmail", "gsheet")
-BUILTIN = ("trigger", "ai", "tool", *GOOGLE_STEPS, "condition", "delay", "notify", "reply")
+BUILTIN = ("trigger", "ai", "tool", *GOOGLE_STEPS, "condition", "delay", "notify", "reply", "team")
 CONDITION_OPS = ("contains", "not_contains", "equals", "not_equals", "not_empty", "empty", "gt", "lt", "ai", "regex")
 TRIGGER_KINDS = ("manual", "daily", "monthly", "once", "interval", "cron", "message")
 # Where a "message received" trigger listens (workflows/inbox.py): a Telegram bot (polling), a Discord bot
@@ -141,6 +141,8 @@ def check(wf: dict, strict: bool = False, lang: str = "en") -> list[str]:
                 errs += _arg_problems(n, TOOLS[name], strict, say, node)
         elif t == "ai" and not str(p.get("prompt") or "").strip():
             errs.append(say("ai_prompt", "{node}: the AI step needs a prompt.", node=node))
+        elif t == "team" and not str(p.get("task") or "").strip():
+            errs.append(say("team_task", "{node}: write what the team should do.", node=node))
         elif t == "condition":
             from .steps import rules_of
             for r in rules_of(p):

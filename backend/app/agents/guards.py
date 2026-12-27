@@ -11,7 +11,7 @@ from pathlib import Path
 from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, SCREENSHOT_RULE, ENV_SECTION, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import error_playbook, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, CORE_TOOLS, GROUP_TOOLS, GROUPED, FENCE, CMD_START, FILE_NAME, ANNOUNCE, PROMISE, is_promise, is_announcement, ACTION_ECHO, CLAIMED_FILE, _shown_files, missing_deliverables, FOREIGN_SCRIPT, LATIN_LANGS, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .checks import error_playbook, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, CORE_TOOLS, GROUP_TOOLS, GROUPED, FENCE, CMD_START, FILE_NAME, ACTION_ECHO, CLAIMED_FILE, FOREIGN_SCRIPT, LATIN_LANGS, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 
 
 
@@ -147,11 +147,21 @@ def _loop_cut(text: str) -> str | None:
         if len(s) >= 25 and not s.lstrip().startswith(("|", "-", "*", "<", "{", "#")):
             counts[s] = counts.get(s, 0) + 1
     rep = max(counts.items(), key=lambda kv: kv[1], default=(None, 0))
-    if rep[1] < 4:
+    if rep[1] < 4 or (re.search(r"[,;{}()=]$|[=;{}<>]", rep[0]) and not _goes_round(tail, rep[0])):
         return _list_cut(text) or _babble_cut(text)
     first = text.find(rep[0])
     second = text.find(rep[0], first + len(rep[0]))
     return text[:second].rstrip() if second > 0 else None
+
+
+def _goes_round(tail: str, unit: str) -> bool:
+    """Does what stands between the repeats of this line of code repeat as well? A loop writes whole rounds again; a
+    schema of four tables drafted outside a code fence says "id INTEGER PRIMARY KEY AUTOINCREMENT," four times among
+    lines that all differ (the turn was cut and thought over again, 2026-12-24)."""
+    rows = [x for ln in tail[tail.find(unit):].split("\n") if len(x := ln.strip()) > 3]
+    if len(rows) < 8:  # one long line: its sentences
+        rows = [x for s in re.split(r"[.;\n]", tail[tail.find(unit):]) if len(x := s.strip()) > 3]
+    return len(set(rows)) <= len(rows) * 0.5
 
 
 def _list_cut(text: str) -> str | None:

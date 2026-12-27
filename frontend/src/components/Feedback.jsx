@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, AlertTriangle, CheckCircle2, Info, Loader2, X } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, ChevronRight, Info, Loader2, X } from "lucide-react";
 import { useStore, useT } from "../lib/store";
-import { errorText } from "../lib/errors";
+import { errorText, explain } from "../lib/errors";
 import { trapFocus } from "./ui";
 
 // System notifications: stacked toasts (bottom-right on desktop, top on mobile), never blocking.
@@ -27,11 +27,12 @@ export function Toaster() {
       {toasts.map((x) => {
         const Icon = ICON[x.kind] || Info;
         return (
-          <div key={x.id} className="fade-in pointer-events-auto flex w-full max-w-sm items-start gap-2.5 rounded-2xl border border-line bg-elev px-3.5 py-3 text-[13px] shadow-xl shadow-black/10">
+          <div key={x.id} data-toast={x.id} className="fade-in pointer-events-auto flex w-full max-w-sm items-start gap-2.5 rounded-2xl border border-line bg-elev px-3.5 py-3 text-[13px] shadow-xl shadow-black/10">
             <Icon size={17} className={`mt-px shrink-0 ${COLOR[x.kind] || ""}`} />
             <div className="min-w-0 flex-1">
               <div className="font-medium leading-snug">{x.text}</div>
               {x.detail && <div className={`mt-0.5 whitespace-pre-line break-words text-xs text-muted ${x.actions ? "" : "line-clamp-3"}`}>{x.detail}</div>}
+              {x.raw && <RawError text={x.raw} />}
               {x.actions?.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {x.actions.map((a) => <button key={a.label} onClick={a.run} className="rounded-lg border border-line px-2 py-1 text-xs font-medium hover:border-accent hover:text-accent">{a.label}</button>)}
@@ -42,6 +43,21 @@ export function Toaster() {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+// The words of the service or the system, closed until the user asks for them. An open one stays: the notice waits.
+export function RawError({ text }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-1.5">
+      <button type="button" aria-expanded={open} onClick={(e) => { useStore.getState().hold(e.currentTarget.closest("[data-toast]")?.dataset.toast); setOpen(!open); }}
+        className="flex items-center gap-1 text-[11.5px] text-subtle hover:text-fg">
+        <ChevronRight size={12} className={`transition-transform ${open ? "rotate-90" : "rtl:rotate-180"}`} />{t("tech_detail")}
+      </button>
+      {open && <pre dir="ltr" className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-panel px-2.5 py-2 font-mono text-[11px] leading-relaxed text-muted">{text}</pre>}
     </div>
   );
 }
@@ -104,13 +120,14 @@ export function ConfirmDialog() {
 // Inline error card for failed runs: translated title + provider detail.
 export function ErrorNote({ code, message }) {
   const t = useT();
-  const e = errorText(t, code, message);
+  const e = errorText(t, code, message), said = explain(t, message, "");
+  if (e.title === t("err_generic") && said.text) e.title = said.text;
   return (
     <div className="fade-in mt-2 flex items-start gap-2.5 rounded-2xl border border-danger/25 bg-danger/5 px-3.5 py-2.5 text-[13px]">
       <AlertCircle size={16} className="mt-px shrink-0 text-danger" />
       <div className="min-w-0">
         <div className="font-medium text-danger">{e.title}</div>
-        {e.detail && <div className="mt-0.5 break-words font-mono text-[11.5px] text-muted">{e.detail}</div>}
+        {e.detail && e.detail !== e.title && <RawError text={e.detail} />}
       </div>
     </div>
   );

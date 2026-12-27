@@ -1,27 +1,40 @@
 ---
 name: video-studio
-title: Video production & studio editing
-title_tr: Video üretimi ve stüdyo düzenleme
-title_en: Video production & studio editing
-description: Makes professional videos from photos, clips, text, logos, music and voice-over with the edit_video tool (Ken Burns motion, transitions, animated styled text, colour looks, ducked music, neural voices), and changes existing Video Studio projects with small patches.
-description_tr: edit_video aracıyla fotoğraf, klip, yazı, logo, müzik ve seslendirmeden profesyonel videolar üretir (Ken Burns hareketi, geçişler, animasyonlu ve stilli yazılar, renk görünümleri, otomatik kısılan müzik, nöral sesler); var olan Video Stüdyosu projelerini küçük yamalarla düzenler.
-description_en: Makes professional videos from photos, clips, text, logos, music and voice-over with the edit_video tool (Ken Burns motion, transitions, animated styled text, colour looks, ducked music, neural voices), and changes existing Video Studio projects with small patches.
-tools: edit_video, generate_video, animate_image, stock_photo, generate_image, text_to_speech, inspect_media, read_file, list_dir, todo
-title_de: Videoproduktion und Studioschnitt
-description_de: Erstellt professionelle Videos aus Fotos, Clips, Text, Logos, Musik und Sprecherstimme mit dem Werkzeug edit_video (Ken-Burns-Bewegung, Übergänge, animierter gestalteter Text, Farblooks, abgesenkte Musik, neuronale Stimmen) und ändert bestehende Video-Studio-Projekte mit kleinen Patches.
-title_fr: Production vidéo et montage en studio
-description_fr: Réalise des vidéos professionnelles à partir de photos, clips, texte, logos, musique et voix off avec l'outil edit_video (mouvement Ken Burns, transitions, texte animé stylisé, étalonnage, musique atténuée, voix neuronales), et modifie des projets Video Studio existants par petits correctifs.
-title_pt: Produção de vídeo e edição em estúdio
-description_pt: Faz vídeos profissionais a partir de fotos, clipes, texto, logos, música e narração com a ferramenta edit_video (movimento Ken Burns, transições, texto animado estilizado, looks de cor, música abaixada, vozes neurais) e altera projetos existentes do Video Studio com pequenos patches.
-title_ar: إنتاج الفيديو والمونتاج في الاستوديو
-description_ar: يصنع فيديوهات احترافية من الصور والمقاطع والنصوص والشعارات والموسيقى والتعليق الصوتي بأداة edit_video (حركة Ken Burns، انتقالات، نص متحرك منسق، مظاهر لونية، موسيقى منخفضة، أصوات عصبية)، ويعدّل مشاريع Video Studio الموجودة بتعديلات صغيرة.
-title_ja: 動画制作とスタジオ編集
-description_ja: edit_video ツールで写真、クリップ、テキスト、ロゴ、音楽、ナレーションからプロ品質の動画を作り(Ken Burns の動き、トランジション、アニメーション付きのテキスト、カラールック、音量を下げた音楽、ニューラル音声)、既存の Video Studio プロジェクトを小さなパッチで変更します。
-title_zh: 视频制作与工作室剪辑
-description_zh: 使用 edit_video 工具,用照片、片段、文字、标志、音乐和旁白制作专业视频(Ken Burns 运动、转场、动画样式文字、调色风格、自动压低的音乐、神经语音),并用小补丁修改现有的 Video Studio 项目。
+title: Video production and studio
+title_tr: Video üretimi ve stüdyo
+title_en: Video production and studio
+description: Makes videos from photos, clips, text, logos, music and voice-over and changes Video Studio projects; for designed motion or whole productions uses HyperFrames, Remotion and OpenMontage when installed.
+description_tr: Fotoğraf, klip, yazı, logo, müzik ve seslendirmeden video üretir ve Video Stüdyosu projelerini düzenler; kare kare tasarlanan ya da baştan sona yapımlar için HyperFrames, Remotion ve OpenMontage'ı kullanır (kuruluysa).
+description_en: Makes videos from photos, clips, text, logos, music and voice-over and changes Video Studio projects; for designed motion or whole productions uses HyperFrames, Remotion and OpenMontage when installed.
+tools: edit_video, generate_video, animate_image, stock_photo, generate_image, text_to_speech, inspect_media, read_file, write_file, edit_file, list_dir, run, use_skill, todo
+title_de: Videoproduktion und Studio
+description_de: Erstellt Videos aus Fotos, Clips, Text, Logos, Musik und Stimme und ändert Video-Studio-Projekte; für gestaltete Bewegung oder ganze Produktionen nutzt es HyperFrames, Remotion und OpenMontage, wenn installiert.
+title_fr: Production vidéo et studio
+description_fr: Crée des vidéos à partir de photos, clips, texte, logos, musique et voix, et modifie les projets Video Studio ; pour l'animation conçue image par image ou une production entière, utilise HyperFrames, Remotion et OpenMontage s'ils sont installés.
+title_pt: Produção de vídeo e estúdio
+description_pt: Faz vídeos com fotos, clipes, texto, logos, música e narração e altera projetos do Video Studio; para animação desenhada ou produções completas usa HyperFrames, Remotion e OpenMontage quando instalados.
+title_ar: إنتاج الفيديو والاستوديو
+description_ar: يصنع الفيديو من الصور والمقاطع والنصوص والشعارات والموسيقى والتعليق ويعدّل مشاريع Video Studio؛ وللحركة المصممة أو الإنتاج الكامل يستخدم HyperFrames وRemotion وOpenMontage إن كانت مثبتة.
+title_ja: 動画制作とスタジオ
+description_ja: 写真、クリップ、文字、ロゴ、音楽、ナレーションから動画を作り、Video Studio のプロジェクトを編集します。作り込んだ動きや一貫制作には、導入済みなら HyperFrames、Remotion、OpenMontage を使います。
+title_zh: 视频制作与工作室
+description_zh: 用照片、片段、文字、标志、音乐和旁白制作视频并修改 Video Studio 项目；精细动画或完整制作在已安装时使用 HyperFrames、Remotion 和 OpenMontage。
 ---
-Every video is made by CALLING edit_video (never print its JSON as an answer). Report only what the edit_video
-result says (length, scenes, layers, texts, voice, music); the user also sees the preview sheet it returns.
+A video is made by CALLING a tool (never print its JSON as an answer). Report only what the result says (length,
+scenes, layers, texts, voice, music); the user also sees the preview sheet it returns.
+
+## 0. Which way
+| The request | Way |
+|---|---|
+| Photos, clips, logo, text, music, voice; a reel, an ad, a slideshow; changing a Studio project | `edit_video` (below): ready in a minute, opens in the Video Studio |
+| Animated type, charts, maps, product film, interface shots, captions word by word: every frame designed | HyperFrames (HTML -> MP4), else Remotion (React; also when the video belongs to a React app or is made from data in series) |
+| A whole production from an idea: documentary from free footage, explainer with script and voice, dubbing, clips out of a long recording | OpenMontage |
+| A moving scene that exists nowhere | `generate_video`, or `animate_image` for a photo |
+The three programs are there only when the skill list has `video-production`: `use_skill video-production` gives the
+installed ones, their ready tools and the work order. Not there: do it with edit_video and say in one line that Settings >
+Modules > Video making adds them. The user's own choice of a program decides. A video a program made is finished here:
+`{"scenes": [{"src": "videos/<name>.mp4"}], "voiceover": {...}, "music": "...", "subtitles": true, "output": "..."}`; that
+also makes it a Video Studio project the user can go on with.
 
 ## 1. Plan (one short todo)
 - Platform -> aspect: Reels / TikTok / Shorts "9:16", Instagram post "4:5" or "1:1", YouTube / web "16:9".

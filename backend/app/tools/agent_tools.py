@@ -112,11 +112,11 @@ MCP_KNOWN_ERRORS = (
 )
 
 
-def mcp_known_error(server: str, out: str) -> str:
+def mcp_known_error(server: str, out: str, failed: bool = True) -> str:
     for pat, note in MCP_KNOWN_ERRORS:
         if pat.search(out or ""):
             return f"{out}\n{note}"
-    if server == "github" and re.search(r"\b404\b|Not Found", out or "") and len(out or "") < 2000:
+    if failed and server == "github" and re.search(r"\b404\b|Not Found", out or "") and len(out or "") < 2000:
         # nemotron sent owner="AI-IQ-300" (the repository name) and concluded the repository does not exist
         return (f"{out}\n[App: owner is the GitHub login of the account that holds the repository (github/get_me "
                 "gives the user's own login; search_repositories query=\"<name> user:<login>\" finds it). Retry with "
@@ -166,6 +166,21 @@ def mcp_repair(schema: dict, arguments: dict) -> tuple[dict, list[str]]:
 
 
 MCP_REL_FILE = re.compile(r"(?<![\w/\\:.])(\.?[\w.-]+(?:[\\/][\w .-]+)*[\\/][\w .-]+\.(?:png|jpe?g|webp|gif|pdf|ya?ml|log|json|txt|md|html|csv|zip|mp4|webm))\b")
+
+
+async def mcp_look(ctx, out: str) -> str:
+    """A screenshot an MCP server took, looked at by a model that sees: the caller got a path and went on blind."""
+    if getattr(ctx, "root", None) is None:
+        return ""
+    names = re.findall(r"(mcp_media/[\w.-]+\.(?:png|jpe?g|webp)) in the working folder", out)
+    if copied := re.search(r"copied into the working folder: ([^\]]+)\]", out):
+        names += [x.strip() for x in copied[1].split(",") if x.strip().lower().endswith((".png", ".jpg", ".jpeg", ".webp"))]
+    from .visual import describe_for
+    said = []
+    for rel in list(dict.fromkeys(names))[:2]:
+        if seen := await describe_for(ctx.model, ctx.root / rel, ctx.goal):
+            said.append(f"\n{seen[0]} looked at {rel}:\n{seen[1]}")
+    return "\n".join(said)
 
 
 def mcp_files_home(ctx, server: str, out: str) -> str:
@@ -303,17 +318,19 @@ async def mcp(ctx, args, body):
             return ToolResult(False, (down + " " if down else f"No running MCP server '{server}'. ")
                               + f"Running: {', '.join(servers) or 'none'}.")
         return ToolResult(True, f"MCP server '{server}' tools ({len(own)}):\n" + "\n".join(
-            f"- {t['name']}: {(t.get('description') or '').strip()[:300]}\n  arguments: "
-            + json.dumps((t.get("inputSchema") or {}).get("properties") or {}, ensure_ascii=False)[:600]
-            + f" required: {(t.get('inputSchema') or {}).get('required') or []}" for t in own[:120]))
+            f"- {t['name']}: {clip((t.get('description') or '').strip(), 600)}\n  arguments: "
+            + clip(json.dumps((t.get("inputSchema") or {}).get("properties") or {}, ensure_ascii=False), 3000 if len(own) <= 20 else 1200)
+            + f" required: {(t.get('inputSchema') or {}).get('required') or []}" for t in own[:120])
+            + (f"\n...{len(own) - 120} more tools, by name only: " + ", ".join(t["name"] for t in own[120:]) if len(own) > 120 else ""))
     spec = mcp_client.find_tool(server, name)
     # only for a server with no tools at all: a running server's unknown tool gets the list of its tools below
     if not spec and not any(s == server for s, _ in all_tools) and (down := mcp_client.configured_down([server]).get(server)):
         return ToolResult(False, down)  # signed out / failed: what the user must do, not "no such tool"
     if not spec:
         same = [t["name"] for s, t in all_tools if s == server]
-        have = (f"Tools of {server}: {', '.join(same)}" if same else
-                "Running servers: " + ", ".join(f"{s} ({sum(1 for x, _ in all_tools if x == s)} tools)" for s in servers))
+        from .registry import TOOLS
+        have = (f"{name} is a tool of this app itself, not of a server: call it directly, by its own name" if name in TOOLS else f"Tools of {server}: {', '.join(same)}" if same else
+                "Running servers: " + ", ".join(f"{s} ({sum(1 for x, _ in all_tools if x == s)} tools)" for s in servers) if servers else "No MCP server is connected")
         # the nearest names first: nemotron called the missing github/get_issue three times in a row (it is issue_read)
         import difflib
         words = set(re.split(r"[_\W]+", name.lower())) - {"", "get", "list", "read", "the", "a"}
@@ -322,7 +339,7 @@ async def mcp(ctx, args, body):
                                                             for w in words for a in t.lower().split("_") if len(a) > 2)]
                                   ))[:6]
         hint = f"Did you mean: {', '.join(near)}? " if near else ""
-        return ToolResult(False, f"No MCP tool {server}/{name}. {hint}{have or 'none'}. tool=\"list\" shows a server's tools.")
+        return ToolResult(False, f"No MCP tool {server}/{name}. {hint}{have}." + (" tool=\"list\" shows a server's tools." if servers else ""))
     schema = spec.get("inputSchema") or {}
     props = schema.get("properties") or {}
     arguments, repaired = mcp_repair(schema, arguments)
@@ -351,7 +368,8 @@ async def mcp(ctx, args, body):
     if server.startswith("google-"):
         from .. import connections as _conn
         _conn.google_mcp_seen(bool(_conn.MCP_PREVIEW_ERR.search(out or "")))  # hides / shows the google-* servers
-    out = mcp_known_error(server, await asyncio.to_thread(mcp_files_home, ctx, server, out))
+    out = await asyncio.to_thread(mcp_files_home, ctx, server, out)
+    out = mcp_known_error(server, out + await mcp_look(ctx, out), not ok)
     if repaired:
         out += f"\n[App: arguments adjusted to the tool's names: {', '.join(repaired)}; use these names next time.]"
     return ToolResult(ok, await asyncio.to_thread(long_result, ctx, f"{server}_{name}", compact_json(out)),
@@ -437,7 +455,8 @@ def gmail_message(m: dict) -> dict:
            **{k: hdr[k] for k in ("from", "to", "cc", "subject", "date") if k in hdr},
            "snippet": m.get("snippet")}
     if pay:
-        out["text"] = text.strip()[:12000]
+        text = text.strip()
+        out["text"] = text if len(text) <= 12000 else text[:12000] + f"\n...[{len(text) - 12000:,} more characters of this mail are not shown]"
     if files:
         out["attachments"] = files
     return {k: v for k, v in out.items() if v not in (None, "", [])}
@@ -833,41 +852,79 @@ async def mcp_search(ctx, args, body):
     return ToolResult(True, f"MCP servers for {q!r} (best first):\n" + "\n".join(lines) + "\n" + tail, {"results": rows})
 
 
-@tool("team", '<tool name="team">[{"title": "Backend API", "task": "complete sub-task", "kind": "code", "after": []}, ...]</tool>',
+def shared_names(said, body: str = "") -> str:
+    """What the lead settled for all parts ("" = nothing), also from a call written as one JSON text."""
+    if not said and body.strip()[:1] == "{":
+        from . import softjson
+        try:
+            got = softjson.read(body)
+            said = got.get("shared") if isinstance(got, dict) else ""
+        except ValueError:
+            said = ""
+    text = said.strip() if isinstance(said, str) else json.dumps(said, ensure_ascii=False, indent=1) if said else ""
+    return "" if len(text) < 12 else text[:12_000]  # "none", "-", "yok"
+
+
+@tool("team", '<tool name="team">{"shared": "what the parts have in common", "members": [{"title": "Database and helpers", "task": "complete sub-task", "files": [{"path": "includes/db.php", "gives": "db(): PDO", "uses": ["config.php"]}], "kind": "code", "after": []}, ...]}</tool>',
       "Real multi-agent teamwork: 1-6 parts of a task, each done by its own agent on a different cloud model of the "
-      "pool, or on your own model when no pool is set up (they read/write files, run commands and make documents in "
-      "the same folder, and can message each other). "
+      "pool, or on your own model when no pool is set up (they have the same tools as you: files, commands, the browser, the "
+      "web, documents; they work in the same folder and can message each other). "
       "Parts run at the same time and must touch different files. A part that needs another part's result MUST name it in "
       "after (or get a later stage): it starts the moment that part is done and receives its report and file names; "
-      "without it, it would run at the same time and see nothing. Give each a complete, self-contained task with the "
-      "exact file paths and names from the user's request, and the names (functions, fields, routes) two parts share. You "
+      "without it, it would run at the same time and see nothing. What takes one maker a few minutes in all (a drawing and the letter and slides it goes into, a small change in two files) is ONE part: "
+      "handing it on takes longer than doing it. Do not let everybody wait for one part: what the others need of its files (configuration, database, "
+      "helpers, header, style sheet) you settle in that file's \"gives\", and all write at the same time; after is for a real result, like a text about the finished pages. No part only tests: testing the gathered work is yours, once, when the parts are in. Every file has one owner: list in each part's files what it writes, "
+      "what each file gives to the others and which files it uses. The app checks the list, hands every member its own files with their links and keeps the others out of them, so nobody has to read or ask who does what. Give each a complete, self-contained task with the "
+      "exact file paths and names from the user's request. You "
       "get every report back with the model that did it.",
-      {"members": {"type": "array", "description": "1-6 parts",
-                   "items": {"type": "object", "properties": {"title": S("Short name"), "task": S("Complete sub-task"),
+      {"shared": S("What two or more parts meet in and what belongs to no single file, settled by you before they start and given to every part word for word: allowed values; session keys; "
+                   "what a page includes at its top and end and which variables it sets before; form field names; element ids and CSS classes with their purpose. One line each, no code, no file list "
+                   "(that stands in files). It is about how the parts fit together, not about faults: a fault belongs into the task of the part that puts it right. Nothing in common: \"none\""),
+       "members": {"type": "array", "description": "1-6 parts",
+                   "items": {"type": "object", "properties": {"title": S("What this part is, as the user reads it on the card: two to four words in the user's language, like a field of work (\"Database and helpers\", \"Booking pages\", \"Admin panel\"), no code name"), "task": S("Complete sub-task"),
+                             "files": {"type": "array", "description": "Every file this part writes; no other part writes it. [] for a part that makes none (a check, a search)",
+                                       "items": {"type": "object", "properties": {"path": S("Path from the task's folder"),
+                                                                                  "gives": S("What others use of it, exact enough to be used unseen: functions with parameters, result and what they do when they fail; tables with all columns; variables, ids, classes. One text, no code"),
+                                                                                  "uses": {"type": "array", "items": {"type": "string"}, "description": "Paths of the project files it includes, calls or links its script and style from"}},
+                                                 "required": ["path"]}},
                              "need": S("Capability", enum=["code", "reasoning", "fast", "writing"]),
                              "after": {"type": "array", "items": {"type": "string"},
                                        "description": "Titles of the parts whose result this part needs; empty = starts at once"},
                              "stage": {"type": "integer", "description": "Instead of after: 1 first; parts of one stage run in parallel"},
+                             "covers": {"type": "array", "items": {"type": "integer"}, "description": "In a Web / App Factory: the numbers of the stages this part works on"},
                              "kind": S("Kind of work, for choosing the model that does it best",
-                                       enum=["code", "tests", "review", "research", "analysis", "writing", "translation", "documents"]),
+                                       enum=["code", "tests", "review", "research", "analysis", "writing", "translation", "documents", "media"]),
                              "agent": S("Optional: who does this part - a pool model id (provider:model), codex, claude or agy "
                                         "(the installed coding agents); empty = the pool model with the best record for the kind"),
-                             "role": S("Optional specialist agent for this part (an @agent name from the Agents list)")},
-                             "required": ["title", "task"]}}},
-      main="members", required=("members",))
+                             "effort": S("How long it may think. Only when the user asks for it; empty = the level set for the model", enum=["off", "low", "medium", "high", "xhigh", "max"]),
+                             "role": S("Optional specialist agent for this part (an @agent name from the Agents list)"),
+                             "skill": S("You assign it: the skill from the Skills list whose purpose is this part's goal (a second one after a comma when the part has two goals; of a pack "
+                                        "PACK/PART, or the pack's name). Its tested steps go to the member with the task. \"none\" only when no listed skill fits"),
+                             "mcp": S("The connected MCP servers this part works with, by name, comma-separated (their tools go to the member with the task); empty = it needs none")},
+                             "required": ["title", "task", "files", "skill"]}}},
+      main="members", required=("shared", "members"))
 async def team(ctx, args, body):
     from ..agents.team import parse_members, run_team
     members = parse_members(body.strip() or args.get("members"))
     if not members:  # the list under another key of the call itself ({"agents": [...]}, {"roles": {...}})
         members = parse_members({k: v for k, v in args.items() if k != "members"})
     if not members and args.get("task"):  # one part sent flat ({"title", "task"}) instead of a members list
-        members = [{k: args[k] for k in ("title", "task", "need", "kind", "after", "agent", "role", "stage") if args.get(k)}]
-    res = await run_team(ctx, members)
+        members = [{k: args[k] for k in ("title", "task", "files", "need", "kind", "after", "agent", "effort", "role", "stage", "covers", "skill", "mcp") if args.get(k)}]
+    names = shared_names(args.get("shared"), body)
+    res = await run_team(ctx, members, names)
     if not res.ok and not members:
         # what was received goes into the error (and so into the trace): 120B's refused shape was lost (I5)
+        from . import softjson
+        sent = body.strip() or args.get("members")
+        try:
+            if isinstance(sent, str) and sent.strip()[:1] in "[{":
+                softjson.read(sent)
+            why = ""
+        except ValueError as e:
+            why = f" The list is {e} Correct only that place and send the whole call again."
         got = json.dumps({**args, **({"body": body.strip()[:300]} if body.strip() else {})}, ensure_ascii=False,
                          default=str)[:400]
-        res = ToolResult(False, res.output + f" Received: {got}")
+        res = ToolResult(False, res.output + (why or f" Received: {got}"))
     return res
 
 
@@ -881,11 +938,12 @@ async def team(ctx, args, body):
        "model": S("A multi-model pool model to ask: its id or words of it. Empty = chosen by need"),
        "kind": S("The kind of work, for the model's per-kind record (list_models)",
                  enum=["code", "tests", "review", "research", "analysis", "writing", "translation", "other"]),
+       "effort": S("How long it may think. Only when the user asks for it; empty = the level set for the model", enum=["off", "low", "medium", "high", "xhigh", "max"]),
        "need": S("Capability that matters most", enum=["code", "reasoning", "fast", "vision", "long_context", "writing"])},
       main="task", required=("task",))
 async def ask_model(ctx, args, body):
     return await ask_one(ctx, body.strip() or args.get("task", ""), str(args.get("model") or ""), args.get("need") or None,
-                         kind=str(args.get("kind") or ""))
+                         kind=str(args.get("kind") or ""), effort=str(args.get("effort") or ""))
 
 
 _NEED_KIND = {"code": "code", "reasoning": "analysis", "writing": "writing", "long_context": "analysis", "vision": "analysis"}
@@ -906,7 +964,7 @@ def _stats(mid: str, status: str, t0: float, meter: dict, error: str = "", kind:
 
 
 async def ask_one(ctx, task: str, model: str = "", need: str | None = None, avoid: set[str] | None = None,
-                  system: str = "", kind: str = "") -> ToolResult:
+                  system: str = "", kind: str = "", effort: str = "") -> ToolResult:
     """One pool model's text answer (ask_model, and the MCP server's ask_models / reviews): the named model, or the
     most available one for the need (not one in avoid when another is free). Its head says which model answered,
     its tokens and its time; data: model, input, output, secs."""
@@ -924,7 +982,7 @@ async def ask_one(ctx, task: str, model: str = "", need: str | None = None, avoi
         if why:
             return ToolResult(False, f"{why}. Name another model or leave model empty to let the app choose.", {"model": ""})
         return (await run_alone(ctx, [{"task": task, "model": mid, "only": bool(mid), "need": need, "kind": kind,
-                                       "avoid": avoid, "system": system}]))[0]
+                                       "avoid": avoid, "system": system, "effort": effort}]))[0]
     tried: set[str] = {ctx.model} | set(avoid or ())
     named = ""
     if model.strip():  # the model the user / the caller named: that one, or why not
@@ -951,7 +1009,7 @@ async def ask_one(ctx, task: str, model: str = "", need: str | None = None, avoi
                 {"role": "system", "content": (system or "You are a helper model called by another AI agent. Do exactly "
                  "the task, completely and concisely. Think and answer in " + _lang_name(ctx.lang) + ". No tool calls; "
                  "answer with the result only.") + await asyncio.to_thread(memory_part, ctx, True)},
-                {"role": "user", "content": task}], {}, ctx.cancel, meter)
+                {"role": "user", "content": task}], {"effort": effort} if effort else {}, ctx.cancel, meter)
         except ProviderError as e:
             ctx.step("note", {"model": mid, "error": str(e)[:300]})
             _stats(mid, "error", t0, meter, str(e), kind)
@@ -985,6 +1043,9 @@ async def list_models(ctx, args, body):
 
 from ..cli_agents import REGISTRY as _CLI_REGISTRY  # noqa: E402 - the programs and their other names
 
+# What a coding agent has no tool of its own for. With the pictures alone an Antigravity member heard "Unknown tool: mcp" of the server the user
+# had connected, asked three teammates for the prices and made its PDF with a script (2026-12-26).
+MEMBER_APP = {"stock_photo", "generate_image", "text_to_speech", "web_screenshot", "render_diagram", "make_doc", "read_document", "inspect_media", "use_skill", "mcp"}
 _SUB_TASKS: set = set()  # the accounting of sub-agent runs still going (a reference until each ends)
 
 
@@ -1042,6 +1103,7 @@ async def _sub_account(ctx, agent: str, model: str, info, acc: dict, t0: float) 
        "agent": S("Which agent", enum=list(_CLI_REGISTRY)),
        "mode": S("read (default) or write (may edit files in the folder)", enum=["read", "write"]),
        "model": S("Optional model of that agent (default: the one set in Settings)"),
+       "effort": S("How long it may think. Only when the user asks for it; empty = the level set for the model", enum=["off", "low", "medium", "high", "xhigh", "max"]),
        "cwd": S("Folder it works in, relative to the task folder (default: the task folder)"),
        "wait": {"type": "boolean", "description": "true (default): wait for its answer; false: run in the background"}},
       main="task", required=("task",))
@@ -1079,13 +1141,13 @@ async def external_agent(ctx, args, body):
     if write:
         decision = policy.Decision("allow" if ctx.mode == "full" else "ask", "external_agent",
                                    [f"{ext.NAMES[agent]} (write) in {_rel(ctx, cwd)}: {task[:160]}"])
-        if msg := await gate(ctx, {"tool": "external_agent", "agent": agent, "path": str(cwd)}, decision):
+        if msg := await gate(ctx, {"tool": "external_agent", "agent": agent, "path": str(cwd), "task": task[:400]}, decision):
             return ToolResult(False, msg)
     lang_line = f"\n\nAnswer in {_lang_name(ctx.lang)}. Be concise: what you found or changed, with file paths."
     from ..agents.team import memory_part
     if known := await asyncio.to_thread(memory_part, ctx):  # the conversation's memory, for this program too
-        lang_line += (known + "\n(You have no remember tool here. When you learned something lasting that the files do not "
-                      "show, end your answer with a line \"MEMORY: title - the fact\".)")
+        lang_line += known + ("\n(You have no remember tool here. When you learned something lasting that the files do not "
+                              "show, end your answer with a line \"MEMORY: title - the fact\".)" if ctx.grant is None else "")
     out_dir = (ctx.session_dir or ctx.root / ".aiiq") / "agents"
     out_dir.mkdir(parents=True, exist_ok=True)
     out_file = str(out_dir / f"{agent}_{int(_time.time() * 1000)}_{uuid.uuid4().hex[:6]}.txt")
@@ -1100,6 +1162,15 @@ async def external_agent(ctx, args, body):
         # run at another place: the app's run tools, its own shell would run them on this computer
         names = ctx.grant if ctx.grant is not None else frozenset(
             {"run", "start", "process", "stop"} if write and (place or hands) else ())
+        # a member of a team makes and finds media with the app like the others: a page came back without one photo, "the
+        # picture tools were not open to me" (2026-12-25)
+        from .. import mcp_client
+        servers = mcp_client.ready_servers()
+        # every tool a member of the app has, not ten of them: Claude Code in a team had no browser, browser_check or look_over (the user,
+        # 2026-12-27: "tüm sistem araçlarını cli, bulut, yerel, takım üyeleri hepsi kullanabilir", finding 1404)
+        from ..agents.team import member_tools
+        media = (member_tools(None) | MEMBER_APP) - (set() if servers else {"mcp"}) if ctx.grant is None and write and args.get("_team") else set()
+        names |= media
         # its own tools stay on beside them (user decision 2026-12-20); a connection that may only read: in their read mode
         reads = "write_file" not in ctx.grant if ctx.grant is not None else not write
         write = write and not reads
@@ -1107,8 +1178,22 @@ async def external_agent(ctx, args, body):
         from ..agents.team import _run_tool
 
         async def lend(name: str, arguments: dict) -> tuple[bool, str]:
+            shown(name, arguments)
             got = await _run_tool(ctx, name, arguments)
             return got.ok, clip(got.output, 60_000)
+
+        def shown(name: str, arguments: dict) -> None:
+            """Antigravity tells nothing of the MCP tool it calls (its line had no name): the bridge knows it."""
+            if agent == "agy" and callable(args.get("_progress")) and name != "team_news":
+                from ..agents.member_log import _what
+                args["_progress"](f"tool: aiiq/{name} {_what(name, arguments)}".rstrip(), {})
+        if own_tools and agent == "agy":
+            theirs = own_tools[1]
+
+            async def told(name: str, arguments: dict) -> tuple[bool, str]:
+                shown(name, arguments)
+                return await theirs(name, arguments)
+            own_tools = (own_tools[0], told)
 
         async def refuse(_tool: str, _data: dict) -> tuple[bool, str]:
             return False, "Not allowed at this connection's access level; use the aiiq tools."
@@ -1120,13 +1205,18 @@ async def external_agent(ctx, args, body):
         elif hands and ctx.grant is None:
             task += ("\n\nYou have no command tool of your own: run commands (tests, checks) with the 'aiiq' MCP server's run "
                      "tool and servers with its start tool.")
+        if media:
+            task += ("\n\nThe 'aiiq' MCP server also has the app's tools: make_doc (finished, designed Word, PDF, PowerPoint and Excel files), read_document, use_skill, "
+                     "stock_photo (real, free photos into the folder), generate_image, render_diagram, text_to_speech (many voices), web_screenshot (a page as a picture) and inspect_media."
+                     + (f" Its `mcp` tool calls the servers the user connected ({', '.join(servers[:12])}): server, tool, arguments." if servers else "")
+                     + " Use them when your part needs one; do not write that a picture is missing.")
         if ctx.grant is not None:
             task += ("\n\nBesides your own tools, the 'aiiq' MCP server gives you the tools of AI IQ 300 ("
                  + ("reading and searching files, web research" if reads else "web research, a browser, documents, images, files")
                  + "): use them where your own tools are missing or not allowed. Research the web with web_search, research and "
                  "fetch_url (they work in the background), not with a browser window."
                  + (" This run may only read: change no file and give the result as your answer." if reads else ""))
-    argv = ext.build(agent, task + lang_line, str(cwd), write, str(args.get("model") or ""), "", out_file,
+    argv = ext.build(agent, task + lang_line, str(cwd), write, str(args.get("model") or ""), str(args.get("effort") or ""), out_file,
                      structured=True, bridge=bridge)
     if place:
         argv = _CLI_REGISTRY[agent].no_shell(argv)
@@ -1162,9 +1252,10 @@ async def external_agent(ctx, args, body):
         return shown
     info = await manager.start(argv, str(cwd), env, owner=ctx.owner or "user", background=True,
                                label=label, line_fn=line_fn)
+    info.__dict__["coding_agent"] = agent
     model = str(args.get("model") or (ext._cfg().get(agent) or {}).get("model") or "default")
     info.__dict__["result_fn"] = lambda: (_sub_head(agent, model, info, acc, _time.monotonic() - t0) + "\n"
-                                          + ext.result_text(agent, info, out_file, acc)[-5800:])
+                                          + clip(ext.result_text(agent, info, out_file, acc), 20000))
     info.lifetime = "session"
     if bridge:
         async def close_bridge():
@@ -1190,6 +1281,8 @@ async def external_agent(ctx, args, body):
     limit = float((ext._cfg().get("timeout_minutes") or 20)) * 60
     end = _time.monotonic() + limit
     while info.state in ("queued", "running") and not ctx.cancel.is_set() and _time.monotonic() < end:
+        if args.get("_team"):  # a member at work has no time limit, as the others have none; only silence ends it (2026-12-26). What it thinks
+            end = max(end, info.last_output + limit)  # and writes is no line of the list, but it is work (1436)
         try:
             await asyncio.wait_for(asyncio.shield(info.done.wait()), 1.0)
         except asyncio.TimeoutError:
@@ -1212,7 +1305,10 @@ async def external_agent(ctx, args, body):
     data = {"process_id": info.id, "agent": agent, "model": acc.get("model") or model,
             **({"usage": u} if (u := _sub_usage(agent, acc)) else {})}
     if not ok:
-        return ToolResult(False, clip(f"{head} failed.\n{(acc.get('error') or text)[-3000:]}"), data)
+        said = "\n".join(x.removeprefix("[stderr]").strip() for x in info.tail if x.startswith("[stderr]"))[-800:]
+        why = acc.get("error") or said or (f"It was stopped (by the {info.__dict__.get('stopped_by') or 'app'}) before it had finished."
+                                           if info.cancel_requested else "It ended without an answer and gave no reason.")
+        return ToolResult(False, clip(f"{head} failed: {why}\n{text[-3000:]}"), data)
     return ToolResult(True, clip(f"{head}\n{text}", 20_000 if ctx.grant is None else 400_000), data)
 
 
@@ -1221,13 +1317,12 @@ async def external_agent(ctx, args, body):
       "or way of working they confirmed, with why (feedback), a decision, goal, deadline or fact the files do "
       "not show (project), where something is (reference). One note per subject: the same name updates it, "
       "delete=true removes it. Not for what the files show, steps you did or secrets.",
-      {"note": S("The note itself: the fact, and for feedback why and when it applies"),
+      {"note": S("The note itself, whole: the fact, and for feedback why and when it applies (with delete=true: empty)"),
        "name": S("Short title of the note (same title updates it)"),
        "description": S("One line that tells what the note holds: later only this line may be visible"),
        "type": S("Kind of note", enum=["user", "feedback", "project", "reference"]),
-       "delete": S("true: remove the note with this name", enum=["true", "false"]),
-       "rule": S("Old name of note")},
-      main="note", required=("name",))
+       "delete": S("true: remove the note with this name", enum=["true", "false"])},
+      main="note", required=("name", "note"))  # only the name was asked for: a member sent the name alone, three times (2026-12-26)
 async def remember(ctx, args, body):
     from .. import environment, memory
     text = (body.strip() or str(args.get("note") or args.get("rule") or "")).strip()
@@ -1238,7 +1333,13 @@ async def remember(ctx, args, body):
                                  "this chat and tell the user they can turn memory on or add the note there.")
     pid, sid = memory.space_of(ctx)
     scope = memory.own_scope(pid, sid)
+    if not body.strip() and not args.get("note") and text and " " not in text:
+        text = ""  # "rule" (the old name of note) with another note's name in it: such a note was "noted" five times (finding 504)
     if yes("delete"):
+        if ctx.proposals is not None and (mine := [x for x in ctx.proposals if x.get("action") == "add" and str(x.get("name")).casefold() == name.casefold()]):
+            for x in mine:
+                ctx.proposals.remove(x)
+            return ToolResult(True, f"Removed: {name}.")
         old = memory.find(name, memory.scopes_for(pid, sid))
         if not old or old["history"]:
             return ToolResult(False, f"No note named {name!r} in this memory.")
@@ -1250,7 +1351,7 @@ async def remember(ctx, args, body):
     if not text:  # the fact stood in the description (120B, 2026-12-21)
         text, args = str(args.get("description") or "").strip(), {**args, "description": ""}
     if not text:
-        return ToolResult(False, "Give the note text (and a short name=).")
+        return ToolResult(False, "Nothing was kept: 'note' is empty. Put the fact itself, in a sentence, into 'note' (and a short title into 'name').")
     if memory.has_secret(text):
         return ToolResult(False, "Not saved: the note holds a key or password. Memory never keeps secrets.")
     kind = str(args.get("type") or "").lower()
@@ -1263,7 +1364,7 @@ async def remember(ctx, args, body):
     if ctx.proposals is not None:  # a team member: one writer at the end of the task, no five notes of one fact
         ctx.proposals.append({"action": "add", "name": name or memory.one_line(text, 80), "type": kind, "description": desc,
                               "note": text[:memory.MAX_BODY], "by": ctx.agent or ctx.model})
-        return ToolResult(True, "Noted. The app puts the team's notes together when the task ends.")
+        return ToolResult(True, f"Noted: {memory.one_line(text, 100)} (one time is enough; the app puts the team's notes together when the task ends).")
     if not scope:
         return ToolResult(False, "No chat or project here, so there is no memory to save to.")
     try:
@@ -1335,7 +1436,7 @@ def skill_sections(prompt: str) -> list[tuple[str, str]]:
     return [(h, t) for h, t in parts if t.strip()]
 
 
-def skill_text(name: str, prompt: str, part: str = "") -> str:
+def skill_text(name: str, prompt: str, part: str = "", room: int = SKILL_CORE_MAX) -> str:
     """What use_skill returns: a named part (its sections), the whole of a short skill, or the first sections of a long
     one (up to SKILL_CORE_MAX characters) and the headings of the rest. 15K characters of localhost-project in one
     tool result filled a third of a 16K window before any work."""
@@ -1350,13 +1451,13 @@ def skill_text(name: str, prompt: str, part: str = "") -> str:
         hit = [t for h, t in secs if h and best and score(h) == best]
         return "".join(hit) if hit else (f"No part of {name} matches '{part}'. Parts: "
                                           + "; ".join(h for h, _ in secs if h))
-    if len(prompt) <= SKILL_CORE_MAX:
+    if len(prompt) <= room:
         return prompt
     out, rest = "", []
     for h, t in secs:
         if re.search(r"(?i)\balways\b|ask first|\brules?\b|\bnever\b|kural|onay", h):
             out += t  # the skill's rules and "ask first" lists always come with it
-        elif not rest and (not out or len(out) + len(t) <= SKILL_CORE_MAX):
+        elif not rest and (not out or len(out) + len(t) <= room or (len(out) < room / 3 and len(t) <= 2 * room)):
             out += t
         else:
             rest.append(h)
@@ -1366,10 +1467,74 @@ def skill_text(name: str, prompt: str, part: str = "") -> str:
     return out
 
 
+def skill_named(name) -> str:
+    """The skill a model means ("/web-design", "web design", "webdesign skill"), or ""."""
+    from ..agents import catalog
+    words = str(name or "").strip().lstrip("/").lower()
+    skills = catalog._Named([v for v in catalog.skills().values() if not v.get("pack")])
+    first = words.split()[0] if words else ""
+    return next((skills.old.get(s, s) for s in ("-".join(words.split()), first) if s in skills), "") or \
+        next((s for s in skills if len(first) > 2 and (s.startswith(first) or first.startswith(s))), "")
+
+
+def skill_key(name) -> str:
+    """The skill a model means as it is called: "web-design", a pack ("seo") or a part of one ("seo/technical"); "" = none."""
+    from .. import skillpacks as sp
+    from ..agents import catalog
+    text = str(name or "").strip().strip("/").lower()
+    if text and (text not in catalog.skills() or catalog.skills()[text].get("pack")):
+        pid, part = sp.split(text)
+        if pid and not sp.served(pid):
+            return f"{pid}/{part}" if part in sp.parts(pid) else pid
+    return skill_named(text)
+
+
+def skill_keys(names, most: int = 2) -> list[str]:
+    """Several skills named in one field, each once."""
+    rows = names if isinstance(names, (list, tuple)) else re.split(r"[,;\n+]+", str(names or ""))
+    return list(dict.fromkeys(k for x in rows if (k := skill_key(x))))[:most]
+
+
+def skill_given(name) -> str:
+    """The text of the skill a call names in its own field (a team part, the plan): it comes along at once. 95 requests of a
+    real team held the list of 31 skills and use_skill was never called (finding 673, 2026-12-25): a turn of its own is what
+    the models save. Chosen in the call they make anyway, it costs none."""
+    from ..agents import catalog
+    if "/" in str(name or "").strip().strip("/") or not skill_named(name):
+        got = pack_text(str(name or ""), room=8000)
+        if got and got[0]:
+            return clip(got[1], 9000) + (f"\n(The rest of it: use_skill {got[2]} with part=HEADING.)" if len(got[1]) > 9000 else "")
+    if not (key := skill_named(name)):
+        return ""
+    s = catalog.skills()[key]
+    return f"# Skill: {s['title']}\n{skill_text(key, s['prompt'], room=8000)}"
+
+
+def pack_text(name: str, part: str = "", file: str = "", room: int = SKILL_CORE_MAX) -> tuple[bool, str, str] | None:
+    """(ok, text, "pack/part") of a skill pack (skillpacks.py) a name points to; None when it points to none."""
+    from .. import skillpacks as sp
+    pid, key = sp.split(name)
+    if not pid:
+        return None
+    if file:
+        text = sp.read_file(pid, key, file)
+        return (True, f"# {pid}: {file}\n{clip(text, 16_000)}", f"{pid}/{key}") if text is not None else (False, f"No file '{file}' in {pid}/{key}", pid)
+    if not key:
+        return True, sp.index_text(pid), pid
+    if key not in sp.parts(pid):
+        if group := sp.group_named(pid, key):
+            return True, sp.index_text(pid, group), pid
+        return False, f"No part '{key}' in the pack {pid}.\n{sp.index_text(pid)}", pid
+    title, text = sp.read(pid, key)
+    return True, f"# Skill: {title}{f' - {part}' if part else ''}\n" + skill_text(f"{pid}/{key}", text, part, max(room, 5000)), f"{pid}/{key}"
+
+
 @tool("use_skill", '<tool name="use_skill">skill-name</tool>',
       "Load the instructions of a skill listed under 'Available skills' when the request matches it; then follow them. "
-      "A long skill comes with its first sections and the headings of the rest: load one with part=.",
-      {"name": S("Skill name"), "part": S("Optional: words of a section heading of a long skill to load that section")},
+      "A long skill comes with its first sections and the headings of the rest: load one with part=. A name with a slash in that "
+      "list (seo/) is a pack of skills: its name alone lists its parts, seo/PART loads one, file= reads a file of it.",
+      {"name": S("Skill name, or PACK, or PACK/PART"), "part": S("Optional: words of a section heading of a long skill to load that section"),
+       "file": S("Optional, packs only: a file the part names (references/x.md)")},
       main="name", required=("name",))
 async def use_skill(ctx, args, body):
     from ..agents import catalog
@@ -1377,13 +1542,15 @@ async def use_skill(ctx, args, body):
     # "Unknown skill ''" and the model went on without the skill's instructions
     name = str(body.strip() or args.get("name") or args.get("skill") or args.get("id") or args.get("value")
                or next((v for k, v in args.items() if isinstance(v, str) and k != "_raw" and v.strip()), "")).strip()
-    name = name.lstrip("/").split()[0].lower() if name else ""
     skills = catalog.skills()
-    if name not in skills and (close := [s for s in skills if name and (s.startswith(name) or name.startswith(s))]):
-        name = close[0]
-    if name not in skills:
-        return ToolResult(False, f"Unknown skill '{name}'. Available: {', '.join(skills) or 'none'}")
     part = str(args.get("part") or "").strip()
+    exact = (hit := skills.get(name.strip().lstrip("/").lower())) is not None and not hit.get("pack")
+    if not exact and (got := pack_text(name, part, str(args.get("file") or "").strip())):
+        ok, text, key = got
+        return ToolResult(ok, text, {"skill": key} if ok else None)
+    name = skill_named(name) or name
+    if name not in skills:
+        return ToolResult(False, f"Unknown skill '{name}'. Available: {', '.join(catalog.skill_list(short=True)) or 'none'}")
     return ToolResult(True, f"# Skill: {skills[name]['title']}" + (f" - {part}" if part else "") + "\n"
                       + skill_text(name, skills[name]["prompt"], part), {"skill": name})
 
@@ -1391,9 +1558,14 @@ async def use_skill(ctx, args, body):
 @tool("save_catalog", '<tool name="save_catalog" kind="skills|agents" name="my-skill">---\nname: ...\n---\ninstructions</tool>',
       "Save a new or improved skill (kind=skills, used with /name) or agent role (kind=agents, used with @name) into "
       "the app's own folders. Content: frontmatter (name, title, title_tr, title_en, description, description_tr, "
-      "description_en, optional tools: comma list) then the instructions. The user approves the write.",
+      "description_en, optional tools: comma list) then the instructions. kit: the ready tools that go with it, saved beside it "
+      "(<kind>/<name>/kit/) and listed with their exact command under 'Ready tools' wherever the skill or role is used. The user approves the write.",
       {"kind": S("skills or agents", enum=["skills", "agents"]), "name": S("lowercase-name"),
-       "content": S("The whole .md file")}, main="content", required=("kind", "content"))
+       "content": S("The whole .md file"),
+       "kit": {"type": "object", "additionalProperties": {"type": "string"},
+               "description": "Optional. {file name: whole content}: .py tools (docstring: first line what it does, then 'Usage: <arguments>'), "
+                              "templates, css. A file already there with the same name is replaced."}},
+      main="content", required=("kind", "content"))
 async def save_catalog(ctx, args, body):
     from ..agents import catalog
     from ..errors import AppError
@@ -1408,19 +1580,37 @@ async def save_catalog(ctx, args, body):
         return ToolResult(False, f"not saved: name '{name}' differs from the frontmatter name '{meta['name']}'")
     target = catalog.DIRS[kind] / f"{name}.md"
     exists = target.is_file()
+    kit = args.get("kit") or {}
+    if isinstance(kit, str):
+        kit = loose_json(kit) or {}
+    if not isinstance(kit, dict):
+        return ToolResult(False, "not saved: kit is {\"file name\": \"content\", ...}")
+    for fname, text in kit.items():
+        if not re.fullmatch(r"[A-Za-z0-9][\w.-]*(/[A-Za-z0-9][\w.-]*)?", fname or "") or ".." in fname:
+            return ToolResult(False, f"not saved: kit file name '{fname}' - a plain name, at most one folder (designs/a.html)")
+        if fname.endswith(".py"):
+            try:
+                compile(str(text), fname, "exec")
+            except SyntaxError as e:
+                return ToolResult(False, f"not saved: kit/{fname} line {e.lineno}: {e.msg}")
     decision = policy.Decision("allow" if ctx.mode == "full" else "ask", "catalog")
     preview = lambda: change_preview("overwrite" if exists else "new", _text_of(target) if exists else None,  # noqa: E731
-                                     content, f"{kind}/{name}.md")
+                                     content + "".join(f"\n--- kit/{f}\n{t}" for f, t in kit.items()), f"{kind}/{name}.md")
     if msg := await gate(ctx, {"tool": "save_catalog", "path": f"{kind}/{name}.md"}, decision, preview):
         return ToolResult(False, msg)
     catalog.write(kind, name, content)
+    for fname, text in kit.items():
+        f = catalog.DIRS[kind] / name / "kit" / fname
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(str(text), encoding="utf-8", newline="\n")
     langs = [p.stem for p in LANG_DIR.glob("*.json")]
     try:  # fill missing title_/description_ translations for the installed languages (best effort)
         await asyncio.wait_for(asyncio.to_thread(catalog.localize, langs, [target]), 30)
     except Exception:
         pass
     use = f"/{name}" if kind == "skills" else f"@{name}"
-    return ToolResult(True, f"saved {kind}/{name}.md ({'updated' if exists else 'new'}); the user can use it as {use}",
+    tools = f", with {len(kit)} kit file(s)" if kit else ""
+    return ToolResult(True, f"saved {kind}/{name}.md ({'updated' if exists else 'new'}){tools}; the user can use it as {use}",
                       {"path": f"{kind}/{name}.md", "kind": kind, "name": name, "catalog": True})
 
 
@@ -1445,7 +1635,7 @@ STATUS_ALIASES = {"done": "completed", "complete": "completed", "finished": "com
                   "todo": "pending", "open": "pending", "not_started": "pending", "waiting": "pending"}
 
 
-NEED_GROUPS = ["web", "media", "design", "browser", "places", "docs", "templates", "memory", "project", "team", "external", "mcp",
+NEED_GROUPS = ["web", "media", "design", "browser", "places", "docs", "templates", "memory", "project", "team", "external", "office", "mcp",
                "mcp_setup", "system", "mobile", "wsl", "google"]  # every tool group (test_tool_catalog_consistency keeps them equal)
 
 
@@ -1453,7 +1643,7 @@ NEED_GROUPS = ["web", "media", "design", "browser", "places", "docs", "templates
       # Sorun 18: short - the group names say most of it
       "Load more tools by group: web (search, fetch pages), media (see/hear/edit media, voices), design (photos, "
       "images), browser (act in a browser), places (maps, location), docs (make/read documents), templates (document "
-      "templates), memory (earlier tasks of this chat), project (symbols, impact), team (other agents/models), external (Codex / Claude Code / Antigravity), mcp "
+      "templates), memory (earlier tasks of this chat), project (symbols, impact), team (other agents/models), external (Codex / Claude Code / Antigravity), office (the user's virtual office: board, meetings), mcp "
       "(connected MCP servers' tools), mcp_setup (find/connect MCP "
       "servers), system (this PC), mobile (emulators), wsl (PHP/MySQL server), google (the user's Google account). "
       "files = back to the work tools (write, edit, run).",
@@ -1531,11 +1721,11 @@ def loose_json(text: str):
     for cand in (s, s[s.find("["):s.rfind("]") + 1] if "[" in s and "]" in s else ""):
         if not cand:
             continue
-        for fix in (lambda x: x, lambda x: re.sub(r",\s*([\]}])", r"\1", x)):
-            try:
-                return json.loads(fix(cand))
-            except ValueError:
-                pass
+        from . import softjson
+        try:
+            return softjson.read(cand)
+        except ValueError:
+            pass
         try:
             import ast
             val = ast.literal_eval(re.sub(r"\btrue\b", "True", re.sub(r"\bfalse\b", "False", cand)))
@@ -1579,7 +1769,11 @@ def loose_json(text: str):
        "advance": {"type": "boolean", "description": "Finish the item in progress and start the next"},
        "done": {"type": "array", "items": {"type": "integer"}, "description": "Item numbers (1-based) now finished"},
        "start": {"type": "integer", "description": "Item number (1-based) to work on now"},
-       "add": {"type": "array", "items": {"type": "string"}, "description": "New items to append"}},
+       "add": {"type": "array", "items": {"type": "string"}, "description": "New items to append"},
+       "files": {"type": "array", "description": "New work of three or more files that use each other: the file plan, with the first list. The app checks the links and keeps it before you",
+                 "items": {"type": "object", "properties": {"path": S("Path from the task's folder"), "gives": S("What other files use of it: functions with parameters and result, tables, ids, classes"),
+                                                            "uses": {"type": "array", "items": {"type": "string"}, "description": "Project files it includes, calls or links"}}, "required": ["path"]}},
+       "skill": S("With the first plan: the skill from the Skills list whose purpose is this task's goal. Its steps come back with the result, no use_skill call needed; empty = none fits")},
       main="items", required=())
 async def todo(ctx, args, body):
     try:
@@ -1620,7 +1814,7 @@ async def todo(ctx, args, body):
     if not real:
         return ToolResult(False, "Refused: this list only says to write the plan - the list itself IS the plan. Send "
                                  "the real steps of the task as items (e.g. write index.html, write script.js, start "
-                                 "it, test it in the browser), the first one in_progress.")
+                                 "it), the first one in_progress.")
     items = real
     done = sum(i["status"] == "completed" for i in items)
     left = [i["content"] for i in items if i["status"] == "in_progress"] + \

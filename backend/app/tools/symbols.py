@@ -104,9 +104,11 @@ _IDS = re.compile(r"""\bid=["']([\w:-]+)["']""")
 def _entry(p: Path, rel: str, text: str) -> str:
     """One line of the map: what the file offers (functions with their parameters, classes with their methods, a
     page's ids) and which project files it uses. Read from the file itself: never a guess."""
-    from .syntax import definitions_of
+    from .syntax import definitions
     rows = text.split("\n")
-    defs = definitions_of(p, text.encode("utf-8", errors="replace")) or []
+    # the cache of this file's version (mtime + size): an uncached parse here parsed every file of the project again on
+    # every message, though prefetch had just filled the cache (finding 1164)
+    defs = definitions(p, 15, text.encode("utf-8", errors="replace")) or []
     items, cls, cls_end = [], None, 0
     for start, end, kind, name in defs:
         head = rows[start - 1].strip() if 0 < start <= len(rows) else name
@@ -143,16 +145,29 @@ def project_map(root: Path, max_chars: int = 2500) -> str:
     for i, p in enumerate(_files(root)):
         if i >= 1500:
             break
-        if p.suffix.lower() not in (".css", ".scss", ".sql"):
+        if p.suffix.lower() not in (".scss", ".sql"):
             files.append(p)
     prefetch(files)  # parallel read + one parse per changed file (later maps come from the cache)
     out, used, rows = [], 0, 0
-    for p, src in zip(files, read_many(files)):
+    texts = read_many(files)
+    pages = [src for p, src in zip(files, texts) if src and p.suffix.lower() not in (".css", ".md", ".json")]
+    # A bundler links the files of its project; everywhere else a style sheet or script no file names is never loaded.
+    plain = not (root / "package.json").exists() and any(p.suffix.lower() in (".html", ".htm", ".php") for p in files)
+    for p, src in zip(files, texts):
         if not src:
             continue
+        lone = plain and p.suffix.lower() in (".css", ".js") and not any(
+            p.name.encode() in s for s in pages if s is not src)
         try:
             rel = p.relative_to(root).as_posix()
-            line = _entry(p, rel, src.decode("utf-8", errors="replace"))
+            text = src.decode("utf-8", errors="replace")
+            if p.suffix.lower() == ".css":
+                names = list(dict.fromkeys(re.findall(r"(?m)^\s*([#.][\w-]+)", text)))
+                line = f"{rel}: {' '.join(names[:24])}{' …' if len(names) > 24 else ''}"
+            else:
+                line = _entry(p, rel, text)
+            if lone:
+                line += "  [NOT LOADED: no file of the project links it]"
         except (ValueError, OSError):
             continue
         if line.endswith(":"):

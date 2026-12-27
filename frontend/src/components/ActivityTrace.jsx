@@ -1,4 +1,6 @@
-import { memo, useEffect, useState } from "react";
+import { dec } from "../lib/num";
+import { memo, useEffect, useRef, useState } from "react";
+import { useSeconds } from "../lib/second";
 import {
   Hourglass,
   AlertTriangle, Archive, Brain, Bug, ChevronRight, FileCode2, FileText, FolderTree, GitCommit, Globe,
@@ -17,6 +19,8 @@ import ThinkText from "./ThinkText";
 import ProcProgress from "./ProcProgress";
 import { maskSecrets } from "../lib/secrets";
 import { formatPercent } from "../lib/fileTypes";
+import { useKeptOpen } from "../lib/keptOpen";
+import { CommandOutput } from "./ChatBits";
 
 // "2026-11-23-03-47" in the user's own time (toISOString is UTC: a 03:47 export was named 00-47).
 const localStamp = (d = new Date()) => {
@@ -28,13 +32,13 @@ const KIND = {
   thinking: [Brain, "thinking"], plan: [ListChecks, "step_plan"], file: [FileCode2, "step_file"],
   read: [FileText, "step_read"], list: [FolderTree, "step_list"], command: [Terminal, "step_command"],
   process: [Play, "step_process"], job: [Hourglass, "step_job"], search: [Search, "step_search"], fetch: [Globe, "step_fetch"],
-  visual: [Image, "step_visual"], debug: [Bug, "step_debug"], git: [GitCommit, "step_git"],
+  handover: [ScanEye, "step_handover"], visual: [Image, "step_visual"], debug: [Bug, "step_debug"], git: [GitCommit, "step_git"],
   document: [FileText, "step_document"], approval: [ShieldAlert, "approval_needed"], policy: [ShieldAlert, "approval_needed"],
   note: [MessageSquareText, "step_note"], compress: [Archive, "step_compress"], prepare: [Loader2, "step_prepare"],
   delete: [Trash2, "step_delete"], stop: [Square, "step_stop"], fallback: [Cloud, "step_fallback"],
   budget: [AlertTriangle, "step_budget"], skill: [Sparkles, "step_skill"], retry: [RotateCw, "step_retry"],
   edit: [FilePen, "step_edit"], grep: [FileSearch, "step_grep"], delegate: [Users, "step_delegate"], memory: [BookMarked, "step_memory"],
-  mcp: [Plug, "step_mcp"], google: [Cloud, "step_google"], team: [Users, "step_team"], screenshot: [Camera, "step_screenshot"], catalog: [Sparkles, "step_catalog"],
+  mcp: [Plug, "step_mcp"], google: [Cloud, "step_google"], team: [Users, "step_team"], office: [Users, "step_office"], screenshot: [Camera, "step_screenshot"], catalog: [Sparkles, "step_catalog"],
   places: [MapPin, "step_places"], photo: [Image, "step_photo"], system: [Cpu, "step_system"], system_info: [Cpu, "step_system"],
   hardware_info: [Cpu, "step_system"], software_info: [Cpu, "step_system"], mobile_info: [Cpu, "step_system"],
   // made, not searched: a picture or a clip the AI generates, a video cut together, a voice-over, a check of a file
@@ -125,15 +129,37 @@ const RUNNING_KEY = { photo: "step_photo_running", file: "step_file_running", ed
 const DONE_KEY = { thinking: "thought", debug: "step_debug_done" };
 
 // Unified diff (edit_file step, approval card): added lines green, removed red, hunk headers muted.
-export function DiffView({ diff, height = "max-h-80" }) {
-  const lines = diff.split("\n").filter((l) => !l.startsWith("--- ") && !l.startsWith("+++ "));
+// The differences of a file with its line numbers (old and new), and a plain line between two places instead of "@@ -6,5 +6,6 @@".
+// flat: inside a frame of its own already.
+export function DiffView({ diff, height = "max-h-80", flat = false }) {
+  const rows = [];
+  let a = 0, b = 0, first = true;
+  for (const l of diff.split("\n")) {
+    if (l.startsWith("--- ") || l.startsWith("+++ ")) continue;
+    const at = l.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
+    if (at) { a = +at[1]; b = +at[2]; rows.push({ k: "at", gap: !first }); first = false; continue; }
+    if (l.startsWith("@@")) { rows.push({ k: "at", gap: !first }); first = false; continue; } // "@@ appended @@": a part without line numbers
+    const k = l[0] === "+" ? "add" : l[0] === "-" ? "del" : "same";
+    if (k === "same" && !l && rows.length === 0) continue;
+    rows.push({ k, text: k !== "same" || (a || b) && l[0] === " " ? l.slice(1) : l, a: k === "add" ? "" : a || "", b: k === "del" ? "" : b || "", sign: k === "same" ? "" : l[0] });
+    if (k !== "add" && a) a += 1;
+    if (k !== "del" && b) b += 1;
+  }
+  while (rows.length && rows[rows.length - 1].k === "same" && !rows[rows.length - 1].text) rows.pop();
+  const wide = `${Math.max(2, String(Math.max(a, b)).length) + 1}ch`;
   return (
-    <pre className={`${height} overflow-auto rounded-xl border border-line bg-code py-1.5 font-mono text-xs leading-relaxed`}>
-      {lines.map((l, i) => (
-        <div key={i} className={`px-2.5 ${l.startsWith("+") ? "bg-ok/10 text-ok" : l.startsWith("-") ? "bg-danger/10 text-danger"
-          : l.startsWith("@@") ? "text-subtle" : "text-muted"}`}>{l || " "}</div>
-      ))}
-    </pre>
+    <div dir="ltr" className={`${height} overflow-auto bg-code font-mono text-xs leading-[1.65] ${flat ? "" : "rounded-xl border border-line"}`}>
+      <div className="w-max min-w-full py-1">
+        {rows.map((r, i) => r.k === "at" ? (r.gap ? <div key={i} className="my-1 border-t border-dashed border-line" /> : null) : (
+          <div key={i} className={`flex ${r.k === "add" ? "bg-ok/10" : r.k === "del" ? "bg-danger/10" : ""}`}>
+            {b > 0 && <span className="sticky start-0 flex shrink-0 select-none bg-code pe-1 text-end text-[11px] text-subtle/70">
+              <span style={{ width: wide }}>{r.a}</span><span style={{ width: wide }}>{r.b}</span></span>}
+            <span className={`w-4 shrink-0 select-none text-center ${r.k === "add" ? "text-ok" : "text-danger"}`}>{r.sign}</span>
+            <span className={`whitespace-pre pe-3 ${r.k === "same" ? "text-muted" : "text-fg"}`}>{r.text || " "}</span>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -266,14 +292,19 @@ const Step = memo(function Step({ step: given, bar = true, ms }) {
               {step.status === "error" && toolErrorLine(t, step.detail) && (
                 <div className="mt-1 rounded-lg bg-danger/5 px-2.5 py-1.5 text-[12.5px] text-danger">{toolErrorLine(t, step.detail)}</div>
               )}
-              <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-code p-2.5 font-mono text-xs text-muted">{step.detail}</pre>
+              <CommandOutput text={step.detail} name={String(d.command || d.args?.argv?.[0] || "").trim().split(/\s+/)[0].split(/[\\/]/).pop()} />
             </>
           ) : (
             <>
-              {step.status === "error" && toolErrorLine(t, step.detail) && (
-                <div className="mb-1 rounded-lg bg-danger/5 px-2.5 py-1.5 text-[12.5px] text-danger">{toolErrorLine(t, step.detail)}</div>
-              )}
-              <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-code p-2.5 font-mono text-xs text-muted">{step.detail}</pre>
+              {step.status === "error" && toolErrorLine(t, step.detail) ? (
+                // in the user's language; the words meant for the model only on request
+                <div className="rounded-lg bg-danger/5 px-2.5 py-1.5 text-[12.5px] text-danger">{toolErrorLine(t, step.detail)}
+                  <details className="mt-1 text-[11px] text-subtle">
+                    <summary className="cursor-pointer select-none">{t("tech_detail")}</summary>
+                    <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap font-mono">{step.detail}</pre>
+                  </details>
+                </div>
+              ) : <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-code p-2.5 font-mono text-xs text-muted">{step.detail}</pre>}
             </>
           )}
         </div>
@@ -360,9 +391,9 @@ function ShotStrip({ shots }) {
 
 // Steps are always grouped under one header. While a run is live the group stays collapsed and shows only the
 // current step, so a long task never turns into a long list; a click opens every step (live or finished).
-const sec = (ms) => (ms >= 10000 ? (ms / 1000).toFixed(0) : (ms / 1000).toFixed(1));
+const sec = (ms) => (ms >= 10000 ? dec(ms / 1000, 0) : dec(ms / 1000, 1));
 // tokens per second with two decimals (187.60), in the reader's number format
-export const fmtTps = (v) => Number(v).toFixed(2);
+export const fmtTps = (v) => dec(Number(v), 2);
 
 // "42 sn", "1 dk 30 sn", "1 sa 4 dk": how long a task has been (or was) running.
 export function fmtDur(t, ms) {
@@ -375,9 +406,8 @@ export function fmtDur(t, ms) {
 // Ticks every second while the task runs.
 function Elapsed({ since }) {
   const t = useT();
-  const [, tick] = useState(0);
-  useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(i); }, []);
-  return <span className="font-mono text-[12px] tabular-nums text-accent">· {fmtDur(t, Date.now() - (since || Date.now()))}</span>;
+  const s = useSeconds(since);
+  return <span className="font-mono text-[12px] tabular-nums text-accent">· {fmtDur(t, s * 1000)}</span>;
 }
 
 // What the model is doing while a "preparing" step shows: waiting for the first token, writing the answer or a tool
@@ -386,28 +416,30 @@ function Elapsed({ since }) {
 const toolLabel = (t, name) => { const k = `tool_${name}`; const v = t(k); return v && v !== k ? v : String(name || "").replace(/_/g, " "); };
 
 function prepareLabel(t, d, title) {
-  const tok = d.prompt_tokens ? (d.prompt_tokens >= 1000 ? `${(d.prompt_tokens / 1000).toFixed(1)}K` : d.prompt_tokens) : "?";
+  const tok = d.prompt_tokens ? (d.prompt_tokens >= 1000 ? `${dec(d.prompt_tokens / 1000, 1)}K` : d.prompt_tokens) : "?";
   // The model only while waiting for its first answer (which one is slow to start); while it writes, the file and
   // its size say everything ("auto · 15.5K" repeated what was already there).
   const model = d.model && d.phase === "first" ? ` · ${String(d.model).split(":").slice(1).join(":")}` : "";
   // Always concrete: which file and how many characters so far, or how long nothing came and what happens next.
-  const kb = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n));
+  const kb = (n) => (n >= 1000 ? `${dec(n / 1000, 1)}K` : String(n));
   // The file it is about; a write / edit whose path has not arrived yet says so (the model wrote the content first).
   const fileTool = ["write_file", "edit_file", "make_doc", "read_file"].includes(d.tool || title);
   const target = d.target && !/[<>{}\n]/.test(d.target) ? ` · ${d.target}` : (fileTool && d.phase === "tool_stream" ? ` · ${t("prep_target_pending")}` : "");
+  // The check has its answer: the provider is up, so no "it may be busy" and no countdown beside it (user, 2026-12-26).
+  const alive = d.probe?.state === "alive";
   const text = d.phase === "first" ? t("prep_first", { tok })
     : d.phase === "tool_stream" ? `${t("prep_tool_stream")}: ${toolLabel(t, title)}${target} · ${t("prep_chars", { n: kb(d.chars || 0) })}`
       : d.phase === "tool_silent"
         ? (d.local ? t("prep_tool_silent_local", { s: d.idle || 0 })
-          : d.switch_in != null ? t("prep_tool_silent_switch", { s: d.idle || 0, left: d.switch_in })
             : t("prep_tool_silent_wait", { s: d.idle || 0 }))
         : d.phase === "after_think" ? t("prep_after_think", { s: d.idle || 0 })
         : d.phase === "think_stalled" ? t("prep_think_stalled", { s: d.idle || 0 })
+        : alive && d.phase === "stalled" ? t("prep_alive", { s: d.idle || 0, ms: dec((d.probe.ms || 0) / 1000, 1) })
         : d.phase === "stalled" ? (d.stall_in != null ? t("prep_stalled", { s: d.idle || 0, left: d.stall_in }) : t("prep_stalled_local", { s: d.idle || 0 }))
           : d.phase === "writing" ? t("prep_writing") : toolLabel(t, title);
   // The connection check of a silent stream: checking / provider answers (the stream is lost: resuming) / slow (the
   // model is still working) - so "is it working or did it drop?" is answered on screen.
-  const probe = d.probe?.state ? ` · ${t(`probe_${d.probe.state}`, { s: ((d.probe.ms || 0) / 1000).toFixed(1) })}` : "";
+  const probe = d.probe?.state && !(alive && ["stalled", "tool_silent"].includes(d.phase)) ? ` · ${t(`probe_${d.probe.state}`, { s: dec((d.probe.ms || 0) / 1000, 1) })}` : "";
   return text + probe + model;
 }
 
@@ -558,17 +590,21 @@ function TraceExport({ steps, timing, model }) {
 }
 
 // The model's output speed next to the elapsed time: live (tokens per second) while it thinks / writes text or code,
-// the task's average when it is done. A live value older than 3 s (a tool runs, the model is reading) is hidden.
+// the task's average when it is done. While a tool runs or the model reads, the last value stays, in grey: it used to vanish
+// and come back with every step, and the row jumped with it (the user, 2026-12-25). New values glide in.
 function SpeedMeter({ tps, at, avg, hold = 3000 }) {
   const t = useT();
   const [, tick] = useState(0);
   useEffect(() => { if (avg != null) return undefined; const i = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(i); }, [avg]);
-  const value = avg != null ? avg : (tps && at && Date.now() - at < hold ? tps : null);
+  const shown = useRef({ v: 0, at: 0 });
+  const live = avg == null && !!tps && !!at && Date.now() - at < hold;
+  if (tps && at && at !== shown.current.at) { const p = shown.current.v; shown.current = { v: p ? p + (tps - p) * 0.4 : tps, at }; }
+  const value = avg != null ? avg : shown.current.v || null;
   if (!value) return null;
   return (
     <span title={t(avg != null ? "speed_avg" : "speed_live")}
-      className={`inline-flex items-center gap-1 rounded-md px-1.5 py-px font-mono text-[11.5px] tabular-nums ${avg != null ? "bg-hover text-subtle" : "bg-accent-soft text-accent"}`}>
-      <Gauge size={12} className={avg != null ? "" : "animate-pulse"} />{fmtTps(value)} {t("unit_tps")}{avg != null ? ` ${t("speed_avg_short")}` : ""}
+      className={`inline-flex items-center gap-1 rounded-md px-1.5 py-px font-mono text-[11.5px] tabular-nums transition-colors duration-500 ${live ? "bg-accent-soft text-accent" : "bg-hover text-subtle"}`}>
+      <Gauge size={12} className={live ? "animate-pulse" : ""} />{fmtTps(value)} {t("unit_tps")}{avg != null ? ` ${t("speed_avg_short")}` : ""}
     </span>
   );
 }
@@ -576,7 +612,7 @@ function SpeedMeter({ tps, at, avg, hold = 3000 }) {
 // 2026-12-21 ("our steps are a tangle, group them and let them open and close"): every turn of the model is one
 // group - a thinking step starts it, its note and its tool steps belong to it. The group's heading is what the model
 // said it was doing in that turn (or what its tools did), with icons and counts, errors and time; finished turns stay
-// closed, the turn at work is open. The step labels are the ones of the steps, so every language has them.
+// closed until the reader opens them. The step labels are the ones of the steps, so every language has them.
 const TALK = new Set(["thinking", "note", "compress"]);
 // Waiting for the model (the request is being read, a retry) belongs to the turn it waits for: alone, it made a group
 // "Hazırlanıyor" of its own above a group "Düşünüyor", each repeating its title in a row inside (user 2026-12-22).
@@ -607,39 +643,64 @@ function groupFacts(t, g) {
   const summary = [...counts.values()].map((c) => (c.n > 1 ? `${t(c.key)} ×${c.n}` : t(c.key))).join(" · ");
   const first = g.steps[0], last = g.steps[g.steps.length - 1];
   const ms = last.ts && (first.t0 || first.ts) ? Math.max(0, (last.ts - (first.t0 || first.ts)) * 1000) : 0;
-  // While the turn waits for the model, the heading itself is the live line: what is happening now and for how long.
-  const waiting = g.steps.findLast((s) => s.status === "running" && s.kind === "prepare");
-  const live = waiting ? `${prepareLabel(t, waiting.data || {}, waiting.title)}${waiting.data?.seconds ? ` · ${fmtDur(t, waiting.data.seconds * 1000)}` : ""}` : "";
   const main = [...counts.values()].sort((x, y) => y.n - x.n)[0]?.kind || (line ? "note" : "thinking");
+  const running = tools.some((s) => s.status === "running"); // a wait or a thought at work stands in the line under the list, not here
   return {
-    title: line || summary || live || t(g.steps.some((s) => s.status === "running") ? "thinking" : "thought"),
-    summary: line ? summary || live : summary ? live : "", main,
-    running: g.steps.some((s) => s.status === "running"), errors: g.steps.filter((s) => s.status === "error").length, ms,
+    title: line || summary || t(running ? "thinking" : "thought"),
+    summary: line ? summary : "", main,
+    running, errors: g.steps.filter((s) => s.status === "error").length, ms,
   };
+}
+
+// The line of what is happening now: always there while the task runs, always the same height, under the list. The turn at work used
+// to open by itself, change its heading, lose rows and close again: the end of the list never stood still (user, 2026-12-26).
+function NowRow({ steps }) {
+  const t = useT();
+  const [, tick] = useState(0);
+  useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(i); }, []);
+  const at = steps.filter((s) => s.status === "running");
+  const s = at.at(-1) || steps.at(-1);
+  const d = s.data || {};
+  const more = at.filter((x) => x.kind !== "prepare" && x.kind !== "thinking").length - 1;
+  const [Icon] = KIND[s.kind] || [Loader2];
+  const wait = s.kind === "prepare" && s.status === "running";
+  const title = wait ? prepareLabel(t, d, s.title) : ["thinking", "note", "compress"].includes(s.kind) ? "" : shownTitle(t, s);
+  const since = d.until_online || s.status !== "running" ? 0 : wait && d.seconds ? d.seconds * 1000 : Math.max(0, Date.now() - (s.t0 || s.ts || 0) * 1000);
+  const bar = at.filter((x) => ["run", "start", "process"].includes(x.data?.tool)).at(-1); // a download, an install: its percent, time left and Stop
+  return (<>
+    <div className="flex h-8 items-center gap-2 overflow-hidden px-3 text-[13px]" aria-live="off">
+      <span className="grid h-5 w-5 shrink-0 place-items-center text-accent">{at.length ? <Loader2 size={14} className="animate-spin" /> : <Icon size={14} />}</span>
+      {!wait && <span className="shimmer shrink-0 font-medium">{t(stepKey(s))}</span>}
+      <span className={`min-w-0 flex-1 truncate ${wait ? "shimmer font-medium" : "font-mono text-xs text-subtle"}`}>{title}</span>
+      {more > 0 && <span className="shrink-0 text-[11.5px] text-subtle">+{more}</span>}
+      <span className="w-20 shrink-0 text-end text-[11.5px] tabular-nums text-subtle">{since >= 1000 ? fmtDur(t, since) : ""}</span>
+    </div>
+    {wait && d.preview && <pre dir="auto" className="mx-3 mb-1 flex max-h-28 flex-col-reverse overflow-hidden whitespace-pre-wrap rounded-lg border border-line bg-code px-2.5 py-1.5 font-mono text-[11.5px] leading-snug text-muted [overflow-wrap:anywhere]"><span>{d.preview}</span></pre>}
+    {bar && <div className="px-3 empty:hidden"><ProcProgress processId={bar.data.process_id || bar.data.args?.id || (bar.data.tool === "process" ? (bar.title || "").trim() : undefined)} command={bar.data.command} stepId={bar.id} /></div>}
+  </>);
 }
 
 const Group = memo(function Group({ g, live, steps }) {
   const t = useT();
   const f = groupFacts(t, g);
-  const [open, setOpen] = useState(null);  // null: follows the work (open while the turn runs), then the user's choice
+  const [open, setOpen] = useState(false);  // only the reader opens a turn: what runs is in the line under the list
   // the heading already says it: a running wait and a running reasoning step (its text streams in the box below)
   const inner = g.steps.filter((s) => !(s.status === "running" && (s.kind === "prepare" || s.kind === "thinking")));
+  if (live && !inner.length) return null;
   // One finished step (a thought, one command) is its own row: a heading "Thought" that opened to a row "Thought"
   // said nothing (user, 2026-12-23).
   if (inner.length === 1 && !f.running) return <div className="px-1.5 py-0.5"><Step step={inner[0]} bar={barAt(steps, inner[0])} ms={f.ms} /></div>;
   const opens = inner.length > 0;
-  const isOpen = opens && (open ?? (live && f.running));
+  const isOpen = opens && open;
   const [Icon] = KIND[f.main] || [MessageSquareText];
   return (
     <div className="px-1.5 py-0.5">
       <button type="button" onClick={() => opens && setOpen(!isOpen)} aria-expanded={opens ? isOpen : undefined}
-        className={`flex w-full items-start gap-2 rounded-lg px-1.5 py-1 text-start ${opens ? "hover:bg-hover" : "cursor-default"}`}>
-        <span className={`grid h-5 w-5 shrink-0 place-items-center ${f.running ? "text-accent" : f.errors ? "text-danger" : "text-subtle"}`}>
-          {f.running ? <Loader2 size={14} className="animate-spin" /> : <Icon size={14} />}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className={`block text-[13px] font-medium leading-5 ${isOpen ? "line-clamp-3" : "truncate"} ${f.running ? "shimmer" : "text-fg/85"}`}><bdi>{f.title}</bdi></span>
-          {f.summary && <span className="block truncate text-[12px] leading-[18px] text-subtle">{f.summary}</span>}
+        className={`flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-start ${opens ? "hover:bg-hover" : "cursor-default"}`}>
+        <span className={`grid h-5 w-5 shrink-0 place-items-center ${f.errors ? "text-danger" : "text-subtle"}`}><Icon size={14} /></span>
+        <span className="flex min-w-0 flex-1 items-baseline gap-2">
+          <span className="truncate text-[13px] font-medium leading-5 text-fg/85"><bdi>{f.title}</bdi></span>
+          {f.summary && <span className="hidden max-w-[45%] shrink-0 truncate text-[12px] text-subtle sm:block">{f.summary}</span>}
         </span>
         <span className="flex h-5 shrink-0 items-center gap-1.5 text-[11.5px] tabular-nums text-subtle">
           {f.errors > 0 && <span className="text-danger">{t("steps_failed", { n: f.errors })}</span>}
@@ -673,8 +734,8 @@ function BudgetMeter({ budget }) {
 // whole task's figures and export (all) are under the last stretch.
 function ActivityTrace({ steps: given, all: whole, part, live, timing, started, tps, tpsAt, tpsHold, budget, model }) {
   const t = useT();
-  const [open, setOpen] = useState(false);
-  const [all, setAll] = useState(false);
+  const [open, setOpen] = useKeptOpen(given?.[0]?.id ? `trace:${given[0].id}` : "", false);
+  const [wins, setWins] = useState(1); // how many stretches of older steps were asked for
   const steps = visibleSteps(given);
   if (!steps.length) return null;
   // Long tasks have hundreds of steps: the open list shows the latest ones (older on demand), so the browser does
@@ -683,19 +744,21 @@ function ActivityTrace({ steps: given, all: whole, part, live, timing, started, 
   // the list faded in again and closed what the reader had opened (2026-12-23).
   const groups = open ? groupsOf(steps) : [];
   let from = 0;
-  if (!all) for (let n = 0, i = groups.length - 1; i >= 0; i -= 1) { n += groups[i].steps.length; if (n >= STEP_WINDOW) { from = i; break; } }
+  for (let n = 0, i = groups.length - 1; i >= 0; i -= 1) { n += groups[i].steps.length; if (n >= STEP_WINDOW * wins) { from = i; break; } }
   const hidden = groups.slice(0, from).reduce((n, g) => n + g.steps.length, 0);
+  // What waits or thinks now stands in the line under the list, not in it: counted, the heading said "2 steps" over an empty strip (user, 2026-12-26).
+  const count = steps.filter((s) => !(s.status === "running" && (s.kind === "prepare" || s.kind === "thinking"))).length;
   const errors = steps.filter((s) => s.status === "error").length;
   const own = part ? (steps.at(-1).ts - (steps[0].t0 || steps[0].ts)) * 1000 : timing?.total_ms;
   // Closed, the list shows the step at work while the task runs; a finished task shows only its heading (the user, 2026-12-21).
-  const current = live ? [...steps].reverse().find((s) => s.status === "running") || steps[steps.length - 1] : null;
+  const current = live;
   const shots = shotsOf(steps);
   return (
     <div className="mb-2">
       <button onClick={() => setOpen(!open)} aria-expanded={open} className="inline-flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-[13px] text-muted hover:bg-hover">
         <ChevronRight size={13} className={`transition-transform ${open ? "rotate-90" : "rtl:rotate-180"}`} />
         {live && <Loader2 size={12} className="animate-spin text-accent" />}
-        {t((live ? "steps_live" : "steps") + (steps.length === 1 ? "_one" : ""), { n: steps.length })}
+        {live && !count ? t("working") : t((live ? "steps_live" : "steps") + (count === 1 ? "_one" : ""), { n: count })}
         {errors > 0 && <span className="text-[12px] text-danger">· {t("steps_failed", { n: errors })}</span>}
         {live && <Elapsed since={started} />}
         {!live && own >= 1000 && <span className="text-[12px] text-subtle">· {fmtDur(t, own)}</span>}
@@ -705,17 +768,18 @@ function ActivityTrace({ steps: given, all: whole, part, live, timing, started, 
       {(!part || whole) && <TraceExport steps={whole || steps} timing={timing} model={model} />}
       {open && timing?.total_ms != null && <TimingRow timing={timing} />}
       {(open || current) && (
-        <div className={open ? "mt-1.5" : "ms-2 mt-1 border-s border-line ps-2"}>
+        <div className="mt-1.5">
           {hidden > 0 && (
-            <button onClick={() => setAll(true)} className="mb-1 rounded-lg px-1.5 py-0.5 text-[12px] text-accent hover:bg-hover">
+            <button onClick={() => setWins(wins + 1)} className="mb-1 rounded-lg px-1.5 py-0.5 text-[12px] text-accent hover:bg-hover">
               {t("steps_earlier", { n: hidden })}
             </button>
           )}
-          {open ? (
+          {open && count > 0 ? (
             <div className="overflow-hidden rounded-xl border border-line bg-panel/30 py-1">
               {groups.slice(from).map((g) => <Group key={g.id} g={g} live={live} steps={steps} />)}
+              {live && <div className="mt-1 border-t border-line pt-1"><NowRow steps={steps} /></div>}
             </div>
-          ) : <Step key="now" step={current} />}
+          ) : <div className="rounded-xl border border-line bg-panel/30 py-0.5"><NowRow steps={steps} /></div>}
         </div>
       )}
       {shots.length > 0 && <ShotStrip shots={shots} />}

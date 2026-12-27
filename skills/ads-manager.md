@@ -25,18 +25,21 @@ happen only after the user approved the exact change (campaign, amount, currency
 created PAUSED; the user turns them on or approves turning them on. Reading and reporting need no approval.
 Never enter card or bank details.
 
-## Access (token / IDs from the user, in env vars of one run call, never written to files)
+## Access (token / IDs from the user, in a one-off script in the task's temp folder `AIIQ_TASK_TEMP` or as variables of the Environment panel, never in project files)
 | Platform | API | Browser |
 |---|---|---|
-| Meta | Marketing API `https://graph.facebook.com/v23.0/act_<AD_ACCOUNT_ID>/insights` (fields: spend, impressions, clicks, ctr, cpc, actions), `/campaigns`, `/adsets`, `/ads` | adsmanager.facebook.com |
+| Meta | Marketing API `https://graph.facebook.com/<current version, e.g. v25.0: look it up once>/act_<AD_ACCOUNT_ID>/insights` (fields: spend, impressions, clicks, ctr, cpc, actions), `/campaigns`, `/adsets`, `/ads` | adsmanager.facebook.com |
 | Google Ads | Google Ads API (`google-ads` Python package: developer token + OAuth + customer id), GAQL: `SELECT campaign.name, metrics.cost_micros, metrics.clicks, metrics.conversions FROM campaign WHERE segments.date DURING LAST_30_DAYS` | ads.google.com |
 | Yandex Direct | API v5 `https://api.direct.yandex.com/json/v5/` (campaigns, ads, keywords) and Reports service | direct.yandex.com |
 Install a client library only when needed (`pip install google-ads`). Without API access use the signed-in browser
 (login or 2FA: browser_handoff).
 
 ## Work
-1. Report: spend, impressions, clicks, CTR, CPC, conversions, CPA, ROAS per campaign / ad set / ad for the period;
-   charts (matplotlib) and a make_doc report with clear findings (wasted spend, best creatives, audiences).
+1. Report: `ads.py report export.csv --out report.md` turns an exported CSV (Meta, Google Ads, Turkish or English columns) into
+   spend, impressions, clicks, CTR, CPC, CPM, conversions, CPA and ROAS per campaign, with the spend that brought nothing; a chart
+   with the docs kit's `chart.py`, then a make_doc report with clear findings (wasted spend, best creatives, audiences).
 2. Optimize: concrete proposals (pause, budget shift with amounts, new keywords / negatives, audience, creative
    tests) as a table; apply only the approved ones and verify them on the platform afterwards.
-3. New campaign: objective, audience, budget, schedule, ad texts and visuals (graphics skill) as a draft first.
+3. New campaign: objective, audience, budget, schedule, ad texts and visuals (graphics skill) as a draft first. `ads.py text ads.txt
+   --for google|meta|linkedin` measures every headline and description against the limits; `ads.py utm <url> --source ...
+   --medium ... --campaign ...` makes the tracked link.

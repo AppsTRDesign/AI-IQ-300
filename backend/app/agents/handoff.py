@@ -23,9 +23,11 @@ async def permit(ctx, destination, role: str = ""):
         if destination not in decisions:
             op = {"tool": "handoff", "model": destination, "action": "local_to_cloud", **({"role": role} if role else {})}
             from .checks import ui_text
-            reason = ui_text(ctx.lang, "ai_handoff_ask", "Share local task history, file content and tool results with "
-                             "{model}?", model=destination)
-            decisions[destination] = await approvals.request(ctx.run_id, op, "local_to_cloud", [reason])
+            reason = ui_text(ctx.lang, "ai_handoff_ask", model=destination)
+            answer = await approvals.request(ctx.run_id, op, "local_to_cloud", [reason])
+            if getattr(answer, "expired", False):
+                return answer  # not a decision: the next one that needs it asks again
+            decisions[destination] = answer
         return decisions[destination]
 
 
@@ -74,24 +76,19 @@ def brief(ctx, state):
     current = next((t for t in todo if t.get("status") == "in_progress"), None)
     current = current or next((t for t in todo if t.get("status") != "completed"), {})
     goal = state.get("request") or ctx.goal
-    constraints = [line for line in goal.splitlines() if re.search(
-        r"(?i)\b(?:must|only|never|without|do not|keep|sadece|yalnızca|zorunlu|koru|dokunma|yasak)\b|"
-        r"\b\w+(?:ma|me)y[ıi]n\b", line)]
     files = state.get("files") or []
     versions = state.get("file_versions") or {}
     now = snapshot(ctx, files)
     changed = [n for n in versions if n not in now or now[n] != versions[n]]
-    stale = [r["stage"] for r in proofs.values() if r["state"] == "STALE"]
     checks = [f"{Path(r['module']).name}/{r['stage']}={r['state']}" for r in proofs.values()]
     failures = [f"{a['tool']} {a['error']} ({'resolved' if a['resolved'] else 'failed'})"
                 for a in state.get("attempts", [])]
     next_step = current.get("content") or "verify remaining requirements and report"
-    if changed or stale:
-        next_step = "Recheck changed evidence first: " + ", ".join(stale + changed)[:140] + ". " + next_step
+    if changed:  # another program or the user wrote them since: what the note says of them may be old
+        next_step = "Changed since by someone else: " + ", ".join(changed)[:300] + ". " + next_step
     return "\n".join([
         "[Task handoff. Keep verified work. Never repeat resolved failures. Retry a failed approach only after a fix.",
-        "Goal: " + short(goal, 480),
-        "Constraints: " + short(" | ".join(constraints) or "preserve original user requirements", 320),
+        "Goal: " + short(goal, 1600),
         "Workspace: " + short(ctx.root, 240) + " / cwd: " + short(ctx.shell_cwd or ".", 160),
         "Changed files: " + short(", ".join(map(str, files[-12:])), 420),
         "Checks: " + short(", ".join(checks[-12:]) or "no verified checks", 380),

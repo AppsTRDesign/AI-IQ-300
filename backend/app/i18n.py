@@ -1,6 +1,8 @@
-"""Machine translation for UI language files and catalog metadata (Google gtx endpoint, deep-translator fallback)."""
+"""The one source of every text the app writes in a language: languages/<code>.json (text / texts below), and the
+machine translation for those files and catalog metadata (Google gtx endpoint, deep-translator fallback)."""
 from __future__ import annotations
 
+import json
 import re
 import time
 
@@ -11,6 +13,42 @@ from .config import LANG_DIR
 
 # The languages the app ships with, translated by hand: never deleted, never overwritten by a machine translation
 SHIPPED = ("tr", "en", "de", "fr", "pt", "ja", "zh", "ar")
+
+
+_FILES: dict[str, tuple[float, dict]] = {}  # code -> (mtime, parsed file)
+
+
+def _file(code: str) -> dict:
+    f = LANG_DIR / f"{code}.json"
+    try:
+        mtime = f.stat().st_mtime
+        hit = _FILES.get(code)
+        if not hit or hit[0] != mtime:
+            _FILES[code] = hit = (mtime, json.loads(f.read_text(encoding="utf-8")))
+        return hit[1]
+    except (OSError, ValueError):
+        return {}
+
+
+def text(code: str, key: str, fallback: str = "", **values) -> str:
+    """A text the app writes, in language `code`: languages/<code>.json, else the English file, else `fallback`."""
+    for c in (code or "en", "en"):
+        if got := _file(c).get(key):
+            try:
+                return got.format(**values) if values else got
+            except (KeyError, IndexError, ValueError):
+                continue
+    return fallback.format(**values) if values else fallback
+
+
+def say(code: str):
+    """text() bound to one language: L = say(lang); L("ai_x")."""
+    return lambda key, **values: text(code, key, **values)
+
+
+def texts(key: str) -> set[str]:
+    """The text of `key` in every installed language (to recognise something the app wrote in any of them)."""
+    return {v for c in installed_languages() if isinstance(v := _file(c).get(key), str) and v}
 
 
 def installed_languages() -> list[str]:

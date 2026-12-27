@@ -1,3 +1,4 @@
+import { Paged } from "./Pager";
 import { memo, useEffect, useMemo, useState } from "react";
 import { Archive, ChevronRight, Code2, Loader2, Square, SquareTerminal } from "lucide-react";
 import { useStore, useT } from "../lib/store";
@@ -97,7 +98,6 @@ function ContextPanel() {
   const [open, setOpen] = useState(false);
   const [val, setVal] = useState(null);
   const [sec, setSec] = useState({ outputs: true, tasks: true, size: false, done: false });
-  const [more, setMore] = useState(false);
   const [, tick] = useState(0);
   const tasks = useMemo(() => Object.values(processes).filter((p) => sid && String(p.owner || "").startsWith(`${sid}:`)), [processes, sid]);
   const running = tasks.filter((p) => p.state === "running");
@@ -156,15 +156,12 @@ function ContextPanel() {
           <div className="mt-3">
             <Section title={t("outputs")} count={outputs.length} open={sec.outputs} onToggle={() => toggle("outputs")}>
               {outputs.length === 0 && <div className="px-2 py-1 text-xs text-subtle">{t("no_outputs")}</div>}
-              {outputs.slice(0, more ? 100 : 5).map((o) => (
+              <Paged items={outputs} size={8} sm>{(o) => (
                 <button key={o.path} onClick={() => { setOpen(false); useStore.getState().openFile(o.path); }}
                   className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-[13px] hover:bg-hover" title={o.path}>
                   <Code2 size={14} className="shrink-0 text-subtle" /><span className="truncate">{o.path.split(/[\\/]/).pop()}</span>
                 </button>
-              ))}
-              {outputs.length > 5 && (
-                <button onClick={() => setMore(!more)} className="px-2 py-1 text-xs text-muted hover:text-fg">{more ? t("show_less") : t("show_more")}</button>
-              )}
+              )}</Paged>
             </Section>
           </div>
           <div className="mt-2">

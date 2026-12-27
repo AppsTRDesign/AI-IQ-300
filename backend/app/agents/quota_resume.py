@@ -82,8 +82,9 @@ def _save(data: dict) -> None:
 
 def schedule(session_id: str, when: float, opts: dict, todos: list | None, lang: str, model: str) -> None:
     """Keeps the plan and starts its timer (one per chat: a newer limit replaces an older plan)."""
+    from .auto_resume import KEEP  # a team stays a team
     keep = {k: v for k, v in (opts or {}).items()
-            if k in ("model", "permission_mode", "ui_lang", "factory_mode", "goal_mode", "effort")}
+            if k in KEEP and v}
     data = _load()
     data[session_id] = {"at": when, "opts": keep, "todos": todos or [], "lang": lang, "model": model,
                         "made": time.time()}
@@ -107,7 +108,7 @@ def pending(session_id: str) -> dict | None:
 def _arm(session_id: str, plan: dict) -> None:
     if t := _TASKS.pop(session_id, None):
         t.cancel()
-    _TASKS[session_id] = asyncio.get_event_loop().create_task(_wait_and_go(session_id, plan))
+    _TASKS[session_id] = asyncio.get_running_loop().create_task(_wait_and_go(session_id, plan))
 
 
 async def _wait_and_go(session_id: str, plan: dict) -> None:
@@ -124,10 +125,7 @@ async def _wait_and_go(session_id: str, plan: dict) -> None:
         cancel_file_only(session_id)
         if not rows:
             return
-        text = ui_text(plan.get("lang") or "en", "ai_quota_resumed",
-                       "[From the app, not the user] The plan limit of {model} has reset. Continue the task exactly "
-                       "where it stopped: do not start over, do not redo finished steps; check the files and the "
-                       "to-do list, then go on with the next open step.", model=plan.get("model") or "")
+        text = ui_text(plan.get("lang") or "en", "ai_quota_resumed", model=plan.get("model") or "")
         opts = {**plan.get("opts", {}), "attachments": [], "images": None, "app_event": True,
                 "carry_todos": plan.get("todos") or []}
         start_run(dict(rows[0]), text, opts)

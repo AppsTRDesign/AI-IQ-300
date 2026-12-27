@@ -23,7 +23,9 @@ export function opsByFile(steps) {
 // commands or scripts have no operation of their own).
 export function fileCounts(f, ops) {
   const counted = (ops || []).filter((o) => o.added != null);
-  if (counted.length) return { added: counted.reduce((n, o) => n + o.added, 0), removed: counted.reduce((n, o) => n + o.removed, 0) };
+  const added = counted.reduce((n, o) => n + o.added, 0), removed = counted.reduce((n, o) => n + o.removed, 0);
+  // more in the whole difference than its operations wrote: a team member or a command wrote the rest
+  if (counted.length && added >= (f?.added || 0)) return { added, removed };
   return { added: f?.added || 0, removed: f?.removed || 0 };
 }
 

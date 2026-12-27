@@ -158,7 +158,7 @@ def _space(root: Path, svc: str, session: str, wanted: str, tool: str, can_write
     name = parts[0] if parts else bound(session)
     if name:
         d = home / name
-        if d.is_dir() or (can_write and (wanted or tool not in LOOKING)):
+        if d.is_dir() or (can_write and tool not in LOOKING):  # a mistyped folder= of a reading call made that folder and moved the chat into it
             d.mkdir(parents=True, exist_ok=True)
             _bind(session, name)
             return d

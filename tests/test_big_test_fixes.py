@@ -132,28 +132,19 @@ def test_team_runs_on_the_task_model_without_a_pool(monkeypatch, tmp_path):
         ran.append((board[i]["title"], board[i].get("solo"), board[i]["stage"]))
         board[i].update(state="done", model=board[i]["solo"], report="ok")
     monkeypatch.setattr(team, "_member", fake_member)
-    members = [{"title": "Researcher", "task": "find 3 pros"}, {"title": "Writer", "task": "write the report"}]
+    members = [{"title": "Researcher", "task": "find 3 pros", "files": []}, {"title": "Writer", "task": "write the report", "files": []}]
     r = asyncio.run(team.run_team(_team_ctx(tmp_path, "nvidia:x"), [dict(m) for m in members]))
     assert r.ok is not False and [x[1] for x in ran] == ["nvidia:x", "nvidia:x"]
     assert {x[2] for x in ran} == {1}  # cloud: same stage, in parallel
     ran.clear()
-    asyncio.run(team.run_team(_team_ctx(tmp_path, "ollama:c"), [dict(m) for m in members]))
-    assert [x[2] for x in ran] == [1, 2]  # local: one after another
+    # a local model leads and is never a member (user decision 2026-12-24): coding agents do the parts, or nobody
+    from app import external_agents
+    monkeypatch.setattr(external_agents, "enabled", lambda: [])
+    r = asyncio.run(team.run_team(_team_ctx(tmp_path, "ollama:c"), [dict(m) for m in members]))
+    assert not r.ok and not ran
 
 
 # ---------------------------------------------------------------- P5 announcements, fenced todo, Next (B3, B4, B22)
-def test_announcement_with_a_plan_fence_is_still_an_announcement():
-    from app.agents.checks import is_announcement, is_promise
-    team = ("Araştırmacı ajan, ev çatısına güneş paneli kurulumunun 3 avantajını araştırıyor. Bu bilgileri toplayarak "
-            "yazar ajanın kullanması için hazırlayacağım.\n\n```mermaid\ngraph TD\n A[Araştırmacı] --> B(Yazar)\n```")
-    assert is_promise(team) or is_announcement(team)
-    shop = ("Tamam, şimdi gerçekten dosyaları oluşturacağım.\n\n```todo\n"
-            '[{"content": "index.html", "status": "in_progress"}]\n```')
-    assert is_announcement(shop)
-    # real code in the answer is a result, not an announcement
-    assert not is_announcement("Şimdi şunu çalıştıracağım:\n```python\nprint(1)\n```")
-
-
 def test_fenced_todo_list_becomes_the_todo_call():
     from app.agents.stream_parser import extract_inline_calls
     text = ('Şimdi dosyaları oluşturacağım.\n\n```todo\n[{"content": "index.html yaz", "status": "in_progress"}, '
@@ -291,11 +282,11 @@ def test_third_party_console_errors_do_not_block(monkeypatch):
     assert not r.ok and "fix them" in r.output
 
 
-def test_factory_end_record_and_stage_clock_are_in_the_orchestrator():
+def test_factory_end_record_is_in_the_orchestrator():
     import inspect
     from app.agents import orchestrator
     src = inspect.getsource(orchestrator)
-    assert '"stages": {str(t.get("stage")' in src and "stage_clock" in src and "stage_warned" in src
+    assert '"stages": {str(t.get("stage")' in src
 
 
 # ---------------------------------------------------------------- P3 processes left behind (B24)

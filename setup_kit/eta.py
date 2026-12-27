@@ -270,6 +270,8 @@ def step_mb(key: str, chosen: set[str], sizes: dict[str, float]) -> float:
         return sum(sizes.get(m, 0) for m in chosen if m.startswith("mobile."))
     if key == "tts":
         return sum(sizes.get(m, 0) for m in chosen if m.startswith("tts."))
+    if key == "packs":
+        return sum(sizes.get(m, 0) for m in chosen if m.startswith("pack."))
     if key == "pip":
         return sizes.get("core", 0) * 0.55
     if key == "browser":

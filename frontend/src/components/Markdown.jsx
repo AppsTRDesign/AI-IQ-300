@@ -1,4 +1,5 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { hostOf, shortUrl, SiteIcon } from "./LinkPeek";
+import { createContext, memo, useContext, useEffect, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -46,10 +47,15 @@ function fileExists(url) {
   return EXISTS.get(url);
 }
 
-function FileRef({ path, viewer, children }) {
+// The office's task: its session and its files. A bare "index.html" in a member's message is the task's own file, not the one at the top
+// of the folder: it opened an older site's page (finding 1406).
+export const FileWhere = createContext(null);
+
+function FileRef({ path: said, viewer, children }) {
   const st = useStore.getState();
+  const here = useContext(FileWhere), path = here?.where(said) || said;
   const sid = useStore((s) => s.sessionId);
-  const url = sid ? st.fileApi(`/fs/raw?path=${encodeURIComponent(path)}`) : "";
+  const url = here?.sid ? `/api/sessions/${here.sid}/fs/raw?path=${encodeURIComponent(path)}` : sid ? st.fileApi(`/fs/raw?path=${encodeURIComponent(path)}`) : "";
   const [ok, setOk] = useState(null);
   useEffect(() => {
     let live = true;
@@ -65,12 +71,13 @@ function FileRef({ path, viewer, children }) {
     e.stopPropagation();
     if (viewer === "image") st.viewImages([path]);
     else if (viewer === "page") st.browse({ path });
+    else if (viewer === "code") st.openFile(path);
     else st.previewFile(path);
   };
   return (
     <button type="button" onClick={open} title={path}
       className="mx-0.5 inline-flex translate-y-[1px] items-center gap-1 rounded-md border border-line bg-elev px-1.5 py-px align-middle text-[0.88em] font-medium hover:border-accent hover:text-accent">
-      <Icon size={13} style={{ color: ft.color }} />{path}
+      <Icon size={13} style={{ color: ft.color }} />{said}
     </button>
   );
 }
@@ -80,7 +87,7 @@ const decoded = (s) => { try { return decodeURIComponent(s); } catch { return s;
 // Stable component maps: defined once so React never remounts code blocks between renders.
 // chips=false (text still being written live): a file named there may not exist yet, so it is no link; and a code
 // fence that is still open has no content yet (was shown as "undefined").
-const makeComponents = (chips) => ({
+const makeComponents = (chips, own = false) => ({
   pre: ({ children }) => <>{children}</>,
   code({ className, children, node }) {
     const content = String(children ?? "").replace(/\n$/, "");
@@ -89,7 +96,7 @@ const makeComponents = (chips) => ({
       // A generated file's path (`docs/report.xlsx`, `logo.png`, `site/index.html`) opens its viewer.
       // "gorseller/01…05-*.png" names many files at once (or none): no viewer for wildcards or ellipses.
       const viewer = !chips || /\s|:\/\/|[*?…{}<>|]|\.\.\./.test(content) || !/(^|[\\/])[^./\\\s][^/\\]*\.[a-z0-9]{1,5}$/i.test(content) ? null : docKind(content) ? "previewFile" : isImage(content) ? "image"
-        : isWebPage(content) ? "page" : null;
+        : isWebPage(content) ? "page" : "code"; // style.css, app.php: the editor (finding 1423), when the file is there
       if (viewer) return <FileRef path={content} viewer={viewer}>{children}</FileRef>;
       return <code>{children}</code>;
     }
@@ -134,18 +141,31 @@ const makeComponents = (chips) => ({
         e.preventDefault();
         e.stopPropagation();
         const st = useStore.getState();
-        if (isImage(path)) st.viewImages([path]);
+        if (/\/$/.test(path)) st.openFolder(path); // a folder (finding 1420)
+        else if (isImage(path)) st.viewImages([path]);
         else if (docKind(path)) st.previewFile(path);
         else if (isWebPage(path)) st.browse({ path });
         else st.openFile(path);
       };
       return <a href={href} onClick={open} title={path}>{children}</a>;
     }
-    return <a href={href} target="_blank" rel="noreferrer">{children}</a>;
+    if (!/^https?:/i.test(href || "")) return <a href={href} target="_blank" rel="noreferrer">{children}</a>;
+    // A bare address: the site's icon and, in an answer, the address without its "https://www."
+    const bare = decoded(String(children?.[0] ?? children ?? "")).replace(/\/$/, "") === decoded(href).replace(/\/$/, "") || String(children) === href;
+    if (bare) { // one line, however long the address is: icon, site, and as much of the rest as fits
+      const host = hostOf(href), rest = shortUrl(href).slice(host.length);
+      return (
+        <a href={href} target="_blank" rel="noreferrer" data-url={href} data-own={own ? "1" : undefined} className="link-chip" dir="ltr">
+          <SiteIcon host={host} own={own} /><span className="link-site">{host || shortUrl(href)}</span>{host && rest.length > 1 && <span className="link-rest">{rest}</span>}
+        </a>
+      );
+    }
+    return <a href={href} target="_blank" rel="noreferrer" data-url={href} data-own={own ? "1" : undefined}>{children}</a>;
   },
 });
 const COMPONENTS = makeComponents(true);
 const COMPONENTS_LIVE = makeComponents(false);
+const COMPONENTS_OWN = makeComponents(true, true); // what the user wrote
 
 function useMentionNames() {
   const catalog = useStore((s) => s.catalog);
@@ -155,7 +175,22 @@ function useMentionNames() {
 }
 
 const REMARK = [remarkGfm, [remarkMath, { singleDollarTextMath: true }]];
-const REHYPE = [[rehypeKatex, { throwOnError: false, strict: "ignore", errorColor: "var(--danger)", output: "htmlAndMathml" }]];
+// every cell knows its column's name: where a table has no room, its rows stand under each other as cards (index.css, .md-table)
+const textOf = (n) => (n.type === "text" ? n.value : (n.children || []).map(textOf).join(""));
+const kids = (n, ...tags) => (n.children || []).filter((c) => tags.includes(c.tagName));
+function tableCards() {
+  const walk = (n) => {
+    (n.children || []).forEach((c, i) => {
+      if (c.tagName !== "table") return walk(c);
+      const rows = kids(c, "thead", "tbody").flatMap((b) => kids(b, "tr")), names = rows.length ? kids(rows[0], "th").map((h) => textOf(h).trim()) : [];
+      const cells = rows.slice(1).map((r) => kids(r, "td")), no = names.length > 2 && cells.every((r) => /^\s*#?\d{0,3}[.)]?\s*$/.test(textOf(r[0] || c))); // a column of row numbers
+      cells.forEach((r) => r.forEach((d, k) => { d.properties = { ...d.properties, dataLabel: names[k] || "", ...(no && k === 0 ? { className: ["md-no"] } : k === (no ? 1 : 0) ? { className: ["md-head"], ...(no ? { dataNo: textOf(r[0]).trim() } : {}) } : {}) }; }));
+      n.children[i] = { type: "element", tagName: "div", properties: { className: ["md-table", ...(names.length > 2 ? ["md-wide"] : [])] }, children: [c] };
+    });
+  };
+  return walk;
+}
+const REHYPE = [[rehypeKatex, { throwOnError: false, strict: "ignore", errorColor: "var(--danger)", output: "htmlAndMathml" }], tableCards];
 
 // Text still being written ends mid-syntax: an open code fence, "**bold" without its end, a half link. Closed here
 // for display only, so a streaming answer reads as formatted text at every moment instead of flashing raw symbols.
@@ -189,7 +224,7 @@ function Markdown({ text, mentions = false, live = false }) {
   }, [text, mentions, names, live]);
   return (
     <div className="prose-chat break-words">
-      <ReactMarkdown remarkPlugins={REMARK} rehypePlugins={REHYPE} components={live ? COMPONENTS_LIVE : COMPONENTS}>{src}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={REMARK} rehypePlugins={REHYPE} components={live ? COMPONENTS_LIVE : mentions ? COMPONENTS_OWN : COMPONENTS}>{src}</ReactMarkdown>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { memo, useState } from "react";
 import { Check, ChevronDown, ListTodo } from "lucide-react";
 import { useT } from "../lib/store";
+import { useKeptOpen } from "../lib/keptOpen";
 
 // The model's live task list (todo tool): pinned under the running answer, kept with the finished message.
 function Mark({ status }) {
@@ -19,9 +20,9 @@ function Mark({ status }) {
 
 // Items show only their plain state (pending / in progress / done): the verified / unverified / failed / stale
 // badges were removed on 2026-12-09 (T1).
-function TodoList({ todos, live }) {
+function TodoList({ todos, live, folded }) {
   const t = useT();
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useKeptOpen(todos?.[0]?.content ? `todo:${todos.length}:${todos[0].content}` : "", !folded); // the task record above it lists what is left already
   if (!todos?.length) return null;
   const done = todos.filter((x) => x.status === "completed").length;
   const pct = Math.round((done / todos.length) * 100);

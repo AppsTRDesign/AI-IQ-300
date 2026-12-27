@@ -108,7 +108,7 @@ const tr = {
 Mesaj kutusunun altındaki seçiciden modeli seçin. Yanındaki boyut etiketi (ör. **33K**) modelin bağlam penceresidir; yerel modellerde buradan değiştirilebilir.
 
 ## Çaba
-Gösterge simgeli **Çaba** menüsü modelin desteklediği düşünme seviyelerini gösterir. OpenRouter, OpenAI, Anthropic, Gemini ve Ollama'da API'nin kendi ayarı kullanılır; desteklemeyen modellere seviye talimat olarak iletilir.
+Gösterge simgeli **Çaba** menüsü modelin desteklediği düşünme seviyelerini gösterir. API'sinde bu ayar olan modele kendi seviyesi gider, ötekilere talimat olarak iletilir. **Kapalı** en hızlısıdır; düşünmeyi kapatamayan modelde en düşük seviye seçilir. Seçim o model nerede çalışırsa geçerlidir: sohbet, ekip, otomasyon, MCP. Ofisteki kişiye ve otomasyonun yapay zekâ adımına ayrı seviye verebilirsiniz.
 
 ## Model profilleri
 **Ayarlar > Modeller > Model profilleri**: model başına düşünme, görsel girdi, akış, araç çağrı biçimi, sıcaklık ve en fazla çıktı uzunluğu. **Otomatik** sağlayıcının bildirdiğini kullanır.
@@ -169,18 +169,19 @@ Varsayılan asistan sohbete göre davranır: sohbet ederseniz sohbet eder, iş i
 | @tester | Test eder |
 | @debugger | Hataları ayıklar |
 | @planner | Plan çıkarır |
-| @researcher | Web araştırması |
-| @comparer | Ürün karşılaştırma |
+| @researcher | Web araştırması ve ürün karşılaştırma |
 | @reviewer | Biten işi kanıtla denetler, hiçbir şeyi değiştirmez |
 | @writer | Makale yazar |
-| @prompt-wizard | Prompt hazırlar |
 | @skill-maker / @agent-maker | Yeni yetenek / ajan üretir |
 
 Bir komut hata verirse **hata ayıklayıcı** rolü kendiliğinden devreye girer.
 ` },
       { id: "skills", title: "Yetenekler (/)", summary: "Hazır yetenekler ve otomatik seçim.", md: `
-- **/web-research, /web-summary, /web-report, /web-to-doc, /compare, /article, /prompt, /docs, /webapp, /git**.
-- Harita ve pazarlama: **/place-research, /place-compare, /map-market, /catalog** (bkz. *Web ve entegrasyonlar*).
+- Araştırma ve yazı: **/web-research** (cevap, özet, rapor, belgeye ekleme), **/compare** (karşılaştırma ve katalog), **/place-research** (mekân, bölge ve rakip araştırması), **/docs** (belge ve makale), **/prompt**, **/flowchart**.
+- Yazılım: **/localhost-project** (proje kurma ve çalıştırma), **/web-design** (site, yönetim paneli, üye girişi, uygulama ekranı), **/mobile-app-test**, **/site-test**, **/code-review**, **/git** (Git ve GitHub), **/packages**, **/mcp-servers**, **/remote-server**.
+- Medya ve hesaplar: **/video-studio**, **/graphics**, **/social-media**, **/ads-manager**, **/google**.
+- Eski adlar (ör. /web-report, /github, /webapp) çalışmaya devam eder.
+- **Beceri paketleri:** Ayarlar > Modüller > Kurulum yöneticisi'nden eklenir: güncel web kuralları, güvenlik testi, pazarlama, SEO, yapay zekâ aramasında görünürlük ve daha fazlası. **/seo** paketin bölümlerini, **/seo/technical** tek bölümü açar. Bütün modeller, takım üyeleri, Codex, Claude Code, Antigravity ve MCP programları aynı paketleri kullanır; paketler Modüller sayfasında güncellenir.
 - Yetenek yazmanız şart değil: model isteğinize uyan yeteneği kendisi seçip yükler. Yetenekler yalnızca gerektiğinde yüklenir.
 ` },
       { id: "custom", title: "Kendi ajan ve yeteneğiniz", summary: "Oluşturma, içe aktarma, tools: satırı.", md: `
@@ -427,7 +428,8 @@ Dosyalar düz metindir: belleğin klasöründeki \`agents/\`.
 ` },
       { id: "team-chat", title: "Takım içi haberleşme", summary: "Üyeler arası mesajlar ve ortak görev listesi.", md: `
 - **team_message**: bir üye başka bir üyeye (adıyla) ya da herkese mesaj gönderir; örneğin API'nin adresini, dosya adını ya da biten bir parçayı bildirir.
-- Mesajlar alıcının bir sonraki araç sonucuyla birlikte ona ulaşır.
+- Mesajlar alıcının bir sonraki araç sonucuyla birlikte ona ulaşır. Cevap bekleyen bir soruyu, uzun bir adımın ortasındaki ya da işini bitirmiş kişi işinin yanında yanıtlar. **lead** adına yazılan soru müdüre gider.
+- **team_return**: hata bulan üye, bitmiş parçayı raporuyla yapan kişiye geri verir ve düzeltilmesini bekler; başkasının dosyasını kendisi düzeltmez. Bir parça en çok üç kez geri gider.
 - **team_tasks**: ortak görev listesi. Üyeler görev **ekler**, **üstlenir** (başkasının görevini alamaz) ve **bitirir**.
 - Panoda mesajlar *gönderen → alıcı* biçiminde, görevler durumlarıyla canlı görünür.
 ` },
@@ -690,21 +692,18 @@ Model **places** aracıyla bir semt, adres ya da koordinat çevresindeki mekânl
 - *"Taksim meydanına en yakın 5 eczaneyi telefonlarıyla listele."*
 - *"41.0369,28.9850 çevresinde açık restoranlar."*
 ` },
-      { id: "place-skills", title: "Mekân, karşılaştırma ve pazarlama yetenekleri", summary: "/place-research, /place-compare, /map-market, /catalog, /compare.", md: `
+      { id: "place-skills", title: "Mekân, karşılaştırma ve pazarlama yetenekleri", summary: "/place-research, /compare.", md: `
 | Yetenek | Ne yapar |
 |---|---|
-| **/place-research** | Bir konumdaki mekânları bulur, yorum/fiyat araştırır, tablo + harita + öneri verir |
-| **/place-compare** | İki veya daha fazla mekânı puan, fiyat, saat, ulaşım ve yorumlarla yan yana karşılaştırır |
-| **/map-market** | Bir işletme için konum bazlı pazar ve rakip analizi: rakip yoğunluğu, boşluklar, hedef kitle, SWOT, pazarlama stratejisi ve KPI'lar |
-| **/catalog** | Web'den ya da dosyanızdan ürün kataloğu: Excel, Word/PDF veya aramalı/filtreli HTML sayfası |
-| **/compare** | Ürün veya hizmet karşılaştırması: tablo, artı/eksi, net öneri |
+| **/place-research** | Bir konumdaki mekânları bulur ve araştırır; iki veya daha fazla mekânı karşılaştırır; bir işletme için bölgenin rakiplerini, boşluklarını ve talebini çözümler (SWOT, strateji, ölçütler) |
+| **/compare** | Ürün veya hizmet karşılaştırması (tablo, artı/eksi, net öneri) ya da ürün kataloğu: Excel, Word/PDF veya aramalı/filtreli HTML sayfası |
 
-Yetenek adını yazmanız şart değil; model isteğe uyanı kendisi seçer. @researcher ve @comparer ajanları da harita aracını kullanır.
+Yetenek adını yazmanız şart değil; model isteğe uyanı kendisi seçer. @researcher ajanı da harita aracını kullanır.
 
 **Örnekler**
-- */map-market Bostancı'da butik kahve dükkânı açmak istiyorum, rakipleri ve fırsatları analiz et, rapor Word olsun.*
-- */place-compare Kızılay'daki iki burger dükkânını karşılaştır: X ve Y.*
-- */catalog 2026 Audi modellerinin fiyat kataloğunu Excel olarak hazırla.*
+- */place-research Bostancı'da butik kahve dükkânı açmak istiyorum, rakipleri ve fırsatları analiz et, rapor Word olsun.*
+- */place-research Kızılay'daki iki burger dükkânını karşılaştır: X ve Y.*
+- */compare 2026 Audi modellerinin fiyat kataloğunu Excel olarak hazırla.*
 ` },
       { id: "screenshot", title: "Web ekran görüntüsü", summary: "Masaüstü, tablet, telefon; PNG/JPEG/PDF.", md: `
 - Model gerektiğinde bir sayfanın görüntüsünü kendisi alır; + menüsündeki **Web ekran görüntüsü** ile de isteyebilirsiniz.
@@ -848,6 +847,52 @@ Bir iş akışı, uygulamanın araçlarını (web araması, resim üretimi, sesl
 - **Haftalık rapor:** pazartesi 09:00'da bir konuyu araştırır, Word raporu yazar, Google Drive'a yükler.
 
 **Cümleden** düğmesi: *"Hafta içi her gün 08:30'da dolar kurunu ara, 40'ın üstündeyse bana bildir"* gibi bir cümle yazın; model bunu adımlara çevirir; araç argümanlarını, \`{{adım.json.alan}}\` değerlerini ve adım sırasını denetleten kontrolden geçemezse iki kez düzeltir ve akışı tuvale yerleştirir. Çalışırken bir değer boş gelirse adım, hangi değerin hangi adımdan gelmediğini söyleyerek durur. Açmadan önce adımları kontrol edin.
+` },
+      { id: "office", title: "Sanal ofis", summary: "Ekibinizi kurun, iş verin, 3B ofiste izleyin ve yönetin.", md: `
+**Açmak:** sol çubukta **Otomasyonlar**'ın altındaki **Ofis** simgesi. Üç sayfası vardır: **Ofis**, **Pano**, **Ekip**.
+
+## Ofis
+Her kişi gerçek bir ajandır. Adının altında rolü ve o anda ne yaptığı yazar; kişiye basınca bütün adımları açılır: her adımda ne düşündüğü, ne yaptığı ve ne çıktığı görünür. Konuşmaları, görevi ve raporu da oradadır. Masadakiler çalışır, elini kaldıran onayınızı bekler, işler, biten parçalar ve geri verilen hatalar masadan masaya kâğıt uçakla gider; sorular ve kısa sözler konuşma balonunda görünür.
+
+Sağdaki **Ekip sohbeti** her şeyi yazılı gösterir: kim kime ne dedi, toplantı, karar, teslim edilen dosyalar ve sonuç. **Konuşmalar** ile **Dosyalar ve sonuçlar** süzgeçleri uzun işlerde yardımcı olur. Bir isme basınca o kişinin iş akışı açılır; düşünen bir modelin düşüncesi orada yazıldıkça akar. Test eden kişi hata bulursa işi yapana geri verir; bu, sohbette kırmızı, düzeltme yeşil görünür.
+
+## İş vermek
+Alttaki kutuya isteğinizi yazın.
+- **İşin türü:** Web sitesi, Mobil uygulama, Hata düzeltme, Araştırma gibi bir tür seçince uygun ekip kurulur. Seçmezseniz müdür bütün ekipten seçer. O iş için kişi ekleyebilir, çıkarabilir, rol değiştirebilirsiniz.
+- **Ne zaman:** şimdi, seçtiğiniz tarih ve saatte kendiliğinden, siz başlatınca ya da tekrarlanarak. Tarih seçmezseniz iş o anki tarih ve saatle kaydedilir.
+- **Soru sormak:** **Bu iş** seçiliyken müdüre, tek kişiye ya da herkese yazın. İşini bırakmadan hemen yanıtlar. Bir değişiklik istediyseniz işine eklenir; mesajınızın altında yazar. Bir üyeden araştırma gibi ayrı bir iş de isteyebilirsiniz, kendi parçasının yanında yapar. İş bittikten sonra **İşe devam et** aynı ekiple, aynı sohbette sürdürür. Müdüre "ekibe sor" derseniz sorar ve size özetler. Kısa cevap modelden küçük bir pay kullanır.
+- **Onay ve durdurma:** soru sohbette çıkar. Kişide **Bu üyeyi durdur**, işin başlığında kırmızı kare vardır.
+
+## Müdür ne yapar
+İşi verince ekip toplantı odasına geçer; müdür işi orada böler ve rollere göre dağıtır, sonra herkes masasına döner. Biten her parçanın raporuna ve dosyalarına bakar; sohbette **Denetledi** yazar. Eksik varsa parçayı sahibine geri verir, sıradaki kişi ondan sonra başlar. Dört dakikadan uzun adım atmayana ne olduğunu sorar. Biten birinden değişiklik isterseniz müdüre yazmanız yeter; işi ona yeniden açar. Gerek görürse ekibi **toplantıya** çağırır: herkes görüşünü söyler, sonraki turda birbirine yanıt verir, müdür karar verir. Karar ekibin hafızasına yazılır. Üyeler çalışırken birbirine soru sorar ve yanıtı bekler.
+
+## Pano
+Pano bir takvimdir, **Ay** ve **Hafta** görünümü vardır. Her iş yapıldığı günde, yapılacak işler planlandığı günde, tekrarlananlar geleceği günlerde durur. Bir güne basınca o günün işleri yanda açılır; işe basınca ne istendiği, kimin yaptığı, ne kadar sürdüğü, dosyalar ve sonuç görünür. Üstteki renkli düğmeler duruma, yüzler kişiye göre süzer.
+
+Bugüne ya da sonraki bir güne çift tıklayınca o güne iş eklenir. Geçmiş günler yalnız yapılanları gösterir; iş yapılmamış geçmiş bir gün seçilemez. Başlamamış bir işi başka güne sürükleyebilirsiniz. Aynı anda bir iş yürür, ötekiler sırada bekler; isterseniz **Hemen başlat** ile yan yana çalışır. Zamanı gelen iş, uygulama açıkken başlar; kapalıyken zamanı geçtiyse işte yazar ve sizi bekler.
+
+**Bir işin düzenli takibi:** yeni görevde ya da açtığınız işte dört anahtar vardır ve yalnız o iş için çalışırlar. **Mesai** 2 saatte bir işe döner ve sıradaki eksiği tamamlar, **Sabah toplantısı** günü planlar, **Akşam özeti** ne bittiğini ve ne kaldığını yazar, **Haftalık rapor** cuma günü belge hazırlar. Kapalı gelirler. **Planlı** düğmesi bütün planları, bağlı oldukları işle listeler. Planlar Otomasyonlar'da da görünür; orada **Ekibe görev ver** adımını başka adımlara bağlayabilirsiniz. Uygulama açıkken çalışırlar. Her çalışma model kotanızı kullanır.
+
+## Ekip
+- **Kişiler:** ad, yüz, rol, model ve o kişiye özel not. Genel müdür sabittir; adını, yüzünü ve modelini değiştirebilirsiniz. Müdürün modeli ana sohbetin modelidir.
+- **Roller ve görev tanımları:** her rolün ne yaptığını siz yazarsınız, yeni rol eklersiniz. Müdür işi buna göre dağıtır.
+- **İş türleri:** hangi iş için hangi rollerin gerektiği.
+- **Ekibin hafızası:** kararlar, öğrenilenler ve sizin notlarınız. Ekip her işe bunları bilerek başlar. **İşe göre** ya da **Türe göre** gruplanır, içinde aranır. Ekibin projesi de buradan, aranabilen bir listeden seçilir.
+
+## Kim üye olabilir
+Etkin bütün bulut modelleri, Codex, Claude Code ve Antigravity. Bilgisayarınızdaki yerel model müdür olabilir, üye olamaz.
+
+## Görüntüyle denetim
+İş bitmeden her sayfa bilgisayar, tablet ve telefon boyunda, uygulamanın her ekranı çalışan emülatörde görüntülenir. Gören bir model kusurları yazar, liste işi yapana gider. O düzeltir, denetçi yeniden bakar, kalanı müdür düzeltir. Bunun için havuzda **Görsel** simgesi açık bir model olmalıdır; hangisinin bakacağını **Ayarlar > Modeller > Yardımcı modeller** bölümünden seçebilirsiniz.
+
+## Sesler
+Kişi kartından her üyeye ve müdüre ses seçin. Sağ üstteki **Görüntü ve ses** düğmesinden konuşmayı ve kısa ses efektlerini açıp kapatabilir, düzeyini ayarlayabilirsiniz.
+
+## Bilgisayar yavaşsa
+Sağ üstteki **Görüntü kalitesi** düğmesinden **Düşük** seçin ya da **Hareketler ve yürüyüşler** anahtarını kapatın; liste görünümü 3B kullanmaz. Ofis kapalıyken iş sürer.
+
+## Uzun işler
+**Ayarlar > Güvenlik**: onayın kaç dakika bekleyeceği ve **Yarıda kalan görevi kendiliğinden sürdür** (kapalı gelir). Biten parçalar yinelenmez.
 ` },
     ] },
     { id: "voice", title: "Ses", icon: "mic", articles: [
@@ -1032,7 +1077,7 @@ const en = {
 Pick the model under the message box. The size chip next to it (e.g. **33K**) is the model's context window; for local models you can change it there.
 
 ## Effort
-The **Effort** menu (gauge icon) shows the thinking levels the model supports. OpenRouter, OpenAI, Anthropic, Gemini and Ollama use the API's own setting; other models get the level as an instruction.
+The **Effort** menu (gauge icon) shows the thinking levels the model supports. A model whose API has this setting gets its own level, others get it as an instruction. **Off** is the fastest; for a model that cannot stop thinking choose the lowest level. The choice holds wherever that model works: chat, team, automation, MCP. A person in the office and an automation's AI step can have a level of their own.
 
 ## Model profiles
 **Settings > Models > Model profiles**: per-model thinking, image input, streaming, tool-call format, temperature and maximum output length. **Auto** uses what the provider reports.
@@ -1093,18 +1138,19 @@ The default assistant adapts to the conversation: it chats when you chat and doe
 | @tester | Tests |
 | @debugger | Fixes errors |
 | @planner | Makes a plan |
-| @researcher | Web research |
-| @comparer | Product comparison |
+| @researcher | Web research and product comparison |
 | @reviewer | Checks finished work with evidence, changes nothing |
 | @writer | Writes articles |
-| @prompt-wizard | Builds prompts |
 | @skill-maker / @agent-maker | Creates new skills / agents |
 
 When a command fails, the **debugger** role takes over by itself.
 ` },
       { id: "skills", title: "Skills (/)", summary: "Built-in skills and automatic choice.", md: `
-- **/web-research, /web-summary, /web-report, /web-to-doc, /compare, /article, /prompt, /docs, /webapp, /git**.
-- Maps and marketing: **/place-research, /place-compare, /map-market, /catalog** (see *Web and integrations*).
+- Research and writing: **/web-research** (answer, summary, report, into a document), **/compare** (comparison and catalog), **/place-research** (places, areas and competitors), **/docs** (documents and articles), **/prompt**, **/flowchart**.
+- Software: **/localhost-project** (set up and run a project), **/web-design** (site, admin panel, member sign-in, app screens), **/mobile-app-test**, **/site-test**, **/code-review**, **/git** (Git and GitHub), **/packages**, **/mcp-servers**, **/remote-server**.
+- Media and accounts: **/video-studio**, **/graphics**, **/social-media**, **/ads-manager**, **/google**.
+- Older names (such as /web-report, /github, /webapp) keep working.
+- **Skill packs** are added in Settings > Modules > setup manager: current web rules, security testing, marketing, SEO, being found in AI search and more. **/seo** lists a pack's parts, **/seo/technical** opens one. Every model, team member, Codex, Claude Code, Antigravity and MCP program uses the same packs; they are updated on the Modules page.
 - You don't have to type one: the model picks and loads the skill that matches your request. Skills are loaded only when needed.
 ` },
       { id: "custom", title: "Your own agents and skills", summary: "Create, import, the tools: line.", md: `
@@ -1351,7 +1397,8 @@ The files are plain text: \`agents/\` in the memory's folder.
 ` },
       { id: "team-chat", title: "Team messages", summary: "Messages between members and the shared task list.", md: `
 - **team_message**: a member sends a message to one teammate (by name) or to all, e.g. an API address, a file name or a finished part.
-- Messages reach the receiver together with its next tool result.
+- Messages reach the receiver together with its next tool result. A question that waits for its answer is answered beside the work by somebody in the middle of a long step or already finished. A question to **lead** goes to the one who leads.
+- **team_return**: a member that finds a fault gives the finished part back to its maker with a report and waits for the repair; it does not repair somebody else's file itself. A part goes back three times at most.
 - **team_tasks**: the shared task list. Members **add**, **claim** (never someone else's) and **finish** tasks.
 - The board shows messages as *sender → receiver* and the tasks with their state, live.
 ` },
@@ -1614,21 +1661,18 @@ With the **places** tool the model finds venues around a district, address or co
 - *"List the 5 pharmacies closest to Taksim Square with their phone numbers."*
 - *"Restaurants open around 41.0369,28.9850."*
 ` },
-      { id: "place-skills", title: "Place, comparison and marketing skills", summary: "/place-research, /place-compare, /map-market, /catalog, /compare.", md: `
+      { id: "place-skills", title: "Place, comparison and marketing skills", summary: "/place-research, /compare.", md: `
 | Skill | What it does |
 |---|---|
-| **/place-research** | Finds places at a location, researches reviews and prices, gives a table, a map and a recommendation |
-| **/place-compare** | Compares two or more places side by side: rating, prices, hours, access and reviews |
-| **/map-market** | Location-based market and competitor analysis for a business: competitor density, gaps, audience, SWOT, marketing strategy and KPIs |
-| **/catalog** | A product catalog from the web or your file: Excel, Word/PDF, or an HTML page with search and filters |
-| **/compare** | Product or service comparison: table, pros and cons, a clear recommendation |
+| **/place-research** | Finds and researches places at a location; compares two or more of them; for a business analyses an area's competitors, gaps and demand (SWOT, strategy, figures to measure) |
+| **/compare** | Product or service comparison (table, pros and cons, a clear recommendation) or a product catalog: Excel, Word/PDF, or an HTML page with search and filters |
 
-You don't have to type the skill; the model picks the one that fits. The @researcher and @comparer agents use the map tool too.
+You don't have to type the skill; the model picks the one that fits. The @researcher agent uses the map tool too.
 
 **Examples**
-- */map-market I want to open a specialty coffee shop in Bostancı; analyze competitors and opportunities, report as Word.*
-- */place-compare Compare two burger places in Kızılay: X and Y.*
-- */catalog Prepare a price catalog of the 2026 Audi models as Excel.*
+- */place-research I want to open a specialty coffee shop in Bostancı; analyze competitors and opportunities, report as Word.*
+- */place-research Compare two burger places in Kızılay: X and Y.*
+- */compare Prepare a price catalog of the 2026 Audi models as Excel.*
 ` },
       { id: "screenshot", title: "Web screenshots", summary: "Desktop, tablet, phone; PNG/JPEG/PDF.", md: `
 - The model takes a page screenshot on its own when it helps; you can also ask with **Web screenshot** in the + menu.
@@ -1772,6 +1816,52 @@ A workflow is a set of steps that run the app's tools in order (web search, imag
 - **Weekly report:** on Mondays at 09:00 it researches a topic, writes a Word report and uploads it to Google Drive.
 
 The **From a sentence** button: write a sentence such as *"Every weekday at 08:30 search the dollar rate, and notify me if it is above 40"*; the model turns it into steps; if the check of tool arguments, \`{{step.json.field}}\` values and step order finds a problem it fixes it up to twice, then lays the workflow out on the canvas. When a value comes out empty during a run, the step stops and says which value did not come from which step. Check the steps before switching it on.
+` },
+      { id: "office", title: "Virtual office", summary: "Build your team, give it work, watch and run it in a 3D office.", md: `
+**Open it:** the **Office** icon below **Automations** in the left bar. It has three pages: **Office**, **Board** and **Team**.
+
+## Office
+Every person is a real agent. The name tag shows the role and what the person does right now; press a person for all steps: each one shows what it thought, did and got. The talk, the task and the report are there too. People at the desks work, a raised hand waits for your approval, and work, finished parts and faults that go back fly from desk to desk as paper planes; questions and short words show in speech bubbles.
+
+The **Team chat** on the right has everything in writing: who said what to whom, the meeting, the decision, the files handed over and the result. The filters **Talk** and **Files and results** help with long jobs. Press a name to open that person's work flow; what a thinking model thinks runs along there as it is written. Whoever tests gives a faulty part back to its maker; this shows in red in the chat, the repair in green.
+
+## Giving work
+Write what you want in the box at the bottom.
+- **Kind of job:** choose one such as Website, Mobile app, Bug fix or Research, and the right team is put together. Without it the manager picks from the whole team. For that job you can add or remove people and change roles.
+- **When:** now, by itself at the date and time you choose, when you start it, or again and again. Without a date the job is saved with the current date and time.
+- **Ask something:** with **This task** chosen, write to the manager, one person or everybody. The answer comes at once and the work goes on. If you asked for a change, it joins the work; your message says so. You can also ask a member for something of its own, a bit of research for example; it does that beside its part. After the end, **Go on with the task** continues in the same chat with the same team. Tell the manager to ask the team, and you get a summary of the answers. A short answer uses a little of the model's quota.
+- **Approve and stop:** the question shows in the chat. A person has **Stop this member**, the job's title has a red square.
+
+## What the manager does
+When you give a job, the team goes to the meeting room; there the manager splits the work and hands it out by role, then everybody returns to their desk. It looks at the report and the files of every part that ends; the chat says **Checked**. What is missing goes back to its maker, and the next person starts after that. Whoever makes no step for more than four minutes is asked why. To change something somebody has finished, just write to the manager; the part opens again for that person. When it helps, the manager calls the team into a **meeting**: everyone gives a view, they answer each other in the next round, and the manager decides. The decision goes into the team's memory. While they work, members ask each other questions and wait for the answer.
+
+## Board
+The board is a calendar with a **Month** and a **Week** view. Every job stands on the day it was done, jobs to come on the day they are planned for, repeated ones on every day they fall on. Press a day and its jobs open beside it; press a job for what was asked, who did it, how long it took, the files and the result. The coloured buttons filter by state, the faces by person.
+
+Double-click today or a later day to add a job to it. Past days only show what was done; a past day without work cannot be chosen. A job that has not started can be dragged to another day. One job runs at a time and the others wait their turn; with **Start now** they run side by side. A job whose time comes starts while the app is open; if the app was closed then, the job says so and waits for you.
+
+**Regular follow-up of a job:** a new task and every open job have four switches, and they work for that job only. **On duty** returns to it every 2 hours and finishes what is missing next, **Morning meeting** plans the day, **Evening summary** says what is done and what is left, **Weekly report** makes a document on Friday. They come switched off. The **Planned** button lists every plan with the job it belongs to. Plans also show in Automations, where the step **Give the team a task** can be joined to other steps. They run while the app is open, and every run uses your model quota.
+
+## Team
+- **People:** name, face, role, model and a note for that person. The manager is fixed; the name, face and model can be changed. The manager's model is the main chat's model.
+- **Roles and duties:** you write what each role does and add new ones. The manager hands out the work by them.
+- **Kinds of jobs:** which roles a job needs.
+- **The team's memory:** decisions, lessons and your notes. The team starts every job knowing them. They are grouped **By task** or **By kind** and can be searched. The team's project is chosen here too, from a list you can search.
+
+## Who may be a member
+Every active cloud model, Codex, Claude Code and Antigravity. A local model of your computer can be the manager, but not a member.
+
+## Checked by picture
+Before the work ends every page is photographed at computer, tablet and phone size, every app screen on the running emulator. A model that sees writes down the faults and the list goes to the maker. The maker repairs them, the reviewer looks again, the manager repairs what is left. This needs a model with its **Vision** icon on; you choose which one looks in **Settings > Models > Helper models**.
+
+## Voices
+Choose a voice for every member and the manager on the person's card. The **View and sound** button at the top right turns speech and the short sounds on or off and sets how loud they are.
+
+## On a slow computer
+Choose **Low** with the **Picture quality** button at the top, or switch **Movement and walking** off; the list view uses no 3D. The work goes on when the office is closed.
+
+## Long tasks
+**Settings > Security**: how many minutes an approval waits, and **Continue interrupted tasks by itself** (off by default). Finished parts are not repeated.
 ` },
     ] },
     { id: "voice", title: "Voice", icon: "mic", articles: [

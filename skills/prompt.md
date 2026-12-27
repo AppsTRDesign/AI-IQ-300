@@ -7,6 +7,7 @@ description: Rewrites a rough request as a precise prompt for a text, code, imag
 description_tr: Kaba bir isteği metin, kod, resim veya video modeli için net bir prompta dönüştürür.
 description_en: Rewrites a rough request as a precise prompt for a text, code, image or video model.
 tools: read_file, write_file
+aliases: prompt-wizard
 title_de: Prompt-Ersteller
 description_de: Formuliert eine grobe Anfrage als präzisen Prompt für ein Text-, Code-, Bild- oder Videomodell um.
 title_fr: Constructeur de prompts
@@ -20,12 +21,12 @@ description_ja: 大まかな依頼を、テキスト、コード、画像、動�
 title_zh: 提示词构建器
 description_zh: 把粗略的请求改写为适用于文本、代码、图像或视频模型的精确提示词。
 ---
-Turn the user's idea into a ready-to-use prompt. Use no other tools unless the user asks to save it.
+Turn the user's idea into a prompt that works on the first try. The finished prompt is in this same reply; what was not said is assumed and named in the notes, never asked back.
 
-1. Detect the target model type (text, code, image, video) and the deliverable; infer defaults instead of asking.
-2. Include only useful parts:
-   - Text/code: role/context, task, inputs, constraints, step order, output format (tiny example if strict), quality bar.
-   - Image: subject, composition, style/medium, lighting, palette, camera/lens when photographic, aspect ratio and size, exact text to render, negative prompt.
-   - Video: scene/shots, camera motion, duration, pacing, style, audio/subtitles.
-3. Be concrete; prefer positive instructions; keep it compact.
-4. Output: the prompt in one fenced block, then 2-3 bullets with optional variants. Save with `write_file` only if asked.
+1. The target: kind of model (text, code, image, video, voice) and its name if given; what comes out, for whom, what makes it good.
+2. Only the parts that help:
+   - Text / code: context, task, inputs, order of steps when it matters, limits, output format (a tiny example when it is strict), how to tell it is right.
+   - Image: subject, composition, style or medium, light, colours, lens when photographic, shape and size, exact words to render; what must not appear only when the model takes a negative prompt.
+   - Video: shots in order with their length, camera movement, pace, style, sound and subtitles.
+3. Concrete words instead of adjectives, what to do instead of what to avoid, short.
+4. Output: the prompt in one fenced block, in the language the target works best with (say which), then 2-3 points: why it is built so, a shorter or stricter variant. A file only when asked.

@@ -6,7 +6,7 @@ title_en: Version-aware host commands
 description: Runs commands that fit the real Windows build, Linux distribution or macOS release and the installed Git, Python and Node versions; checks local help and the vendor docs of that exact version before using uncertain syntax, and verifies every result.
 description_tr: Komutları gerçek Windows derlemesine, Linux dağıtımına veya macOS sürümüne ve kurulu Git, Python, Node sürümlerine göre yazar; emin olunmayan sözdizimini önce yerel yardım ve o sürümün üretici belgeleriyle doğrular, her sonucu kontrol eder.
 description_en: Runs commands that fit the real Windows build, Linux distribution or macOS release and the installed Git, Python and Node versions; checks local help and the vendor docs of that exact version before using uncertain syntax, and verifies every result.
-tools: run, start, stop, research, web_search, fetch_url, read_file, read_document, list_dir, search_code, edit_file, write_file, todo
+tools: run, start, stop, software_info, research, web_search, fetch_url, read_file, read_document, list_dir, search_code, edit_file, write_file, todo
 title_de: Versionsbewusste Systembefehle
 description_de: Führt Befehle aus, die zum tatsächlichen Windows-Build, zur Linux-Distribution oder macOS-Version und zu den installierten Git-, Python- und Node-Versionen passen; prüft vor unsicherer Syntax die lokale Hilfe und die Herstellerdokumentation genau dieser Version und kontrolliert jedes Ergebnis.
 title_fr: Commandes système selon la version
@@ -24,9 +24,8 @@ Work like a careful systems engineer on this exact machine. Commands run directl
 be precise, fast and verifiable.
 
 ## 1. Know the machine first
-- Read "This computer (detected)" in the system prompt: OS name, release and build, CPU architecture, every shell with
-  its version, and the tools on PATH with their versions. Treat it as the truth; a tool that is not listed is not
-  installed.
+- "This computer" in your task says the system, the default shell and what is installed. More than that (every shell, exact versions, the
+  build) comes from `software_info` or the program's own `--version`, when the task needs it.
 - Keep the OS release apart from the shell version. Windows 10 22H2 can run Windows PowerShell 5.1, PowerShell 7,
   cmd and Git Bash, and each has its own syntax.
 - If something important is missing from the list (e.g. the Python a project needs, a database, Docker), check it once:

@@ -28,9 +28,8 @@ a tool result that shows it.
 install, flows, screenshots, report. Read its answer and use it - do not search the disk again:
 - `paths`: ANDROID_HOME, JAVA_HOME, java, adb, emulator, gradle, sdkmanager, avdmanager, maestro (exact files).
 - `installed`: platforms (android-34 / android-36 / android-37.x...), build_tools, system_images, AVDs, devices.
-- `compat`: the version set per compileSdk. **compileSdk 36 = AGP 8.11.1 + Kotlin 2.1.21 + Gradle 8.13 + JDK 17/21
-  (verified here: BUILD SUCCESSFUL, installed, Maestro flows passed).** compileSdk 37 = AGP 9.5.0 + Gradle 9.6.0
-  (built-in Kotlin; verified here too: BUILD SUCCESSFUL, installed and opened). Use these as given - no Maven metadata reading, no long weighing.
+- `for_a_new_kotlin_project`: version sets that fit together, only for Gradle files you write yourself. A project made by its own creator
+  (Flutter, Expo, Capacitor, Android Studio) or one that was there keeps the versions it has.
 - `rules`: how to run Gradle, take screenshots, run flows, and when the emulator stays open.
 Missing pieces: Gradle -> `mobile_env action=gradle` (once, shared); a platform / build-tools / image ->
 `mobile_env action=sdk args="platforms;android-36 build-tools;36.0.0"` (`args="--list"` shows exact names).
@@ -47,7 +46,8 @@ Set `buildToolsVersion` to one listed in `installed.build_tools`: otherwise Grad
   with its full setup (`nativewind/babel` + `withNativeWind` in metro.config.js, `global.css` imported in the root
   layout, tailwind content paths): `className` without it renders as unstyled raw text on web. The screenshot check
   reports such a page as UNSTYLED - fix the styles before testing flows.
-- Images: product photos via stock_photo into assets/ (or a local placeholder), never made-up URLs.
+- How the screens look: `use_skill web-design part="app for phone"` once, before the first screen.
+- Images: drawn by you (SVG turned into PNG / vector drawables in assets/), or photos via stock_photo where the user wants them; never made-up URLs.
 
 ## 3. The fastest real test first
 | Project | Fast check (minutes) | Full check (device) |
@@ -57,45 +57,56 @@ Set `buildToolsVersion` to one listed in `installed.build_tools`: otherwise Grad
 | Capacitor / Ionic / PWA | `npm run dev` (start) -> browser at phone size | `npx cap sync android`, `cd android && ./gradlew assembleDebug` |
 | Kotlin / Java native | `./gradlew test` | `./gradlew assembleDebug` -> app/build/outputs/apk/debug/*.apk |
 | Swift / iOS | macOS only: `xcodebuild test -scheme X -destination 'platform=iOS Simulator,name=iPhone 15'` | `xcrun simctl boot`, `xcrun simctl install booted X.app`, `xcrun simctl io booted screenshot` |
-In the browser (always, without being asked): browser_navigate the address the start output prints - its result lists
-console errors and failed requests (a 500 on `entry.bundle` = Metro could not build: read the start output, fix the
-config / import, restart with `-c`). Fix every error and reload until the page check is clean, then go through the
-main flows with browser_click / browser_type (each action reports new errors too), and web_screenshot at 390 px wide.
+An app you build here: the app opens and looks at its web target itself when you finish. An app that was there, or a test the user asks for: all
+main flows in ONE browser_batch, fix all of it in one reply. A 500 on `entry.bundle` = Metro could not build: read the start output, fix the
+config / import, restart with `-c`.
 Only one Expo server at a time: stop the earlier one before starting again (8081, 8082... pile up).
 
 ## 4. Android emulator (Windows, macOS, Linux)
-Only after the fast check above passed, and only when the user asked for a device / emulator / APK test or the
+After the fast check above passed: in the App Factory (its device stage), when the user asked for a device / emulator / APK test, or when the
 project has no web target (a request that mentions an emulator / emulation / device test counts as asking). Then
 install what is missing yourself - everything goes into the app's data folder, no admin:
 1. `mobile_env action=status`. Java older than 17 or missing: `mobile_env action=java` (portable Temurin 17, no
    installer - never winget/MSI for it: the Windows Installer lock (1618) makes those fail).
 2. No emulator yet: `mobile_env action=setup` (Android SDK, emulator, Pixel AVD and Maestro into the app's data
    folder, no admin; several GB once - tell the user it takes a while).
-3. `mobile_env action=start` (headless=true on a server). It fails without CPU virtualization: say so (BIOS VT-x /
+3. `mobile_env action=start`. It fails without CPU virtualization: say so (BIOS VT-x /
    AMD-V, Windows Hypervisor Platform) and fall back to the browser test.
 4. Build the debug APK (table above), `mobile_env action=install path=...apk`, `action=launch package=<applicationId>`
    (from build.gradle / app.json).
-5. `mobile_env action=screenshot path=shots/01-start.png`, then inspect_media on it to check what is on screen. OCR
-   is weak on dark screens: for the exact texts use the UI dump (`action=adb args="shell uiautomator dump
-   /sdcard/ui.xml"`, `action=adb args="pull /sdcard/ui.xml ui.xml"`, read_file ui.xml). Never `adb shell screencap
+5. `mobile_env action=screenshot path=shots/01-start.png`: the answer already says what is on the screen and lists its texts and ids. Never `adb shell screencap
    -p > x.png` in PowerShell (the redirection corrupts the PNG).
 6. The emulator stays running until the whole task is done (it is not closed by the app); close it only when the
    user asks (`action=adb args="emu kill"`). Write files directly with their real names - no .tmp / tmp*.txt copies.
 
 ## 5. UI flows (Maestro)
-Write one .yaml per main flow (login, add an item, navigate, form errors) and run `mobile_env action=flow path=...`:
+What the code computes and what a screen shows is tested fastest without a device (`flutter test`, unit tests: seconds). On the device only the
+main ways through the app: write one .yaml for each (login, add an item, navigate, form errors), all of them first, then run them in ONE go:
+`mobile_env action=flow path=flows` (the whole folder by name; `path=flows/02.yaml,flows/03.yaml` some of them):
 ```yaml
 appId: com.example.app
 ---
-- launchApp
+- launchApp: {clearState: true}
 - tapOn: "Sign in"
+- tapOn: {id: "edit_email"}
+- eraseText: 40
 - inputText: "test@example.com"
-- tapOn: "Password"
-- inputText: "Test1234!"
 - tapOn: "Log in"
-- assertVisible: "Welcome"
+- extendedWaitUntil: {visible: ".*Welcome.*", timeout: 5000}
+- scrollUntilVisible: {element: "Settings", direction: DOWN}
+- assertVisible: ".*Welcome.*"
 - takeScreenshot: shots/02-after-login
 ```
+Name controls by their text or id, not by a point of the screen: a Flutter field without a label of its own gets one with
+`Semantics(identifier: "title_field", child: ...)`, which is `- tapOn: {id: "title_field"}` here.
+The head (`appId:` and the line `---`) is required; `config:`, `steps:`, `wait`, `click`, `type` do not exist. A text is
+matched as a WHOLE (`"250 ml"` does not find `2026-12-24 / 250 ml`): write `".*250 ml.*"` for a part of it. Options
+stand inside the step: `- tapOn: {text: "Delete", index: 0}`. `eraseText` only deletes what stands LEFT of the cursor: in a
+field that is already filled tap its right end first (`- tapOn: {point: "85%,30%"}`, from a screenshot), else the old text stays behind the new one. On Android `hideKeyboard`
+presses Back, and a form that asks before leaving then shows its question: leave it out, or end the typing with `- pressKey: Enter`. The app checks the file when it is written and names each
+wrong line; when a step fails, the result lists the texts and ids that stand on the screen: use those.
+What the app keeps or has under way (a running timer, a half-filled form, a list) gets a flow of its own: start it, `- stopApp`, `- launchApp`,
+and the same once more, then assert the exact values. The second return is where a state that was restored but not stored again shows.
 A failing step: read its output, fix the app or the flow (a different label, wait with `- waitForAnimationToEnd`),
 run again; the same failure twice means take another route (check the label in a screenshot first).
 

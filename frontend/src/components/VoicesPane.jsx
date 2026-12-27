@@ -6,7 +6,7 @@ import { formatPercent } from "../lib/fileTypes";
 import { CLOUD_ENGINES, ENGINE_LABEL, installVoice, langName, langOf, loadVoices, previewVoice, sampleFor, speaks, stopPreview, useAutoVoice, useVoices } from "../lib/voices";
 import { Button, Toggle } from "./ui";
 import Select from "./Select";
-import { Advanced, Card, Col, Cols, Row } from "./settings/parts";
+import { Advanced, Card, Page, Row } from "./settings/parts";
 import CloudVoicesCard from "./settings/CloudVoicesCard";
 import { EngineBadge, GenderIcon, ToneSliders, VoicePicker } from "./VoiceLibrary";
 import VoicePacks from "./VoicePacks";
@@ -61,14 +61,13 @@ export default function VoicesPane() {
           </button>
         ))}
       </nav></div>
-      {tab === "voice" && <Cols><Col><DefaultVoice {...shared} onOpenCloud={() => setTab("cloud")} /></Col><Col><Tone {...shared} /></Col></Cols>}
+      {tab === "voice" && <Page><DefaultVoice {...shared} onOpenCloud={() => setTab("cloud")} /><Tone {...shared} /></Page>}
       {tab === "local" && <LocalVoices {...shared} voices={every} />}
-      {tab === "cloud" && <Cols><Col>
+      {tab === "cloud" && <Page>
         <CloudVoicesCard onChanged={reload} />
-        </Col><Col>
         <ElevenPanel lang={lang} onLang={setLang} />
         {clouds.some((c) => c !== "elevenlabs") && <section className="rounded-2xl border border-line bg-elev"><CloudBalance skip="elevenlabs" /></section>}
-      </Col></Cols>}
+      </Page>}
       {tab === "clone" && <CloneStudio key={voices.filter((v) => v.installed && (v.pack || v.engine === "chatterbox")).length}
         lang={lang} defaults={cfg.defaults} onSaved={reload} onMakeDefault={makeDefault} />}
       {tab === "backup" && <BackupOrder {...shared} voices={every} />}
@@ -174,8 +173,8 @@ function LocalVoices({ t, st, cfg, ui, data, voices, save, reload, remove }) {
     setCbx(null);
   };
   return (
-    <Cols>
-      <Col><Card title={t("vp_installed_title")} desc={t("vp_installed_desc")}>
+    <Page>
+      <Card title={t("vp_installed_title")} desc={t("vp_installed_desc")}>
         {files.map((v) => (
           <div key={v.id} className="flex items-center gap-2.5 px-4 py-2.5 text-[12.5px] @md:px-5">
             <GenderIcon g={v.engine === "kokoro" ? "" : v.gender} />
@@ -193,9 +192,9 @@ function LocalVoices({ t, st, cfg, ui, data, voices, save, reload, remove }) {
             : cbx !== null ? <span className="flex items-center gap-1.5 text-[12px] text-accent"><Loader2 size={13} className="animate-spin" />{formatPercent(cbx * 100)}</span>
               : <Button className="text-xs" onClick={install}><Download size={14} />{t("vp_cbx_install")}</Button>}
         </div>
-      </Card></Col>
-      <Col><VoicePacks voices={voices} hardware={data.hardware} moods={cfg.moods} onSaveMoods={(m) => save({ moods: m })} onChanged={reload} onRemove={remove} /></Col>
-    </Cols>
+      </Card>
+<VoicePacks voices={voices} hardware={data.hardware} moods={cfg.moods} onSaveMoods={(m) => save({ moods: m })} onChanged={reload} onRemove={remove} />
+    </Page>
   );
 }
 

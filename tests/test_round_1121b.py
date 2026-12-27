@@ -36,7 +36,7 @@ def test_mcp_picked_tools(monkeypatch):
     from app import mcp_client
     monkeypatch.setattr(mcp_client, "servers_cfg", lambda: {"deepwiki": {}})
     assert mcp_client.picked_tools("#time/get_current_time saat kaç") == [("time", "get_current_time")]
-    assert mcp_client.picked_tools("time/get_current_time MCP aracını") == [("time", "get_current_time")]
+    assert mcp_client.picked_tools("time/get_current_time MCP aracını mcp aracıyla çağırarak yap: saat") == [("time", "get_current_time")]
     assert mcp_client.picked_tools("deepwiki/ask_question nedir") == [("deepwiki", "ask_question")]
     assert mcp_client.picked_tools("src/app.py dosyası") == []
     note = mcp_client.prompt_section("#time/get_current_time saat kaç")

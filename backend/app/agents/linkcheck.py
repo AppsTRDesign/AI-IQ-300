@@ -36,7 +36,10 @@ def delivered_text(answer: str, root: Path, files: list[str]) -> str:
         p = root / f
         if p.suffix.lower() in (".md", ".txt", ".html", ".htm", ".csv", ".json") and p.is_file():
             try:
-                parts.append(p.read_text(encoding="utf-8", errors="replace")[:60000])
+                text = p.read_text(encoding="utf-8", errors="replace")[:60000]
+                if p.suffix.lower() in (".html", ".htm"):  # what a reader can click: two preconnect hints were "dead links" and taken out of a good page (2026-12-26)
+                    text = "\n".join(re.findall(r"""<a\b[^>]*?\bhref\s*=\s*["']([^"']+)""", text, re.I))
+                parts.append(text)
             except OSError:
                 pass
     return "\n".join(parts)

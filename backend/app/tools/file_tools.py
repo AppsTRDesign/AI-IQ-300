@@ -5,13 +5,14 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
 import re
 import time
 from pathlib import Path
 from .. import policy
 
 from ..verification.file_check import text_sha
-from .registry import EMPTY_OK, PREVIEW_LIMIT, S, TEMP_NAME, ToolResult, _current_file_note, _path, _rel, _syntax_note, _text_of, app_placeholder, broken_chars_note, change_preview, clean_file_content, clip, content_from_args, garbled_path, gate, js_check, tool, unwrap_content_tag, with_charset  # noqa: F401
+from .registry import EMPTY_OK, PREVIEW_LIMIT, S, TEMP_NAME, ToolResult, _current_file_note, _path, _rel, _syntax_note, _text_of, app_placeholder, broken_chars_note, change_preview, clean_file_content, clip, content_from_args, garbled_path, gate, page_check, tool, unwrap_content_tag, with_charset  # noqa: F401
 from .shell_tools import _did_you_mean
 from . import langserver, ports, safe_io, undo
 
@@ -130,6 +131,19 @@ def repair_seam(old: str, new: str) -> str:
 GIVEN_TEST = re.compile(r"(^|/)(tests?|spec|__tests__)/|(^|/)test_[^/]+$|_test\.\w+$|\.(test|spec)\.\w+$", re.I)
 
 
+def _born_here(ctx, target: Path) -> bool:
+    """The file came to be after this chat began: `flutter create` or another command of the chat made it. Its template test was called
+    "a test that came with the project, put it back" when the model replaced it with real ones (2026-12-26)."""
+    from .. import db
+    try:
+        st = target.stat()
+        born = getattr(st, "st_birthtime", None) or (st.st_ctime if os.name == "nt" else st.st_mtime)
+        row = db.query("SELECT created FROM sessions WHERE id=?", ((getattr(ctx, "owner", "") or "").split(":")[0],))
+        return bool(row) and born > float(row[0]["created"] or 0) > 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _given_test_before(ctx, args) -> str:
     """R4: the path of a test file that was in the project before this task (or "" for anything else)."""
     try:
@@ -140,7 +154,7 @@ def _given_test_before(ctx, args) -> str:
     known = ctx.__dict__.setdefault("given_tests_changed", [])
     if not GIVEN_TEST.search(rel) or not target.is_file():
         return ""
-    if undo.made_here(ctx, target):  # written in an earlier task of this chat: the model's own test, not a given one
+    if undo.made_here(ctx, target) or _born_here(ctx, target):  # written in an earlier task of this chat: the model's own test, not a given one
         return ""
     return rel if rel in known or rel not in ctx.files_changed else ""
 
@@ -162,9 +176,9 @@ def _given_test_note(ctx, rel: str, res) -> None:
 
 
 @tool("write_file", '<tool name="write_file" path="REL/PATH">full file content</tool>',
-      "Create or overwrite a file (parent folders are created). Always write the COMPLETE file content in ONE call, "
-      "however large (a whole web page, a full script): every extra call is a full model round trip. append=true adds "
-      "to the end of an existing file (only to continue a file that was cut off).",
+      "Create a file (parent folders are created). Always write the COMPLETE file content in ONE call, however large: every "
+      "extra call is a full model round trip. A file that exists is changed with edit_file, and renamed or moved with run "
+      "(mv OLD NEW): never write it out again. append=true only continues a file that was cut off.",
       {"path": S("File path relative to the working directory"), "content": S("Complete file content (or the next part with append)"),
        "append": {"type": "boolean", "description": "Add content to the end of the existing file (large files in parts)"}},
       main="content", required=("path", "content"))
@@ -290,7 +304,12 @@ def source_changed(ctx, rel: str) -> str:
     m = re.search(r"(?:^|[\\/])\.doc-sources[\\/](.+?\.(?:pdf|docx|pptx|xlsx|html))(?:\.draft)?\.md$", rel, re.I)
     if m and not docs:  # the source of a document from an earlier task
         doc = str(Path(rel).parent.parent / m.group(1)).replace("\\", "/")
-        docs.append((doc.lstrip("./") if doc.startswith("./") else doc, rel))
+        try:
+            made = _path(ctx, doc).is_file()  # the text of a document that is still to be made is not out of date
+        except Exception:  # noqa: BLE001
+            made = False
+        if made:
+            docs.append((doc.lstrip("./") if doc.startswith("./") else doc, rel))
     if not docs:
         return ""
     return "\n[App note: " + "; ".join(f"{d} was built from this text and is now out of date - run make_doc "
@@ -344,8 +363,8 @@ async def _write_file(ctx, args, body):
             # shown; nothing is guessed or written for the model.
             folder = str(Path(args["path"]).parent).replace("\\", "/")
             subject = " ".join(w for w in re.split(r"[^A-Za-z]+", target.stem) if len(w) > 1) or "the page's subject"
-            return ToolResult(False, f"Refused: {args['path']} is an image and write_file only writes text. Pictures "
-                                     f"come from the picture tools: stock_photo query=\"{subject}, ...\" folder=\""
+            return ToolResult(False, f"Refused: {args['path']} is an image and write_file only writes text. Draw it "
+                                     f"yourself as an .svg file (write_file), or where a photo is wanted: stock_photo query=\"{subject}, ...\" folder=\""
                                      f"{folder if folder != '.' else 'images'}\" count=N (real photos, several subjects "
                                      "in ONE call), or generate_image for a new picture. Then use the paths it returns.")
         return ToolResult(False, text_into_binary(target))
@@ -393,7 +412,7 @@ async def _write_file(ctx, args, body):
     if len(MARKER_LINE.findall(body)) >= 2:
         return ToolResult(False, "Not written: the content holds SEARCH/REPLACE (=======) markers. To change part of "
                                  "an existing file use edit_file; write_file takes the final file text only.")
-    content, looped = collapse_repeats(clean_file_content(body))
+    content, looped = collapse_repeats(clean_file_content(body, str(args.get("path") or "").lower().endswith((".md", ".markdown", ".mdx"))))
     content = with_charset(target, content)
     loop_note = (f" Warning: your content repeated the same block {looped} more times (a generation loop); it was "
                  "written once. Read the end of the file and continue it properly - never repeat a block.") if looped else ""
@@ -446,18 +465,31 @@ async def _write_file(ctx, args, body):
         # (gemma4-26b rewrote its own 21 lines, was refused, and lost 70 s: 2026-12-22)
         seen = seen or bool((view := getattr(ctx, "in_view", None)) and view(old_text))
         tried = ctx.__dict__.setdefault("unread_refused", set())
-        if old_text.strip() and not seen and rel0 not in tried:
+        n = old_text.count("\n") + 1
+        if old_text.strip() and not seen and safe_io.made_by_command(ctx, target):
+            # index.js of a project the model had created with npx a minute before: refused, read, edited - three
+            # requests and a red error for a file nobody had written (2026-12-25)
+            loop_note += (f" It replaced the {n}-line version a command of this task had made"
+                          + (f", which held:\n{old_text.strip()}" if len(old_text) <= 1500 else "."))
+        elif old_text.strip() and not seen and rel0 not in tried:
             tried.add(rel0)
-            from .registry import file_outline
-            n = old_text.count("\n") + 1
-            why = ("was read earlier in this task, but its text is no longer in front of you (shortened to save context)"
-                   if key in ctx.__dict__.get("read_gone", ()) else "has not been read in this task")
-            return ToolResult(False, f"Not written: {rel0} already exists ({n} lines) and {why}, "
-                              "so replacing it could drop what it has (functions, fields, data the rest of "
-                              "the project uses)." + (file_outline(old_text, rel0) or "")
-                              + f"\nRead it first (read_file path={rel0}) and change it with edit_file, or keep the "
-                              "same names and behaviour in the new version. To replace it on purpose, send this same "
-                              "write_file again: it will be written.", {"path": rel0, "unread_refused": True})
+            # The app reads it for the model at once. "Read it first" cost a request of its own and showed the user an
+            # error each time, for something the model could not know (the user, 2026-12-25).
+            room = min(getattr(ctx, "read_limit", 20000) or 20000, 16000)
+            why = ("was read earlier in this task, but its text is no longer in front of you"
+                   if key in ctx.__dict__.get("read_gone", ()) else "was here before and you had not read it")
+            if len(old_text) <= room:
+                st = target.stat()
+                ctx.read_seen[key] = (st.st_mtime_ns, st.st_size)
+                safe_io.note_seen(ctx, target)
+                now = f"This is what it holds now:\n{old_text}\n[end of {rel0}]\n"
+            else:
+                from .registry import file_outline
+                now = (file_outline(old_text, rel0) or "") + "\nIts beginning:\n" + old_text[:room // 3] + "\n[...]\n"
+            return ToolResult(False, f"{rel0} exists already ({n} lines) and {why}, so your version is not on the disk yet. {now}"
+                              "Change what you need with edit_file, or send write_file again with everything that must stay in "
+                              "it (names, functions, data the rest of the project uses): it will be written.",
+                              {"path": rel0, "unread_refused": True, "content": old_text[:20000]})
     if existed and str(args.get("append", "")).lower() not in ("true", "1", "yes"):
         prior = getattr(ctx, "seen_sha", {}).get(safe_io.key(target))
         if prior and prior != safe_io.sha_file(target) and not safe_io.stale_overwrite(ctx, target):
@@ -558,10 +590,8 @@ async def _write_file(ctx, args, body):
         safe_io.wrote(ctx, target, safe_io.atomic_write_text(target, content))
         undo.after(ctx, target)
     ctx.files_changed.append(rel)
-    note = restart_note or ((" Note: this file was already written earlier in this task - for further changes use "
-                             "edit_file with the changed part only; never recreate a finished file.") if again
-                            else unread_rewrite)
-    if js := await js_check(target):
+    note = restart_note or ("" if again else unread_rewrite)
+    if js := await page_check(ctx, target):
         note += "\n" + js
     note += await _syntax_note(target) + uses.note + broken_chars_note(content)
     if not existed and TEMP_NAME.search(target.name):
@@ -657,6 +687,13 @@ def breaks_syntax(suffix: str, before: str, after: str) -> tuple[int, str] | Non
     return _parse_error(suffix, after)
 
 
+def one_open(body: str) -> bool:
+    """One '<<<<<<< SEARCH' line and no '=======' anywhere: only the old half stands here."""
+    from .editing import _DIV, _OPEN
+    rows = body.replace("\r\n", "\n").split("\n")
+    return sum(bool(_OPEN.match(r)) for r in rows) == 1 and not any(_DIV.match(r) for r in rows)
+
+
 def half_block(body: str, text: str) -> bool:
     """A block with '<<<<<<< SEARCH' and old lines that are all in the file, and nothing else: the new text is missing."""
     from .editing import _CLOSE, _DIV, _OPEN
@@ -673,13 +710,14 @@ def half_block(body: str, text: str) -> bool:
 @tool("edit_file",'<tool name="edit_file" path="REL/PATH">\n<<<<<<< SEARCH\nexact lines from the file\n=======\nnew lines\n'
       '>>>>>>> REPLACE\n</tool>',
       "Change part of an existing file: replace an exact snippet (copied from the file, a few lines that occur "
-      "once) with new text. Every change to one file goes into ONE call as several SEARCH/REPLACE blocks one "
-      "after another. write_file is only for new files or complete rewrites.",
+      "once) with new text. All changes to one file go into ONE call: edits=[{old, new}, ...], or several SEARCH/REPLACE "
+      "blocks one after another. write_file is only for new files or complete rewrites.",
       {"path": S("File path relative to the working directory"),
        "old": S("Exact text to replace, copied from the file (a few lines that occur once)"),
        "new": S("Replacement text (empty to delete the snippet)"),
        "replace_all": {"type": "boolean", "description": "Replace every occurrence instead of exactly one"},
-       "edits": S("Alternative: one or more <<<<<<< SEARCH / ======= / >>>>>>> REPLACE blocks")},
+       "edits": {"type": "array", "description": "Two or more changes in this file, instead of old and new: applied one after another",
+                 "items": {"type": "object", "properties": {"old": S("Exact text to replace, copied from the file"), "new": S("Its replacement")}, "required": ["old", "new"]}}},
       main="edits", required=("path",))
 async def edit_file(ctx, args, body):
     given = _given_test_before(ctx, args)
@@ -780,15 +818,39 @@ async def _edit_file(ctx, args, body):
     # The blocks under another argument name (content, code, diff, patch...), double-escaped "\n" on one line, or
     # wrapped in an argument tag: read the same way for every model and provider.
     body = blocks_body(args, body, skip_args=bool(old_arg or listed))
+    before = target.read_bytes().decode("utf-8", errors="replace")  # bytes: keep the file's own line endings
+    from .editing import _DIV, block_chunks, line_blocks, tidy_blocks
+    plain, unread = before.replace("\r\n", "\n"), []
+    if body and not old_arg:
+        body = tidy_blocks(body, plain)
     pairs = [(old_arg, pick(args, [k for k in NEW_KEYS if k != "content"]) or "")] if old_arg \
         else parse_blocks(body or listed or "")
-    before = target.read_bytes().decode("utf-8", errors="replace")  # bytes: keep the file's own line endings
+    if body and not old_arg and len(chunks := block_chunks(body)) > 1 and pairs:
+        # a block without its ======= line was dropped without a word while the others were saved
+        for i, c in enumerate(chunks, 1):
+            if not any(_DIV.match(r) for r in c.split("\n")) and c.strip().count("\n"):
+                more = missing_divider_pair(c, plain)
+                pairs += more
+                unread += [] if more else [f"Block {i} was not applied: it has no ======= line between the old and the new text."]
+    if body and not old_arg and not any(o.strip() for o, _ in pairs) and plain.strip() and (adds := [c for c in block_chunks(body) if (r := c.split("\n"))[1:2] and _DIV.match(r[1])]):
+        # nothing to search for, only new lines: they go to the end, where the end is a place for them (not behind </html> or inside a last block)
+        new = "\n".join(n for c in adds for _, n in line_blocks("\n".join(["<<<<<<< SEARCH", "x", *c.split("\n")[1:]])))
+        if new.strip() and (target.suffix.lower() in (".css", ".scss", ".less", ".md", ".txt", ".csv", ".env", ".ini", ".sql", ".log", ".yml", ".yaml") or target.name.startswith(".")):
+            pairs = [(plain, plain.rstrip("\n") + "\n" + new.strip("\n") + "\n")]
     whole = (body or args.get("content") or "").strip("\n")
-    if not pairs and whole and not re.search(r"<{3,}|>{3,}|^@@ ", whole, re.M) and \
+    if not pairs and whole and not (target.suffix.lower() != ".json" and re.match(r"\s*(\[\s*)?\{\s*\"", whole)) and not re.search(r"<{3,}|>{3,}|^@@ ", whole, re.M) and \
             len(whole) >= 0.3 * len(before.strip()):
         # No markers at all, just the file as it should be (a weak model's "edit" was the complete new text; it
         # looped on "No edit given"): take it as the full new content, like write_file.
         pairs = [(before.replace("\r\n", "\n"), whole + ("\n" if before.endswith(("\n", "\r\n")) else ""))]
+    if not pairs and body and one_open(body):
+        # The old lines behind '<<<<<<< SEARCH' and the new ones in new=: both halves are there, in two places.
+        if new_arg := next((v for k, v in args.items() if norm_key(k) in {norm_key(n) for n in NEW_KEYS if n != "content"}
+                            and isinstance(v, str) and v.strip() and v is not body), ""):
+            from .editing import _CLOSE, _OPEN
+            rows = body.replace("\r\n", "\n").split("\n")
+            rows = rows[next(i for i, r in enumerate(rows) if _OPEN.match(r)) + 1:]
+            pairs = [("\n".join(r for r in rows if not _CLOSE.match(r)).strip("\n"), new_arg.strip("\n"))]
     if not pairs and body:
         pairs = missing_divider_pair(body, before.replace("\r\n", "\n"))
     if not pairs:
@@ -828,22 +890,34 @@ async def _edit_file(ctx, args, body):
         wanted = next((s for s in pairs[0][0].splitlines() if s.strip()), "")
         near = get_close_matches(wanted, lines, n=1, cutoff=0.35)
         at = lines.index(near[0]) if near else 0
-        return ToolResult(False, "Source version changed. Read current lines and apply a narrow patch.\n"
-                          + "\n".join(lines[max(0, at-3):at+4])[:900])
+        return ToolResult(False, f"Not edited: {args['path']} has changed since you read it, and the text you want to replace is not in it any more. "
+                                 f"The lines there now ({max(1, at - 2)}-{min(len(lines), at + 9)} of {len(lines)}):\n" + "\n".join(lines[max(0, at - 3):at + 9])[:1800]
+                                 + "\nIs your change still needed, send the edit with this text; for more of the file: read_file.")
+    if target.suffix.lower() not in (".md", ".rst", ".txt", ".adoc", ".diff", ".patch"):  # there a line of = is text
+        from .editing import one_divider
+        pairs = [(old, one_divider(old, new.replace("\r\n", "\n"))) for old, new in pairs]
     crlf = "\r\n" in before
     text = before.replace("\r\n", "\n")
     replace_all = str(args.get("replace_all", "")).lower() in ("true", "1", "yes")
+    if all(o.replace("\r\n", "\n").strip() == n.replace("\r\n", "\n").strip() for o, n in pairs) and not any(o.replace("\r\n", "\n").strip() in text for o, _ in pairs):
+        # Lines meant to be added, sent as old and as new alike: answered with the whole file and "not found" (2026-12-26)
+        return ToolResult(False, f"Nothing was changed: old and new are the same text, and {args['path']} does not have it yet. To add these lines "
+                                 f"at its end: write_file path={args['path']} append=true with only them; to put them elsewhere: old = the line they follow, new = that line and them.")
     done = 0
-    failed: list[str] = []
+    failed: list[str] = list(unread)
     applied: list[tuple[str, str]] = []
     from .editing import _defs
     expect = dict(_defs(text))
     for i, (old, new) in enumerate(pairs, 1):
+        if len(pairs) > 1 and (o := old.replace("\r\n", "\n").strip()) and o == new.replace("\r\n", "\n").strip() and o in text:
+            continue  # one of several that changes nothing: twelve edits, eleven of them saved, were shown as a failed step (2026-12-26)
         try:
             text, n = apply_edit(text, old.replace("\r\n", "\n"), new.replace("\r\n", "\n"), replace_all)
         except EditError as e:
             # The blocks that match are kept (all-or-nothing made weak models rewrite whole files from memory);
             # the ones that do not are reported for a retry against the file as it is now.
+            if len(pairs) > 1 and len(want := new.replace("\r\n", "\n").strip()) > 20 and want in text:
+                continue  # it is there already
             failed.append(f"Edit {i} of {len(pairs)} NOT applied: {e}" if len(pairs) > 1 else str(e))
             continue
         applied.append((old, new))
@@ -915,7 +989,7 @@ async def _edit_file(ctx, args, body):
     patch = diff(before.replace("\r\n", "\n"), text, rel)
     added = sum(1 for l in patch.splitlines() if l.startswith("+") and not l.startswith("+++"))
     removed = sum(1 for l in patch.splitlines() if l.startswith("-") and not l.startswith("---"))
-    js = await js_check(target)
+    js = await page_check(ctx, target)
     js += await _syntax_note(target) + uses.note
     if failed:
         js += ("\n" + "\n".join(failed) + "\nThe other edits WERE saved. Send only the failed ones again, copied from "
@@ -948,16 +1022,30 @@ async def search_code(ctx, args, body):
         return ToolResult(False, "Empty query: put the text or pattern in query (and regex=true for a pattern).")
     base = _path(ctx, args.get("path") or ".")
     if not base.exists():
+        if (ask := getattr(ctx, "unwritten", None)) and (said := ask(str(args.get("path") or ""))):
+            return ToolResult(True, said, {"unwritten": True})  # planned and still being written: what it will hold is the answer
         return ToolResult(False, f"not found: {args.get('path')}")
     flag = lambda k: str(args.get(k, "")).lower() in ("true", "1", "yes")  # noqa: E731
+    skipped: list[str] = []
     try:
         lines, scanned, total = await asyncio.to_thread(
-            search, ctx.root.resolve(), base, query, flag("regex"), args.get("glob", ""), flag("case_sensitive"))
+            search, ctx.root.resolve(), base, query, flag("regex"), args.get("glob", ""), flag("case_sensitive"), 120, skipped)
     except EditError as e:
         return ToolResult(False, str(e))
+    if not lines and not flag("regex") and re.search(r"\\[.\w(){}\[\]$]|\||\.[*+]|\[[^\]]+\]|^\^|\$$", query):
+        # a pattern sent without the switch: "no matches" was said of a text that stood in every file (finding 613)
+        try:
+            lines, scanned, total = await asyncio.to_thread(
+                search, ctx.root.resolve(), base, query, True, args.get("glob", ""), flag("case_sensitive"))
+        except EditError:
+            lines = []
+        if lines:
+            more = f"\n... {total - len(lines)} more matches (narrow the search with path or glob)" if total > len(lines) else ""
+            return ToolResult(True, f"{total} matches ({scanned} files searched), read as a regular expression:\n" + "\n".join(lines) + more, {"matches": total})
     if not lines:
-        return ToolResult(True, f"No matches for {query!r} in {scanned} files.", {"matches": 0})
+        return ToolResult(True, f"No matches for {query!r} in {scanned} files." + (" Not looked at: " + "; ".join(skipped[:5]) + "." if skipped else ""), {"matches": 0})
     more = f"\n... {total - len(lines)} more matches (narrow the search with path or glob)" if total > len(lines) else ""
+    more += "\nNot looked at: " + "; ".join(skipped[:5]) if skipped else ""
     return ToolResult(True, f"{total} matches ({scanned} files searched):\n" + "\n".join(lines) + more, {"matches": total})
 
 
@@ -1029,11 +1117,17 @@ async def read_file(ctx, args, body):
     if not target.is_file():
         if target.is_dir():
             return ToolResult(False, f"{args['path']} is a folder; list it with list_dir")
+        # A file of the plan that is not written yet is no other file of the same name (includes/randevu.php got the root's randevu.php, 2026-12-26)
+        if (ask := getattr(ctx, "unwritten", None)) and (said := ask(args["path"])):
+            return ToolResult(True, said, {"unwritten": True})  # whose it is and what it will give is the answer, no failed step
         # One file of that name in the project: it is the one meant (tests/ISSUE.md for the root's ISSUE.md) -
         # read it, saying so, instead of a failed call and a second round trip (benchmark 2026-12-10, 7 such calls).
         from .shell_tools import same_name
+        asked_dir = args["path"].replace("\\", "/").rpartition("/")[0]
         if len(hits := [h for h in same_name(ctx, target.name) if (ctx.root / h).is_file()]) == 1 \
-                and not args.get("_resolved"):
+                and (hits[0].count("/") * asked_dir.count("/") == 0 or not asked_dir
+                     or hits[0].startswith(asked_dir + "/")) and not args.get("_resolved"):
+            # another job folder's davet.docx.json is another file (2026-12-26); one below the asked folder is the one meant
             res = await read_file(ctx, {**args, "path": hits[0], "_resolved": True}, body)
             if res.ok:
                 return ToolResult(True, f"[{args['path']} does not exist; this is {hits[0]}, the only file of that "
@@ -1052,7 +1146,12 @@ async def read_file(ctx, args, body):
                         f"{', '.join(names) or '(empty)'}")
             except OSError:
                 pass
-        return ToolResult(False, f"not found: {args['path']}" + _did_you_mean(ctx, target.name) + here)
+        if (seen := _did_you_mean(ctx, target.name)) and here:  # "it exists at X" and "write it first" said together
+            here = here.replace(". It does not exist (write it first if it is needed)", "", 1)
+        return ToolResult(False, f"not found: {args['path']}" + seen + here)
+    if (old := getattr(ctx, "older", None)) and not args.get("_older") and (said := old(args["path"])):
+        res = await read_file(ctx, {**args, "_older": True}, body)  # a teammate's planned file left from an earlier run (finding 1290)
+        return ToolResult(res.ok, said + "\n" + res.output, res.data)
     from .docread import DOC_EXTS
     if target.suffix.lower() in DOC_EXTS - {".txt", ".md", ".json", ".xml", ".html", ".htm", ".log", ".csv", ".tsv"}:
         return await read_document(ctx, {"path": args["path"]}, "")  # PDF/Office/image: pages, OCR
@@ -1165,8 +1264,11 @@ async def read_document(ctx, args, body):
         return ToolResult(False, str(e))
     except Exception as e:  # a damaged or password-protected file
         return ToolResult(False, f"could not read {args['path']}: {type(e).__name__}: {str(e)[:200]}")
-    text = docread.render(doc, (body.strip() or args.get("query") or "").strip())
-    return ToolResult(True, clip(text, 16000), {"path": args["path"], "parts": len(doc.parts),
+    text = clip(docread.render(doc, (body.strip() or args.get("query") or "").strip()), 16000)
+    made = target.parent / ".doc-sources" / f"{target.name}.md"
+    if made.is_file() and target.stat().st_mtime <= made.stat().st_mtime + 5:  # two members patched the file's XML and its source text by hand (2026-12-26)
+        text += (f"\n[App note: make_doc built this from {_rel(ctx, made)}. To change it: edit_file there, then make_doc source={_rel(ctx, made)} path={args['path']}.]")
+    return ToolResult(True, text, {"path": args["path"], "parts": len(doc.parts),
                                                 "ocr": sum(p.ocr for p in doc.parts)})
 
 
@@ -1176,20 +1278,33 @@ async def list_dir(ctx, args, body):
     from ..workspace import tree
     target = _path(ctx, args.get("path", ".") or ".")
     if not target.exists():
-        return ToolResult(False, f"no such folder: {args.get('path')}" + _did_you_mean(ctx, target.name))
+        if (ask := getattr(ctx, "unwritten", None)) and (said := ask(str(args.get("path") or ""))):
+            return ToolResult(True, said, {"unwritten": True})
+        near = _did_you_mean(ctx, target.name)
+        if not near and target.parent.is_dir():  # "is it there yet?" has an answer: no, and what is there instead
+            here = ", ".join(sorted(x.name + ("/" if x.is_dir() else "") for x in target.parent.iterdir() if not x.name.startswith("."))[:40])
+            return ToolResult(True, f"There is no folder {args.get('path')} yet (write_file makes it). {_rel(ctx, target.parent) or '.'} holds: {here or 'nothing'}")
+        return ToolResult(False, f"no such folder: {args.get('path')}" + near)
     if target.is_file():
         return ToolResult(True, f"{_rel(ctx, target)} is a file, not a folder (read it with read_file)")
     rel = _rel(ctx, target)
     base = "" if rel in (".", "") else rel.rstrip("/") + "/"
     # Paths are given from the working folder, so they can be passed to read_file / run as they are (a weak model
     # took "sub/x.php" under "app/" for "./sub/x.php" and looped between the two folders).
-    items = tree(target, 300)
+    items = tree(target, 6000)
+    left = ""
+    if len(items) > 300:  # what lies on top first: 300 pictures of one folder hid package.json, and it was taken for missing (2026-12-26)
+        deep = sorted(range(len(items)), key=lambda n: items[n]["path"].count("/"))
+        keep = set(deep[:300])
+        cut = sorted({items[n]["path"].rpartition("/")[0] for n in deep[300:]}, key=lambda d: (d.count("/"), d))
+        left = f"\n{len(items) - 300}{'+' if len(items) >= 6000 else ''} more entries are not shown, in: {', '.join(base + d + '/' for d in cut[:12])}{' …' if len(cut) > 12 else ''} (list_dir with that path shows them)"
+        items = [x for n, x in enumerate(items) if n in keep]
     lines = [("📁 " if i["dir"] else "   ") + base + i["path"] for i in items]
-    return ToolResult(True, (f"{base or './'} (paths from the working folder)\n" + "\n".join(lines)) if lines else f"{base or './'} is empty")
+    return ToolResult(True, (f"{base or './'} (paths from the working folder)\n" + "\n".join(lines) + left) if lines else f"{base or './'} is empty")
 
 
 @tool("delete_file", '<tool name="delete_file" path="REL/PATH"></tool>',
-      "Delete one file (not a folder). It can be undone from the chat (Undo). Asks the user first, except in full "
+      "Delete one file (not a folder). To rename or change its type (.js to .ts) run mv OLD NEW instead. It can be undone from the chat (Undo). Asks the user first, except in full "
       "access, and in auto mode for a file this task made itself (a failed output, a temp file). The chat's .session "
       "folder cannot be deleted.",
       {"path": S("File path")}, required=("path",))
@@ -1197,7 +1312,8 @@ async def delete_file(ctx, args, body):
     target = _path(ctx, args["path"])
     op = {"tool": "delete_file", "path": str(target)}
     preview = lambda: change_preview("delete", _text_of(target), None, _rel(ctx, target)) if target.is_file() else None  # noqa: E731
-    if ".session" in target.parts:
+    from .task_scratch import holds
+    if ".session" in target.parts and not holds(ctx, target):
         return ToolResult(False, "The chat's .session folder is the app's own record; it cannot be deleted.")
     if not target.exists():
         # Gone already is what a delete wants ("not a file" sent a model looking for a problem, 2026-12-10); a file of

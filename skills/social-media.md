@@ -28,12 +28,13 @@ you showed. Reading (feed, comments, statistics) needs no approval.
 - Research the topic and the account's audience (research, web_search); write per platform:
   X 280 characters (thread when longer), Instagram caption + up to 30 hashtags, LinkedIn professional 1300
   characters, TikTok short hook + caption.
-- Visuals: use the graphics skill (1080x1080 / 1080x1350 Instagram, 1200x675 X, 1200x627 LinkedIn, 1080x1920
-  story/TikTok). Video: ffmpeg (scale, subtitles, cover frame).
+- Visuals: one picture (made with the graphics skill or given) to every platform's size in one step: `post_kit.py sizes <picture> <folder>
+  --for ig,ig45,story,x,li --focus auto`. The text: `post_kit.py text post.txt` counts it as each platform does (limit, the part
+  hidden behind "more", hashtags). Video: ffmpeg (scale, subtitles, cover frame).
 - Show the drafts (text + image paths) and a schedule table before publishing.
 
 ## 2. Publish: official API when the user gave a token, otherwise the browser
-| Platform | API (token from the user, kept in env vars) | Browser |
+| Platform | API (token from the user: Environment panel or a one-off script in `AIIQ_TASK_TEMP`) | Browser |
 |---|---|---|
 | X | API v2 `POST https://api.x.com/2/tweets` (OAuth 2.0 user token), media upload v2 | x.com/compose/post |
 | Instagram | Graph API: `/{ig-user-id}/media` then `/media_publish` (business/creator account + Facebook page) | instagram.com, "Create" |

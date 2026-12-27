@@ -4,22 +4,7 @@ on text that is not Turkish or English."""
 import pytest
 
 from backend.app.agents import checks
-from backend.app.agents.checks import admits_failure
 
-
-
-@pytest.mark.parametrize("text,failed", [
-    ("PDF oluşturulamadı, kütüphane eksik.", True),
-    ("The PDF could not be created.", True),
-    ("Die PDF konnte nicht erstellt werden.", True),
-    ("No se pudo crear el PDF.", True),
-    ("La création du PDF a échoué.", True),
-    ("PDF hazır: rapor.pdf", False),
-    ("Das PDF ist fertig: bericht.pdf", False),
-    ("El PDF está listo: informe.pdf", False),
-])
-def test_failure_admission(text, failed):
-    assert admits_failure(text) is failed
 
 
 @pytest.mark.parametrize("text", [

@@ -138,6 +138,20 @@ def wrote(ctx, path: Path | str, sha: str) -> None:
     _seen(ctx)[k] = sha
 
 
+def made_by_command(ctx, path: Path | str) -> bool:
+    """A file that came to the disk during this task and that no agent wrote: a project generator, an unpacked archive or a
+    script made it. Nothing of the user's can be lost by writing over it."""
+    if key(path) in VERSIONS or not getattr(ctx, "commands", None):
+        return False
+    try:
+        st = os.stat(path)
+    except OSError:
+        return False
+    # Windows: st_ctime is the birth (an unpacked file keeps an old change time); elsewhere st_birthtime where there is one
+    born = getattr(st, "st_birthtime", None) or (st.st_ctime if os.name == "nt" else max(st.st_ctime, st.st_mtime))
+    return born >= (getattr(ctx, "started", 0) or float("inf"))
+
+
 def stale_overwrite(ctx, path: Path | str) -> str:
     """'' when this agent may overwrite the whole file; otherwise why not: another agent of the same task (a team
     member, or the main agent while members work) wrote the file after this agent last saw it. Only files written through the tools are tracked (a file nobody wrote in this app

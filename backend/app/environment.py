@@ -380,12 +380,12 @@ Write in LANG. Markdown, at most about 25 short lines:
 - how to install, run, build and test it (exact commands from the manifest files)
 - conventions worth keeping (folders, code style, language of comments / UI) when they are visible
 Every rule is a "- " bullet. No preamble, no closing remark, no code fences around the whole answer."""
-DRAFT_TITLE = {"tr": "Proje kuralları", "en": "Project rules"}
 
 
 def draft_messages(path: Path, lang: str, current: str) -> list[dict]:
-    lang_name = {"tr": "Turkish", "en": "English"}.get(lang, lang)
-    sysmsg = DRAFT_PROMPT.replace("LANG", lang_name).replace("TITLE", DRAFT_TITLE.get(lang, DRAFT_TITLE["en"]))
+    from .agents.checks import LANG_NAMES
+    from .i18n import text
+    sysmsg = DRAFT_PROMPT.replace("LANG", LANG_NAMES.get(lang, lang)).replace("TITLE", text(lang, "ai_rules_title"))
     user = overview(path)
     if current.strip():
         user += "\n\n--- the current AIIQ.md (keep its rules, add what is missing) ---\n" + current[:3000]

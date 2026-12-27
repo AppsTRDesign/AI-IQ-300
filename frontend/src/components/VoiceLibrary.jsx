@@ -1,3 +1,4 @@
+import { Paged } from "./Pager";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Cloud, Copy, Cpu, Download, FileAudio, Globe2, Loader2, Mic, Pause, Play, Save, Search, Sparkles, Volume2 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
@@ -231,7 +232,7 @@ export function VoicePicker({ value, onChange, sample, height = "max-h-64", tone
       <div ref={box} className={`${height} overflow-y-auto overscroll-contain rounded-xl border border-line bg-bg`}>
         {!data && <div className="grid h-16 place-items-center text-[12px] text-muted"><Loader2 size={15} className="animate-spin" /></div>}
         {data && list.length === 0 && <div className="p-3 text-center text-[12px] text-muted">{t("vl_none")}</div>}
-        {list.map((v) => {
+        <Paged items={list} size={25} reset={`${q}|${gender}|${engine}|${installed}|${ownLang}`}>{(v) => {
           const on = cur.voice === v.id;
           const dl = inst[v.id];
           return (
@@ -259,7 +260,7 @@ export function VoicePicker({ value, onChange, sample, height = "max-h-64", tone
               ) : on ? <Check size={14} className="w-7 shrink-0 text-accent" /> : <span className="w-7 shrink-0" />}
             </div>
           );
-        })}
+        }}</Paged>
       </div>
       {tone ? <ToneSliders value={cur} onChange={onChange} presets={data?.presets} voice={cur.voice || auto} /> : rate && (
         <div className="flex items-center gap-2 text-[11.5px] text-muted">

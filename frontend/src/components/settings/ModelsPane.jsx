@@ -1,3 +1,4 @@
+import { canStop } from "../../lib/effort";
 import { useState } from "react";
 import { AlertTriangle, Cloud, Cpu, Loader2, RefreshCw, RotateCcw, Server } from "lucide-react";
 import { useStore, useT } from "../../lib/store";
@@ -7,7 +8,7 @@ import { errorText } from "../../lib/errors";
 import { Button } from "../ui";
 import { CapBadges } from "../Caps";
 import RangeField from "../RangeField";
-import { Advanced, Card, Col, Cols, Row, Segmented, ModelSelect } from "./parts";
+import { Advanced, Card, ModelSelect, Page, Row, Segmented } from "./parts";
 
 // Settings page: Models.
 const NO_CONF = {};
@@ -76,13 +77,14 @@ export default function Models() {
   // Both helpers work by themselves through the pool; a model chosen here comes first (2026-12-23, finding 372)
   const mm = s.multi_model || {}, local = !!useStore((x) => x.models[active.split(":")[0]]?.local);
   const pool = mm.enabled ? (mm.pool || []).map((e) => e.model || e).filter((m) => m && m !== active) : [];
-  const eyes = local ? [] : pool.filter((m) => st.modelCaps(m)?.vision), next = local || mm.auto_switch === false ? [] : pool;
+  // whoever has the eye icon looks: the pool's first, then every other cloud model that is switched on (as router.pool_eyes)
+  const all = useStore((x) => x.models), others = Object.entries(all).filter(([, p]) => !p.local).flatMap(([pid, p]) => p.models.filter((m) => m.vision).map((m) => `${pid}:${m.id}`));
+  const eyes = [...pool.filter((m) => st.modelCaps(m)?.vision), ...others.filter((m) => m !== active)], next = local || mm.auto_switch === false ? [] : pool;
   const backup = s.cloud_fallback ? s.fallback_model : "";
   const visionBad = trouble(s.vision_model), backupBad = trouble(backup);
   const blind = !visionBad && s.vision_model && st.modelCaps(s.vision_model)?.vision === false;
   return (
-    <Cols>
-      <Col>
+    <Page>
       <Card title={t("active_model")} desc={t("active_model_desc")}>
         <div className="space-y-3 px-4 py-4 @md:px-5">
           <ModelSelect value={active} onChange={(v) => st.selectModel(v)} />
@@ -90,6 +92,7 @@ export default function Models() {
         </div>
         <ProvidersLine />
       </Card>
+      <ModelProfiles active={active} />
       <Card title={t("helper_models")} desc={t("helper_models_desc")}>
         <Row stack label={t("vision_model")} desc={t("vision_model_desc")}>
           <ModelSelect value={s.vision_model} allowEmpty emptyLabel={t(eyes.length ? "helper_auto" : "helper_none")} vision noAgents onChange={(v) => st.updateSettings({ vision_model: v })} />
@@ -103,9 +106,7 @@ export default function Models() {
             : !backup && <Hint>{next.length ? t("helper_auto_backup", { n: next.length }) : t("helper_none_backup")}</Hint>}
         </Row>
       </Card>
-      </Col>
-      <Col><ModelProfiles active={active} /></Col>
-    </Cols>
+    </Page>
   );
 }
 
@@ -141,8 +142,8 @@ function ModelProfiles({ active }) {
   const levels = (caps?.efforts || []).filter((l) => l !== "off" && l !== "on");
   const think = p.thinking === "off" || p.effort === "off" ? "off" : levels.includes(p.effort) ? p.effort
     : p.thinking === "on" || p.effort === "on" ? "on" : "auto";
-  const thinkOptions = [auto, ...(agent ? [] : [{ id: "off", label: t("prof_off") }]),
-    ...(levels.length && think !== "on" ? [] : agent ? [] : [{ id: "on", label: t("prof_on") }]),
+  const thinkOptions = [auto, ...(agent || !canStop(caps) ? [] : [{ id: "off", label: t("prof_off") }]),
+    ...((levels.length && think !== "on") || agent ? [] : [{ id: "on", label: t("prof_on") }]),
     ...levels.map((l) => ({ id: l, label: t(`effort_${l}`) }))];
   const setThink = (v) => set(levels.includes(v) ? { thinking: null, effort: v } : { thinking: v, effort: null });
   const others = Object.keys(profiles).filter((m) => m !== model && Object.keys(profiles[m] || {}).length);

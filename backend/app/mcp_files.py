@@ -190,7 +190,8 @@ def picture(p: Path, limit: int) -> dict | None:
                 ".gif": "image/gif"}.get(p.suffix.lower())
         with Image.open(p) as im:
             if not (raw and mime and max(im.size) <= 2000):
-                im = im.convert("RGB")
+                from .tools.visual import on_paper
+                im = on_paper(im)[0]
                 for side, quality in ((1568, 82), (1200, 75), (800, 70)):
                     im.thumbnail((side, side))
                     buf = io.BytesIO()

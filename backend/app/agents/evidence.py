@@ -77,6 +77,14 @@ def _syntax_scope(command: str, cwd: str | None):
         return None
 
 
+def _linted(output: str, cwd: str) -> tuple[frozenset, frozenset] | None:
+    """(files that parse, files that do not) as `php -l` says it, None when it is not such an output."""
+    good, bad = ([m.strip() for m in re.findall(rx, output or "", re.M)] for rx in (
+        r"^No syntax errors detected in (.+?)\s*$", r"^Errors parsing (.+?)\s*$"))
+    full = lambda names: frozenset((Path(cwd) / n).absolute().as_posix() for n in names)  # noqa: E731
+    return (full(good), full(bad)) if good or bad else None
+
+
 def _file_version(path: Path) -> tuple | None:
     try:
         stat = path.stat()
@@ -192,7 +200,14 @@ _NOT_A_RUN = re.compile(
     r"(?:^|\s)(?:--version|-V|--help|-h)\s*$", re.I)
 
 
+def _plain(command: str) -> str:
+    """The program's name without the ending Windows gives it: `D:\\flutter\\bin\\flutter.bat test` was not seen as a test
+    run, so its failure stayed open after the same tests had passed and a finished app read "Not finished" (2026-12-25)."""
+    return re.sub(r"\.(?:exe|bat|cmd)\b[\"']?(?=\s|$)", "", command or "", flags=re.I)
+
+
 def runner_of(command: str) -> str | None:
+    command = _plain(command)
     parts = [p for line in (command or "").splitlines() for p in _SEP.split(line)
              if p.strip() and not _NOT_A_RUN.search(p)]
     for name, rx in _RUNNER_RX:
@@ -207,7 +222,7 @@ def is_check(command: str) -> bool:
 
 def _targets(command: str, runner: str) -> frozenset:
     """The paths / test ids a check was limited to (empty = the runner's whole suite)."""
-    part = next((p for p in _SEP.split(command or "") if dict(_RUNNER_RX)[runner].search(p)), command or "")
+    part = next((p for p in _SEP.split(_plain(command)) if dict(_RUNNER_RX)[runner].search(p)), command or "")
     out = set()
     for tok in part.split()[1:]:
         tok = tok.strip("\"'")
@@ -244,6 +259,7 @@ class Check:
     checked_file: Path | None = None
     version: tuple | None = None
     proofs: list = field(default_factory=list)
+    cwd: str = ""
 
 
 # File kinds no test, type checker or linter run reads: changing them after a passing check does not make it STALE
@@ -271,7 +287,21 @@ class Evidence:
         # unittest reports on stderr: "[stderr] Ran 37 tests" was not read as a report, and 37 passing tests came back as
         # "NOT a passing test run" - the model ran them three more times and wrote its own runner (EVREN, 2026-12-22)
         output = re.sub(r"^\[stderr\] ", "", output or "", flags=re.M)
+        # the app's own line above the output says "state=failed": with a typo in a `php -r` line that was read as a failed
+        # test, and a finished site's answer began with "Not finished" (2026-12-24)
+        output = re.sub(r"\Aexit_code=\S* state=\w+[ \t]*", "", output)
         scoped = _syntax_scope(command, cwd)
+        if not scoped and not proofs and cwd and (said := _linted(output, cwd)):
+            # `php -l a.php && php -l b.php`: each file has its own verdict in the output. Read as one check of the first
+            # file, a page that was repaired and passed stayed "failing" and the finished answer began with "Not
+            # finished" (120B, 2026-12-24).
+            c = None
+            for good, files in ((True, said[0]), (False, said[1])):
+                if files:
+                    c = Check(command.strip()[:300], "php-lint", files, PASSED if good else FAILED, good,
+                              (output or "")[-1500:], changes)
+                    self.checks.append(c)
+            return c
         proofs = [p for p in proofs or [] if not p.get("unchanged_only")]  # see task_proof.finish
         if proofs:
             selected = [p for p in proofs if p["stage"] in ("unit", "device")]
@@ -297,7 +327,7 @@ class Evidence:
         note = ""
         if ok and not proofs and not scoped and (why := no_test_shown(runner, output)):
             state, note = BLOCKED, why
-        c = Check(command.strip()[:300], runner, targets, state, ok, (output or "")[-1500:], changes, note=note)
+        c = Check(command.strip()[:300], runner, targets, state, ok, (output or "")[-1500:], changes, note=note, cwd=str(cwd or ""))
         if scoped and not proofs:
             c.checked_file, c.version = file, _file_version(file)
         self.checks.append(c)
@@ -310,6 +340,8 @@ class Evidence:
         for i, c in enumerate(self.checks):
             if c.state != FAILED:
                 continue
+            if c.runner == "php-lint" and c.targets and all(Path(t).is_absolute() and not Path(t).exists() for t in c.targets):
+                continue  # a trial copy that was deleted again
             later = self.checks[i + 1:]
             if any(same_family(x.runner, c.runner) and x.state == PASSED and _covers(x.targets, c.targets) for x in later):
                 continue
@@ -355,6 +387,23 @@ class Evidence:
         if states == {BLOCKED}:
             return BLOCKED
         return PASSED
+
+    def to_repeat(self, changes: int) -> tuple[str, str] | None:
+        """(command, folder) of the newest failed check whose code was changed since: nobody has looked whether the repair
+        worked. Only up to the check itself, not the build or copy chained behind it."""
+        for c in reversed(self.open_failures()):
+            line = c.command
+            if changes <= c.changes or not c.cwd or "\n" in line or len(line) >= 300 or c.runner not in dict(_RUNNER_RX):
+                continue
+            if self.changed is not None and not any(affects_checks(p) for p in self.changed[c.changes:changes]):
+                continue
+            rx, at = dict(_RUNNER_RX)[c.runner], 0
+            for m in [*re.finditer(r"\s*(?:&&|\|\||;)\s*", line), None]:
+                end = m.start() if m else len(line)
+                if rx.search(_plain(line[at:end])):
+                    return line[:end], c.cwd
+                at = m.end() if m else end
+        return None
 
     def failure_text(self) -> str:
         """The open failures as the engine's 'unresolved' text (empty when none)."""

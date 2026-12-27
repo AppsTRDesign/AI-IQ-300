@@ -30,7 +30,8 @@ def test_same_read_is_refused_only_while_its_result_is_whole(tmp_path, quiet):
     (tmp_path / "style.css").write_text("a { color: red }\n", encoding="utf-8")
     run, c = Run(id="r", session={"id": "s"}), ctx(tmp_path)
     assert "color: red" in once(run, c, "read_file", {"path": "style.css"}).output
-    assert not once(run, c, "read_file", {"path": "style.css"}).ok  # nothing changed, result still in history
+    again = once(run, c, "read_file", {"path": "style.css"})
+    assert again.ok and "color: red" not in again.output  # nothing changed, result still in history: no fault, only not sent twice
     run.ctx_epoch += 1  # the history was trimmed / summarized: the earlier text is gone
     res = once(run, c, "read_file", {"path": "style.css"})
     assert res.ok and "color: red" in res.output

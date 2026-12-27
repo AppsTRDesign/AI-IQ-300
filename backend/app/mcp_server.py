@@ -24,6 +24,7 @@ from collections import deque
 from pathlib import Path
 
 from . import mcp_icons, mcp_live, mcp_prefs, mcp_spaces, mcp_view
+from .agents.prompts import BUILD
 from .config import DATA_DIR, get_secret, load_settings, redact, save_settings, set_secret
 from .events import bus
 
@@ -35,14 +36,14 @@ ACCESS = ("read", "auto", "full")
 # Looking up only: nothing on disk or elsewhere changes
 READ_TOOLS = {"show_progress", "task_result", "open_folder", "send_file", "health_check", "app_settings", "list_models", "model_performance", "read_file", "read_document", "list_dir", "search_code", "symbols", "impact", "web_search", "fetch_url",
               "research", "system_info", "hardware_info", "software_info", "mobile_info", "recall", "inspect_media",
-              "mcp_search", "places"}
+              "mcp_search", "places", "use_skill"}
 # Hand work to models, which then use this connection's tools themselves. At the read level too: they get READ_TOOLS.
 ASKING = {"ask_model", "ask_models", "team"}
 CARD_TOOLS = ASKING | {"external_agent"}  # models at work for a while: the user always gets to see them
 LOOKS = READ_TOOLS | {"remember", "process", "stop", "mcp"}  # one of these alone is no task to follow on a card
 # Tools that work only inside one of the app's own chat tasks (its task list, its tool groups, its browser hand-over to
 # the user), or that would let a caller reach other MCP servers' secrets-backed tools blindly
-NEEDS_TASK = {"need_tools", "todo", "browser_handoff", "use_skill", "save_catalog", "mcp_add",
+NEEDS_TASK = {"need_tools", "todo", "browser_handoff", "save_catalog", "mcp_add",
               "my_location"}  # the user's location is never handed to an outside program
 
 # Tool groups as Settings > MCP shows them (and the MCP annotations clients use to judge a call)
@@ -50,14 +51,14 @@ GROUPS = {
     "files": ["read_file", "write_file", "edit_file", "delete_file", "list_dir", "search_code", "symbols", "impact",
               "read_document", "send_file", "open_folder", "show_progress", "task_result"],
     "commands": ["run", "start", "stop", "process"],
-    "web": ["web_search", "fetch_url", "research", "places", "browser_check", "web_screenshot", "stock_photo"],
+    "web": ["web_search", "fetch_url", "research", "places", "browser_check", "web_screenshot", "look_over", "stock_photo"],
     "browser": [],  # every browser_* tool
     "documents": ["make_doc", "doc_template", "render_diagram"],
     "media": ["inspect_media", "generate_image", "edit_video", "animate_image", "generate_video", "speech_to_text",
               "text_to_speech"],
     "system": ["app_settings", "health_check", "system_info", "hardware_info", "software_info", "mobile_info", "mobile_env", "wsl_env"],
     "agents": ["list_models", "model_performance", "ask_model", "ask_models", "team", "external_agent"],
-    "memory": ["remember", "recall"],
+    "memory": ["remember", "recall", "use_skill"],
     "mcp": ["mcp", "mcp_search"],
 }
 DESTRUCTIVE = {"external_agent", "delete_file", "run", "start", "stop", "process", "edit_video", "wsl_env", "mobile_env"}
@@ -209,7 +210,7 @@ def tool_names(access: str | None = None) -> list[str]:
     access = access or cfg()["access"]
     names = [n for n in agent_bridge.offered() if n not in NEEDS_TASK]
     names = [n for n in names if n in READ_TOOLS | ASKING] if access == "read" else names
-    return names + list(OWN_TOOLS)  # this server's own tools
+    return [n for n in names if n not in OWN_TOOLS] + list(OWN_TOOLS)  # this server's own tools, each once (look_over is also an app tool: finding 1427)
 
 
 def grant(access: str) -> frozenset:
@@ -217,6 +218,12 @@ def grant(access: str) -> frozenset:
     asking models that ask models would never end) and those that serve the program itself."""
     from .tools.registry import TOOLS
     return frozenset(n for n in tool_names(access) if n in TOOLS and n not in ASKING)
+
+
+def _skills_note() -> str:
+    """An outside program has no app prompt with the list of skills: the tool's own description carries it."""
+    from .agents import catalog
+    return "\nThe skills now:\n" + "\n".join(f"- {x}" for x in catalog.skill_list(width=80))
 
 
 def _pool_note() -> str:
@@ -296,6 +303,17 @@ OWN_TOOLS = {
                       "description": "Files, relative to the conversation's folder; a folder is sent as one .zip"},
             "folder": _FOLDER}, "required": ["paths"]},
         "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
+    "look_over": {
+        "name": "look_over", "title": "Look over pages and screens",
+        "description": "Call it before you hand over a web site or an Android app you made or changed in the conversation's folder. The app "
+                       "opens every page the site links to in a real browser on a copy (a computer, a tablet, a phone), sends its forms once, or goes "
+                       "through every screen of the built APK on the running emulator; with see=true a model that sees also judges the pictures. You get the "
+                       "errors with file and line, what is measured wrong on the pages, what looks wrong with the change it needs, and the pictures. Put all of that right in one go, that is the last revision.",
+        "inputSchema": {"type": "object", "properties": {
+            "goal": {"type": "string", "description": "What the site or app is for and what the user asked for, in a few sentences"},
+            "see": {"type": "string", "enum": ["true", "false"], "description": "true: a model that sees also judges the pictures (slower)"},
+            "folder": _FOLDER}, "required": ["goal"]},
+        "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False}},
     "model_performance": {
         "name": "model_performance", "title": "Model performance",
         "description": "How well each model and coding agent of this computer has really worked, measured by the app: a grade per kind "
@@ -326,6 +344,8 @@ OWN_TOOLS = {
                 "task": {"type": "string", "description": "The complete part: goal, file paths, what to answer or make"},
                 "model": {"type": "string", "description": "A model (id or words of it); empty = chosen by need"},
                 "need": {"type": "string", "enum": ["code", "reasoning", "fast", "vision", "long_context", "writing"]},
+                "effort": {"type": "string", "enum": ["off", "low", "medium", "high", "xhigh", "max"],
+                           "description": "How long it may think. Only when the user asks for it; empty = the level set for the model"},
                 "kind": {"type": "string", "description": "The kind of work, kept in the model's per-kind record",
                          "enum": ["code", "tests", "review", "research", "analysis", "writing", "translation", "other"]}},
                 "required": ["task"]}},
@@ -346,9 +366,12 @@ DESCRIPTIONS = {
                  "the user names one; empty = the most available pool model for the need.",
     "team": CARD_FIRST + "A team of 1-6 models on one job, in the same folder: each part is done by its own agent, with the same tools and "
             "the same access as you here (web, files, commands, browser, documents); they can message each other. Parts "
-            "run at the same time and must touch different files; a part that needs another part's result names it in after, starts "
-            "the moment that part is done and receives its report and files. Give each part a complete task with exact file "
-            "names, and its kind of work. agent: who does it (a model id or words of it, codex, claude or agy); empty = the free "
+            "run at the same time and every file has one owner: before anybody starts, list in each part's files what it writes, what each "
+            "file gives to the others (functions with parameters and result, tables, ids) and which files it uses; [] for a part that writes "
+            "none. The app settles what is missing, hands every member its own files with their links and keeps the others out "
+            "of them. Nobody waits for common files: gives says what they will hold. after is only for a real result (tests of finished pages): "
+            "that part starts the moment the other is done and receives its report and files. Give each part a complete task "
+            "and its kind of work. agent: who does it (a model id or words of it, codex, claude or agy); empty = the free "
             "pool model with the best record for the kind. "
             "You get every report with the model that wrote it. For separate questions without teamwork: ask_models.",
 }
@@ -491,7 +514,7 @@ async def ask_models(ctx, arguments: dict) -> tuple[bool, str, str]:
     t0 = time.monotonic()
 
     # a model that was not named by the caller and fails hands its part to the next free one by itself
-    results = await run_alone(ctx, [{"task": str(p["task"]), "title": str(p.get("title") or f"#{i + 1}"), "model": chosen[i],
+    results = await run_alone(ctx, [{"task": str(p["task"]), "title": str(p.get("title") or f"#{i + 1}"), "model": chosen[i], "effort": str(p.get("effort") or ""),
                                      "only": bool(str(p.get("model") or "").strip()), "need": p.get("need") or None,
                                      "kind": str(p.get("kind") or "")} for i, p in enumerate(parts)])
     out, used = [], []
@@ -640,12 +663,12 @@ def schemas(access: str | None = None, cards: bool = False, own_card: bool = Fal
             **props["template"], "description": _template_note()}}}
     # the title is what the program shows the user, so it is in their language
     out = [{"name": s["name"], "title": mcp_live.label(s["name"]),
-             "description": DESCRIPTIONS.get(s["name"], s["description"]) + (_pool_note() if s["name"] in ASKING else ""),
+             "description": DESCRIPTIONS.get(s["name"], s["description"]) + (_pool_note() if s["name"] in ASKING else _skills_note() if s["name"] == "use_skill" else ""),
              "inputSchema": _lean({"type": "object", **{k: v for k, v in params(s).items() if k != "type"}}),
              "annotations": {"readOnlyHint": s["name"] in READ_TOOLS or (reading and s["name"] in ASKING),
                              "destructiveHint": s["name"] in DESTRUCTIVE or (not reading and s["name"] in ASKING),
                              "openWorldHint": s["name"] in OPEN_WORLD}}
-            for s in tool_schemas(set(tool_names(access)))] + [
+            for s in tool_schemas(set(tool_names(access)) - set(OWN_TOOLS))] + [  # look_over is both: listed twice, a client saw two tools of one name (finding 1427)
                 {**OWN_TOOLS[n], "title": mcp_live.label(n), **({"annotations": {
                     "readOnlyHint": reading, "destructiveHint": not reading, "openWorldHint": True}} if n in ASKING else {})}
                 for n in tool_names(access) if n in OWN_TOOLS]
@@ -752,14 +775,13 @@ def _self_card(name: str, args: dict, session: str, via: str) -> dict:
 async def gate(name: str, session: str, via: str) -> str:
     """Work that the user cannot see does not start: '' or what the program has to do first. One quick look-up needs no card,
     a second step, a model at work and everything that makes or changes something does. The same for every program, here and
-    over the internet. After two refusals in a row the call goes through and the server opens the card itself ("open"), so
-    that no program is stuck."""
+    over the internet. It is said once in a conversation; from then on the server opens the card itself ("open"): a program
+    that never opens one had two of three calls refused, again and again (2026-12-26)."""
     own = _sessions.get(session) or {}
     if not own.get("client") or own.get("inner") and mcp_live.asking() or name in mcp_live.QUIET | {"send_file", "remember", "recall", "list_models", "model_performance"}:
         return ""
     for wait in (0.8, 0, None):  # show_progress may have been sent together with this call
         if mcp_live.covered(session) or name in LOOKS and not mcp_live.begun(session):
-            own["held"] = 0
             return ""
         if wait is not None:
             await asyncio.sleep(wait)
@@ -767,8 +789,7 @@ async def gate(name: str, session: str, via: str) -> str:
     if now - own.get("held_at", -9) > 0.5:  # several calls sent together are told once, not three times
         own["held"] = own.get("held", 0) + 1
     own["held_at"] = now
-    if own["held"] > 2:
-        own["held"] = 0
+    if own["held"] > 1:
         return "open"
     return ("NOT RUN YET. The user follows all work on a live card, and none is open. Call show_progress with a short title now (a "
             "tool of this same connection, called like this one, not through mcp; when your program loads tools on demand, search "
@@ -878,10 +899,11 @@ async def _wait(job: dict, jid: str = "") -> dict:
     if done:
         return _text("Cancelled.", False) if task.cancelled() else task.result()
     if not jid:
-        for k in [k for k, v in _late.items() if v["task"].done() and time.time() - v["at"] > 7200]:
+        for k in [k for k, v in _late.items() if v["task"].done() and time.time() - v.get("done_at", v["at"]) > 7200]:
             _late.pop(k)
         jid = secrets.token_hex(8)
         _late[jid] = job
+        task.add_done_callback(lambda _t: job.__setitem__("done_at", time.time()))  # kept for two hours from its end, not from its start
     return _text(f"{job['name']} is still working after {int(time.time() - job['at'])} seconds and goes on. Call "
                  f"task_result with id=\"{jid}\" for its answer. Do not start the same work again.")
 
@@ -1023,7 +1045,9 @@ async def _handle(msg, session_id: str = "", access: str | None = None, via: str
         if name in CARD_TOOLS and session_id in _sessions and mcp_spaces.carded(session_id):
             card = _self_card(name, args, session_id, via)
         elif (held := await gate(name, session_id, via)) == "open":
-            opened = _self_card(name, args, session_id, via)["aiiq/live"]["url"]
+            folder = (mcp_spaces.bound(session_id) or "").rsplit("/", 1)[-1]
+            tok = mcp_live.open_live(redact(str(args.get("title") or folder or mcp_live.label(name)))[:80], "", session_id)  # the card of the whole work, not of this call alone
+            opened = f"{base}/live/{tok}" if (base := card_base(via)) else ""
         elif held:
             return _ok(rid, _text(held))
         cancel = asyncio.Event()
@@ -1080,7 +1104,8 @@ def _folder_text(root: Path, svc: str, here: Path, opened: bool) -> str:
         items = sorted((p for p in here.iterdir() if not p.name.startswith(".")), key=lambda p: (p.is_file(), p.name.lower()))
         return (f"Folder of this conversation: {here}\nFile tools and commands work here now. If a later answer names "
                 f"another folder, give folder=\"{here.name}\"." + _place_hint(here) + "\n"
-                + ("Empty." if not items else "In it: " + ", ".join(p.name + ("/" if p.is_dir() else "") for p in items[:60])))
+                + ("Empty." if not items else "In it: " + ", ".join(p.name + ("/" if p.is_dir() else "") for p in items[:60]))
+                + "\n\n" + BUILD + "\nIn step 5 the app opens the pages for you when you call look_over, once.")
     return (("There is no folder with that name. " if opened else "") +
             ("Folders of earlier conversations (newest first):\n" + "\n".join(
                 f"- {r['name']} ({r['files']} files, {time.strftime('%Y-%m-%d %H:%M', time.localtime(r['mtime']))})" for r in rows[:40])
@@ -1156,7 +1181,6 @@ async def call(name: str, arguments: dict, client: str = "", access: str | None 
     from .agents.tooling import path_alias
     from .config import ui_lang
     from .tools.registry import (
-        TOOLS,
         ToolContext,
         ToolResult,
         clip,
@@ -1189,8 +1213,11 @@ async def call(name: str, arguments: dict, client: str = "", access: str | None 
     where = here.relative_to(root).as_posix() if here != root else ""
     step = mcp_live.begin(name, redact(mcp_live.target(name, arguments)), where, session, client_label(client) if client else "")
     # the models at work inside this call (team.py) report here: the live card shows what each of them does
-    ctx.step_id, ctx.live = step["id"], lambda _k, _t, _s, data, sid=None: step.update(
-        sub=data.get("members") or [], talk=data.get("messages") or [], jobs=data.get("tasks") or []) or sid or ""
+    def live(_kind, _title, _status, data, sid=None) -> str:
+        step.update(sub=data.get("members") or [], talk=data.get("messages") or [], jobs=data.get("tasks") or [])
+        mcp_live.tell(session)
+        return sid or ""
+    ctx.step_id, ctx.live = step["id"], live
     # what each model does, finds and writes, for its own place on the live card
     ctx.web_fn = report = lambda tool, a, r=None, **kw: mcp_live.note(step, ctx.root, tool, a, r, **kw)
     ctx.job_fn = lambda info: step.update(job=info)  # a coding agent that goes on after this call (external_agent wait=false)
@@ -1211,6 +1238,8 @@ async def call(name: str, arguments: dict, client: str = "", access: str | None 
             text = "Give paths=[...]." if not want else ("Not found: " + ", ".join(gone) + "\n" if gone else "")
         elif name == "ask_models":
             ok, text, used = await ask_models(ctx, arguments)
+        elif name == "look_over":
+            ok, text, files = await _look_over(ctx, str(arguments.get("goal") or ""), str(arguments.get("see", "true")).lower() not in ("false", "0", "no"))
         elif name == "model_performance":
             from .llm import modelstats
             kind = str(arguments.get("kind") or "").strip().lower()
@@ -1218,7 +1247,8 @@ async def call(name: str, arguments: dict, client: str = "", access: str | None 
         else:
             args, body = split_args(name, path_alias(name, arguments))
             issue = invalid_call(name, args, body)
-            res = ToolResult(False, issue) if issue else await TOOLS[name].fn(ctx, args, body)
+            from .tools.servers import reaching
+            res = ToolResult(False, issue) if issue else await reaching(name)(ctx, args, body)
             report(name, arguments, res)
             ok, text, used = res.ok, res.output or "", str((res.data or {}).get("model") or "")
             files = await asyncio.to_thread(_made, name, ctx, res, since)
@@ -1276,6 +1306,12 @@ async def call(name: str, arguments: dict, client: str = "", access: str | None 
         row["why"] = (text[-600:] if name in ("run", "start") else text[:600]).strip()
     _log(row)
     return ok, (text.rstrip() + "\n\n" + sent).strip() if sent else text, ms
+
+
+async def _look_over(ctx, goal: str, see: bool = True) -> tuple[bool, str, list[Path]]:
+    """The pages or screens of the folder's project as a visitor sees them (tools/look_tools.py, the same look as in the app's own tasks)."""
+    from .tools import look_tools
+    return await look_tools.over(ctx, goal, see, ctx.session_dir / "look")
 
 
 def set_config(enabled: bool | None = None, access: str | None = None, root: str | None = None) -> dict:

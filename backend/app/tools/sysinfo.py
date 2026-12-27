@@ -303,8 +303,16 @@ def _mobile_summary(fields=None) -> dict | str:
         result["gradle"] = gradle
     if "jdk" in wanted:
         result["jdk"] = str(jh) if jh else None
+    if "flutter" in wanted:
+        result["flutter"] = mobile.flutter_bin()
+    if "tool_paths" in wanted:  # set in every run command
+        from .. import tool_homes
+        result["tool_paths"] = {k: v for k, v in tool_homes.homes().items()
+                                if any(x in k for x in ("ANDROID", "ADB", "EMULATOR", "MANAGER", "JAVA", "GRADLE", "FLUTTER", "MAESTRO", "KOTLIN"))}
+    if root and not root.is_dir():
+        result["missing"] = mobile.SETUP_HINT
     if "maestro" in wanted:
-        result["maestro"] = (Path.home() / ".maestro" / "bin").is_dir()
+        result["maestro"] = (mobile.maestro_home() / "bin").is_dir()
     if "kotlin" in wanted:
         lv = mobile.primary_level(root) if root and root.is_dir() else mobile.API
         c = mobile.COMPAT.get(lv or mobile.API, mobile.COMPAT[mobile.API])
@@ -351,6 +359,13 @@ def environment(work_root=None, mobile: bool = True, query: str = "", fields=Non
         env["shells"] = host.get("shells") or {}
     if "cli_tools_on_path" in wanted:
         env["cli_tools_on_path"] = host.get("tools") or {}
+    if "tool_paths" in wanted:
+        try:
+            from .. import tool_homes
+            env["tool_paths"] = {**tool_homes.homes(), "note": "variables set in every run command (and in the user's own environment): "
+                                 "the app's tools, apart from any other Java, SDK or Gradle on this computer"}
+        except Exception:  # noqa: BLE001 - optional
+            pass
     if "app_toolchain" in wanted:
         try:  # 2026-12-15: the JDK 21 setup installs lives in the app's data folder, so only the system's Java 8 showed
             # and a model reported "Java 1.8" although every run command gets the app's JDK
@@ -363,8 +378,12 @@ def environment(work_root=None, mobile: bool = True, query: str = "", fields=Non
                     "system's java has no javac). The system PATH's java may be an older runtime.")}}
                 if g := _mob.gradle_bin():
                     env["app_toolchain"]["gradle"] = {"path": str(g)}
+                if fl := _mob.flutter_bin():
+                    env["app_toolchain"]["flutter"] = {"path": str(fl), "note": "on the PATH of every run command"}
                 if _mob.sdk_root().is_dir():
                     env["app_toolchain"]["android_sdk"] = {"path": str(_mob.sdk_root())}
+                else:
+                    env["app_toolchain"]["android_sdk"] = _mob.SETUP_HINT
         except Exception:  # noqa: BLE001 - optional
             pass
     # The whole package list (~6K characters) and every MCP tool went to the model on every call (P2-14,
@@ -431,12 +450,15 @@ def environment(work_root=None, mobile: bool = True, query: str = "", fields=Non
                         "never read a repository file by file",
             "read_one_file": "fetch_url https://raw.githubusercontent.com/<owner>/<repo>/<branch>/<path>"}
     if wanted & {"skills", "agents"}:
+        from .. import skillpacks
         from ..agents import catalog
         for key, get in (("skills", catalog.skills), ("agents", catalog.agents)):
             if key in wanted:
                 try:
                     items = get()
                     env[key] = {k: v.get("title", "") for k, v in items.items()} if query else ", ".join(items)
+                    if key == "skills" and (packs := skillpacks.lines(short=True)):
+                        env["skill_packs"] = ", ".join(packs) + " (use_skill NAME lists the parts of one)"
                 except Exception:  # noqa: BLE001 - optional
                     pass
     if "commands" in wanted:

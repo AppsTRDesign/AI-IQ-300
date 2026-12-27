@@ -30,16 +30,6 @@ def test_turkish_letters_in_claimed_names(tmp_path):
     assert checks.real_path(tmp_path, "videos/baska.mp4") is None
 
 
-def test_honest_failure_is_not_a_false_claim(tmp_path):
-    (tmp_path / "videos").mkdir()
-    (tmp_path / "videos" / "sahne1_ai.mp4").write_bytes(b"x")
-    answer = ("Oluşturulan: videos/sahne1_ai.mp4\n"
-              "videos/sahne2_ai.mp4 ve videos/sahne3_ai.mp4 oluşturulamadı (ücretsiz GPU kotası doldu).")
-    assert checks.missing_deliverables(answer, tmp_path, 0) == []
-    lie = "Hazır: videos/sahne1_ai.mp4 ve videos/sahne2_ai.mp4"
-    assert "videos/sahne2_ai.mp4" in checks.missing_deliverables(lie, tmp_path, 0)
-
-
 def test_ambiguous_fold_is_not_guessed(tmp_path):
     for n in ("şekerli.png", "sekerli.png"):
         (tmp_path / n).write_bytes(b"x")

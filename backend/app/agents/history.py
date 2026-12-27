@@ -20,7 +20,7 @@ from .stream_parser import attrs
 from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, SCREENSHOT_RULE, ENV_SECTION, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import error_playbook, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, CORE_TOOLS, GROUP_TOOLS, GROUPED, FENCE, CMD_START, FILE_NAME, ANNOUNCE, PROMISE, is_promise, is_announcement, ACTION_ECHO, CLAIMED_FILE, _shown_files, missing_deliverables, FOREIGN_SCRIPT, LATIN_LANGS, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .checks import error_playbook, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, CORE_TOOLS, GROUP_TOOLS, GROUPED, FENCE, CMD_START, FILE_NAME, ACTION_ECHO, CLAIMED_FILE, FOREIGN_SCRIPT, LATIN_LANGS, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 from .learning import _shown_tokens, real_size  # noqa: F401
 from .runstate import ACTION_KINDS  # noqa: F401
 
@@ -37,12 +37,13 @@ def _short(text: str, head: int, tail: int, what: str) -> str:
            f"your work so far does not have]\n{text[-tail:] if tail else ''}"
 
 
-def _gone_body(text: str) -> str:
+def _gone_body(text: str, path: str = "") -> str:
     """An old file body in the model's own earlier tool call. It used to keep its first 300 characters followed by the
     shortening note, and the model copied that shape into NEW files (real code, then the note): minutes of writing
     refused four times in one task. The whole body becomes one line that looks like no file at all, so there is no
     'content + note' pattern left to imitate (and a copied line is refused in a second)."""
-    return f"{OLD_STEP_MARK}: file body ({len(text)} characters) is on disk, not repeated here - read_file it if needed]"
+    return (f"{OLD_STEP_MARK}: file body ({len(text)} characters) is on disk, not repeated here - read_file it before you say "
+            f"what is in it{outline(path, text) if path else ''}]")
 
 
 READ_TOOLS = {"read_file", "read_document"}
@@ -121,6 +122,41 @@ class _Kept(set):
     superseded: set = set()
 
 
+_WRITE_TAG = re.compile(r'<tool name="(?:write_file|make_doc)"([^>]*)>((?:(?!</tool>).){1500,})</tool>', re.S)
+
+
+def _kept_writes(messages: list[dict], first: int, budget: int) -> set:
+    """Which files the model wrote stay whole when older steps are shortened: the newest whole body of each file, newest
+    first, up to `budget` characters, as (message, call id or position). Their bodies used to go first, at 6% of a 1M
+    window: asked whether its pages load their style sheet, 120B answered yes from the outline of a header.php it had
+    written itself without one (2026-12-24)."""
+    keep, seen, used = set(), set(), 0
+    if budget <= 0:
+        return keep
+    for i in range(len(messages) - 1, first - 1, -1):
+        m = messages[i]
+        for n, c in reversed(list(enumerate(m.get("tool_calls") or []))):
+            a = c.get("arguments")
+            if c.get("name") not in ("write_file", "make_doc") or not isinstance(a, dict) or not a.get("path"):
+                continue
+            size = sum(len(a[k]) for k in ("content", "body") if isinstance(a.get(k), str))
+            if (p := _pkey(a["path"])) in seen or used + size > budget:
+                continue
+            seen.add(p)
+            used += size
+            keep.add((i, n))
+        text = m.get("content")
+        if m.get("role") == "assistant" and isinstance(text, str) and "<tool" in text:
+            for n, t in reversed(list(enumerate(_WRITE_TAG.finditer(text)))):
+                p = _pkey(attrs(t.group(1)).get("path"))
+                if not p or p in seen or used + len(t.group(2)) > budget:
+                    continue
+                seen.add(p)
+                used += len(t.group(2))
+                keep.add((i, f"t{n}"))
+    return keep
+
+
 LOOKUP_TOOLS = {"read_file", "read_document", "list_dir", "search_code", "fetch_url", "use_skill", "web_search",
                 "research"}  # results the model may need to get again once they were shortened
 
@@ -146,7 +182,8 @@ def drop_file_copy(body: str) -> str:
 SHRINK_BATCH = 8  # cloud: the shortening window moves in steps of this many messages (see shrink_old_steps)
 
 
-def shrink_old_steps(messages: list[dict], first: int, keep_reads: int = 0, memo: dict | None = None) -> int:
+def shrink_old_steps(messages: list[dict], first: int, keep_reads: int = 0, memo: dict | None = None,
+                     keep_writes: int = 0) -> int:
     """Every turn sends the whole task again, so each finished step made all later turns longer: whole files the
     model wrote (in its tool calls) and long tool outputs, read again on every call (19K -> 34K tokens in one task,
     minutes before the first token, dropped connections). Older steps keep their beginning and end; the last
@@ -166,6 +203,7 @@ def shrink_old_steps(messages: list[dict], first: int, keep_reads: int = 0, memo
             return 0
         memo["end"] = end
     kept = _kept_reads(messages, first, keep_reads)
+    mine = _kept_writes(messages, first, keep_writes)
     lost = 0
     # How much of an old tool output stays: 1.1K characters on a small window, up to 16K on a large one (a 1M window
     # cut system_info to 1.1K; the model then thought it had "invented" the values and ran everything again).
@@ -225,23 +263,27 @@ def shrink_old_steps(messages: list[dict], first: int, keep_reads: int = 0, memo
                     lost += m.get("name") in LOOKUP_TOOLS and (i, None) not in kept.superseded
             elif m.get("role") == "assistant":
                 # tag protocol: file contents inside <tool name="write_file" ...>...</tool>
+                spots = {t.start(): (i, f"t{n}") for n, t in enumerate(_WRITE_TAG.finditer(content))}
                 m["content"] = re.sub(
                     r'(<tool name="(?:write_file|make_doc|edit_file)"[^>]*>)(.{1500,}?)(</tool>)',
-                    lambda x: x.group(1) + _gone_body(x.group(2)) + x.group(3),
+                    lambda x: x.group(0) if spots.get(x.start()) in mine else x.group(1) + _gone_body(
+                        x.group(2), attrs(x.group(1)[5:-1]).get("path", "")) + x.group(3),
                     content, flags=re.S)
-        for c in m.get("tool_calls") or []:
+        for n, c in enumerate(m.get("tool_calls") or []):
             args = c.get("arguments")
+            if (i, n) in mine:
+                continue
             if c.get("name") in ("write_file", "make_doc", "edit_file", "append_file") and isinstance(args, dict):
                 for k in ("content", "body", "new", "new_string", "text"):
                     v = args.get(k)
                     if isinstance(v, str) and len(v) > 1500 and OLD_STEP_MARK not in v:
-                        c["arguments"] = {**args, k: _gone_body(v)}
+                        c["arguments"] = {**args, k: _gone_body(v, str(args.get("path") or ""))}
                         args = c["arguments"]
     return lost
 
 
 TRAIL_MIN_WINDOW = 400_000  # models with at least this window get the earlier tasks' tool traffic back
-TRAIL_WHOLE_CHARS = 200_000  # tool traffic of all kept tasks up to this size stays word for word (~55K tokens)
+TRAIL_WHOLE_CHARS = 200_000  # the least a big window gives the earlier tasks' tool traffic (~55K tokens)
 TRAIL_MAX_CHARS = 2_400_000  # a task's tool traffic larger than this is not kept (the summary path takes over)
 
 
@@ -253,8 +295,15 @@ def trail_room(info: dict) -> int:
     row, with no tool called (glm4.7-flash, 2026-12-22)."""
     window = float(info.get("current") or 0)
     if window >= TRAIL_MIN_WINDOW:
-        return TRAIL_WHOLE_CHARS
-    return int(window * 0.35)  # characters: about a tenth of the window (a CPU writes slower as the prompt grows)
+        # a quarter of the window. A fixed 200,000 characters was 6% of a 1M window: after ten pages every file body of
+        # the earlier messages was taken out at once, at 62K of 1,000,000 tokens (2026-12-24)
+        return max(TRAIL_WHOLE_CHARS, int(window * 0.9))
+    if not info.get("local") and window >= 100_000:
+        return int(window * 0.9)
+    # characters: about a third of the window. It was a tenth, so that a CPU has less to read: one task with long thoughts
+    # was over it, and the next message knew the names of its files only (gpt-oss 20B, 2026-12-24). Left out, the start of
+    # the request changes and is read again; kept, the server has it in its cache and reads nothing.
+    return int(window * 1.2)
 
 
 def _worked(msgs: list[dict]) -> list[dict]:
@@ -283,8 +332,11 @@ def _fitting(kept: dict[int, list[dict]], room: int) -> dict[int, list[dict]]:
     for i, tr in kept.items():
         n = len(json.dumps(tr, ensure_ascii=False))
         if n > room:  # one large task: its file bodies and long results shortened
-            tr = json.loads(json.dumps(tr))
-            shrink_messages(tr, keep_last=0)
+            # its thoughts go first (they are what is least needed later), then the long bodies
+            tr = [{k: v for k, v in m.items() if k not in ("reasoning", "think_back", "thinking_blocks")} for m in json.loads(json.dumps(tr))]
+            n = len(json.dumps(tr, ensure_ascii=False))
+        if n > room:
+            shrink_messages(tr, keep_last=0, keep_writes=room // 2)
             n = len(json.dumps(tr, ensure_ascii=False))
         if size + n > room:
             held, size = {}, 0
@@ -337,12 +389,36 @@ def save_trail(session_id: str, msg_id: int, model: str, msgs: list[dict]) -> No
 
 
 def _trail(session_id: str, msg_id: int, model: str) -> list[dict]:
-    """That task's tool traffic, when the same model asks (another model may speak another tool format)."""
+    """That task's tool traffic. Another model gets it too when both use function calling: a chat whose model was changed
+    (by the user, or by the app at an empty quota) knew only the answers from then on, none of the files. A model that
+    speaks another tool format does not: it would copy the wrong one."""
     try:
         d = json.loads(_trail_file(session_id, msg_id).read_text(encoding="utf-8"))
-        return d["messages"] if d.get("model") == model and isinstance(d.get("messages"), list) else []
+        rows = d["messages"] if isinstance(d.get("messages"), list) else []
     except (OSError, ValueError, KeyError, TypeError):
         return []
+    if d.get("model") == model or not rows:
+        return rows
+    calls = [m for m in rows if m.get("tool_calls")]
+    if not calls or any(_CALL_TAG.search(str(m.get("content") or "")) for m in rows if m.get("role") == "assistant") \
+            or not router.native_tools(model, {}):
+        return []
+    # without what only the other model's server understands: its thoughts and its signed call fields
+    return [{**{k: v for k, v in m.items() if k not in ("reasoning", "think_back", "thinking_blocks", "tool_calls")},
+             **({"tool_calls": [{k: c[k] for k in ("id", "name", "arguments") if k in c} for c in m["tool_calls"]]}
+                if m.get("tool_calls") else {})} for m in rows]
+
+
+def _ended(meta: str | None) -> str:
+    """Programs that stopped with that task: the model went on as if its server still answered (10 s of silence and a
+    debugging turn at the start of the next task, 2026-12-24)."""
+    if '"ended"' not in (meta or ""):
+        return ""
+    try:
+        names = [n for s in json.loads(meta).get("steps") or [] for n in (s.get("data") or {}).get("ended") or []]
+    except (ValueError, AttributeError, TypeError):
+        return ""
+    return f"\n\n[App note: stopped at the end of this task: {'; '.join(names[:4])}. Start it again when you need it.]" if names else ""
 
 
 def _history(session_id: str, before_id: int | None = None, limit: int = HISTORY_MESSAGES,
@@ -373,7 +449,8 @@ def _history(session_id: str, before_id: int | None = None, limit: int = HISTORY
             if trails and r["role"] == "assistant" and (tr := _worked(_trail(session_id, r["id"], trails)))}
     if room < TRAIL_WHOLE_CHARS:
         kept = _fitting(kept, room)
-    whole = sum(len(json.dumps(tr, ensure_ascii=False)) for tr in kept.values()) <= TRAIL_WHOLE_CHARS
+    sizes = {i: len(json.dumps(tr, ensure_ascii=False)) for i, tr in kept.items()}
+    over = sum(sizes.values()) - max(room, TRAIL_WHOLE_CHARS)
     last_answer = next((r["id"] for r in rows if r["role"] == "assistant"), None)  # rows are newest first
     for r in reversed(rows):
         content = r["content"] or ""
@@ -384,12 +461,15 @@ def _history(session_id: str, before_id: int | None = None, limit: int = HISTORY
                 # what every file holds now, so nothing has to be guessed and the tokens stay low. While all of it is
                 # small it stays as it was sent: rewritten at every message, the provider read the whole chat again
                 # each time (EVREN, 2026-12-22: 11,136 of 21,624 tokens from its cache) and the meter fell on its own.
-                if r["id"] != last_answer and not whole:
+                # Over the room the oldest go first, and only as many as needed.
+                if r["id"] != last_answer and over > 0:
                     tr = json.loads(json.dumps(tr))
                     shrink_messages(tr, keep_last=0)
+                    over -= sizes[r["id"]] - len(json.dumps(tr, ensure_ascii=False))
                 msgs.extend(tr)
             else:
                 content += _action_log(r["meta"])
+            content += _ended(r["meta"])
         elif (stepped if sent is None else sent) and (as_sent := _sent_request(r["meta"])):
             # the request as it went to the model (see save_sent_request): the start of the next one stays the same
             content = as_sent
@@ -595,7 +675,7 @@ def _app_starts() -> tuple:
                 d = json.loads(f.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
-            for k in ("ai_job_finished", "ai_job_finished_live", "ai_job_running", "ai_job_stuck", "ai_job_stopped", "ai_quota_resumed"):
+            for k in ("ai_job_finished", "ai_job_finished_live", "ai_job_running", "ai_job_stuck", "ai_job_stopped", "ai_quota_resumed", "ai_auto_resumed"):
                 if m := re.match(r"\[[^\]\n]{3,80}\]", str(d.get(k) or "")):
                     marks.add(m.group(0))
         _APP_START = tuple(marks)
@@ -691,13 +771,14 @@ def outline(path: str, text: str, size: int = 700) -> str:
     return f". It holds: {body[:size]}" if body else ""
 
 
-def shrink_messages(messages: list[dict], keep_last: int, keep_reads: int = 0) -> bool:
+def shrink_messages(messages: list[dict], keep_last: int, keep_reads: int = 0, keep_writes: int = 0) -> bool:
     """Context relief inside a long task: file bodies sent with earlier tool calls and long earlier tool results
     are replaced by short notes (the files are on disk). The last `keep_last` messages stay intact, and so do the
     newest unchanged reads of each file up to `keep_reads` characters (see _kept_reads): clipping them to 1200
     characters made the model forget the files it had just read and read them again and again."""
     changed = False
     kept = _kept_reads(messages, 0, keep_reads)
+    mine = _kept_writes(messages, 0, keep_writes)
 
     def clip_block(b: re.Match, _i: int) -> str:
         j = clip_block.n
@@ -709,9 +790,9 @@ def shrink_messages(messages: list[dict], keep_last: int, keep_reads: int = 0) -
     for i, m in enumerate(messages[:max(0, len(messages) - keep_last)]):
         if m.get("tool_calls"):
             calls = []
-            for c in m["tool_calls"]:
+            for n, c in enumerate(m["tool_calls"]):
                 args = dict(c["arguments"])
-                for k in ("content", "body"):
+                for k in ("content", "body") if (i, n) not in mine else ():
                     if isinstance(args.get(k), str) and len(args[k]) > 600:
                         args[k] = SHRUNK.format(n=len(args[k]))[:-1] + outline(str(args.get("path") or ""), args[k]) + "]"
                         changed = True
@@ -731,8 +812,9 @@ def shrink_messages(messages: list[dict], keep_last: int, keep_reads: int = 0) -
                 messages[i] = {**messages[i], "content": clip(content, 1200)}
                 changed = True
         elif m["role"] == "assistant" and "<tool" in content and len(content) > 1500:
+            spots = {t.start(): (i, f"t{n}") for n, t in enumerate(_WRITE_TAG.finditer(content))}
             new = re.sub(r'(<tool name="write_file"[^>]*>)(.{600,}?)(</tool>)',
-                         lambda g: g.group(1) + SHRUNK.format(n=len(g.group(2)))[:-1] + outline(
+                         lambda g: g.group(0) if spots.get(g.start()) in mine else g.group(1) + SHRUNK.format(n=len(g.group(2)))[:-1] + outline(
                              (re.search(r'path="([^"]+)"', g.group(1)) or [None, ""])[1], g.group(2)) + "]" + g.group(3),
                          content, flags=re.S)
             if new != content:

@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Bell, CalendarClock, CheckCircle2, CircleSlash, Clock, FileSpreadsheet, FileText, Film, GitBranch, Globe, HardDriveUpload, Image, Loader2, Mail,
-  MessageCircle, MousePointerClick, Play, Reply, Sparkles, StopCircle, Terminal, Timer, TriangleAlert, Volume2, Wrench, XCircle, Zap,
+  MessageCircle, MousePointerClick, Play, Reply, Sparkles, StopCircle, Terminal, Timer, TriangleAlert, Users, Volume2, Wrench, XCircle, Zap,
 } from "lucide-react";
 import { useStore } from "../../lib/store";
+import { CapIcons, capsHint } from "../Caps";
 
 // What every part of the Automations page shares: the step kinds, names for people, schedules in words, run states.
 
 export const TYPES = {
   trigger: { icon: Zap, tone: "text-amber-500 bg-amber-500/10" },
   ai: { icon: Sparkles, tone: "text-violet-500 bg-violet-500/10" },
+  team: { icon: Users, tone: "text-blue-500 bg-blue-500/10" },
   tool: { icon: Wrench, tone: "text-sky-500 bg-sky-500/10" },
   gdrive: { icon: HardDriveUpload, tone: "text-green-600 bg-green-500/10" },
   gmail: { icon: Mail, tone: "text-red-500 bg-red-500/10" },
@@ -125,6 +127,7 @@ export function subtitle(t, n) {
     return rules.length > 1 ? `${one} +${rules.length - 1}` : one;
   }
   if (n.type === "delay") return p.until ? t("wf_until", { time: p.until }) : duration(p.seconds || 0);
+  if (n.type === "team") return String(p.task || "").split("\n")[0];
   if (n.type === "notify") return p.title || "";
   if (n.type === "reply") return p.text || "";
   if (n.type === "gmail") return p.to || t("wf_to_me");
@@ -168,5 +171,5 @@ export function useWide(q = "(min-width: 768px)") {
 export function useModelOptions(t) {
   const models = useStore((s) => s.models);
   return useMemo(() => [{ value: "", label: t("wf_model_auto") }, ...Object.entries(models).flatMap(([pid, p]) =>
-    (p.models || []).map((m) => ({ value: `${pid}:${m.id}`, label: m.id, group: `${p.name} · ${p.local ? t("local") : t("cloud")}` })))], [models, t]);
+    (p.models || []).map((m) => ({ value: `${pid}:${m.id}`, label: m.id, icons: <CapIcons m={m} />, keywords: capsHint(t, m), group: `${p.name} · ${p.local ? t("local") : t("cloud")}` })))], [models, t]);
 }

@@ -74,14 +74,134 @@ def _engine_line(engines: list, states: dict) -> str:
     return line
 
 
+_YEAR = re.compile(r"(?<![\w./-])(20\d\d)(?:\s*[-/]\s*20\d\d)?(?![\w./-])")
+WEB_NAMES = ("web_search", "research", "fetch_url", "web_screenshot", "browser_")
+
+
+# a product name that carries its version (Qwen2.5-Coder, StarCoder2, gpt-4o, RTX4090) and a bare version (V2, 3.1, 405B);
+# an error or part number (TS2307, CVE-2026) is neither
+_GLUED = re.compile(r"(?![A-Z]+-?\d{3,}$)(?=[^\d]*[A-Za-z]{2})[A-Za-z][\w.+-]*\d[\w.+-]*$")
+_BARE = re.compile(r"[vV]?\d+(?:\.\d+)*[A-Za-z]?$")
+
+
+def _talked(ctx) -> tuple[str, str] | None:
+    """(what the user, the files and the programs said here, what the web said here). None: the conversation is not here
+    to look at (another program's call)."""
+    talk = getattr(ctx, "talk", None)
+    if talk is None:
+        return None
+    text, web, web_calls = [str(ctx.goal or "")], [], set()
+    for m in talk():
+        for c in m.get("tool_calls") or []:
+            if str((c.get("function") or c).get("name") or "").startswith(WEB_NAMES):
+                web_calls.add(c.get("id"))
+        if m.get("role") in ("user", "tool"):
+            c = m.get("content")
+            (web if m.get("role") == "tool" and m.get("tool_call_id") in web_calls else text).append(
+                c if isinstance(c, str) else json.dumps(c, ensure_ascii=False)[:20000])
+    # the app's own line about the names it left out does not count as a page that names them
+    return "\n".join(text), re.sub(r"\n(?:Searched|The pages of the search) without [^\n]*", "", "\n".join(web))
+
+
+def _own_names(words: list[str], said: str) -> list[int]:
+    """Places of the versions in a query that only the model's memory gave: a program with its version behind it ("Gradle 8.5") loses
+    the version nobody named. A name itself is never taken out ("base64 decode javascript" was searched without base64, 2026-12-26);
+    a list of names from memory gets a second search without them (_name_list)."""
+    said = said.lower()
+
+    def known(w: str) -> bool:
+        return re.search(r"(?<![\w.])" + re.escape(w.lower()) + r"(?!\w|\.\d)", said) is not None
+    out: list[int] = []
+    i = 0
+    while i < len(words):
+        j = i
+        while j < len(words) and re.match(r"[A-Z(]|[vV]?\d", words[j]) or j < len(words) and _GLUED.match(words[j]):
+            j += 1
+        run = [(k, words[k].strip("(),;:")) for k in range(i, j)]
+        # a bare number is a version only behind a name: "Gradle 8.5", never "top 10" or an error's number
+        out += [k for n, (k, w) in enumerate(run) if k not in out and n and _BARE.fullmatch(w) and ("." in w or w[0] in "vV")
+                and not known(w)]
+        i = max(j, i + 1)
+    return sorted(out)
+
+
+def _name_list(words: list[str], said: str) -> list[int]:
+    """Places of the names nobody here and no page has named, two or more of them in a row of three or more names
+    ("DeepSeek Coder Qwen CodeLlama")."""
+    said, out, run = said.lower(), [], []
+    for i, w in enumerate([*words, ""]):
+        bare = w.strip("(),;:")
+        if re.match(r"[A-Z][\w.+-]*[a-z]", bare) or run and re.fullmatch(r"[vV]\d+", bare) or _GLUED.match(bare) and re.search(r"[A-Z]|\d[.-]|-\w*\d", bare):
+            run.append((i, not re.search(r"(?<!\w)" + re.escape(bare.lower()) + r"(?!\w)", said)))
+            continue
+        new = [k for k, unknown in run if unknown]
+        out += new if len(run) > 2 and len(new) > 1 else []
+        run = []
+    return out if len(words) - len(out) > 3 else []
+
+
+def todays_query(ctx, q: str) -> tuple[str, str, str]:
+    """(the query, what to tell the model, the query that is searched first or ""). A past year nobody named comes from the model's memory: DeepSeek knew that it
+    was December 2026 and searched "best open source coding AI models 2025", so it read last year's lists (2026-12-25).
+    The same goes for product names with a version (_own_names), until a page of today has named them."""
+    if (talked := _talked(ctx)) is None:
+        return q, "", ""
+    now, gone = time.localtime().tm_year, []
+    named = set(re.findall(r"(?<!\d)20\d\d(?!\d)", talked[0]))
+    if str(now) in q:  # "2025 2026": it knows where it stands and compares
+        named |= set(re.findall(r"20\d\d", q))
+
+    def drop(m):
+        years = re.findall(r"20\d\d", m[0])
+        if any(y in named or int(y) >= now for y in years):
+            return m[0]
+        gone.extend(years)
+        return " "
+    parts = re.split(r'("[^"]*")', q)  # an exact phrase stays as it is
+    parts = [p if p[:1] == '"' else _YEAR.sub(drop, p) for p in parts]
+    names: list[str] = []
+    for n, p in enumerate(parts):
+        words = p.split() if p[:1] != '"' else []
+        if out := _own_names(words, "\n".join(talked)):
+            names += [words[k] for k in out]
+            parts[n] = f" {' '.join(w for k, w in enumerate(words) if k not in out)} "
+    new = re.sub(r"\s+", " ", "".join(parts)).strip()
+    gone += names
+    if not gone or len(new.split()) < 3:
+        new, gone = q, []
+    # names without a version may be what the search is about: both searches run, the one without them leads
+    words = new.split()
+    if '"' not in new and (out := _name_list(words, "\n".join(talked))):
+        names = [words[k] for k in out]
+        return new, (f"\nThe pages of the search without {' '.join(dict.fromkeys([*gone, *names]))} come first: nobody here and no page "
+                     "named that, it came from your memory, which is older than today. Take the names and versions from these "
+                     "results."), " ".join(w for k, w in enumerate(words) if k not in out)
+    if not gone:
+        return q, "", ""
+    return new, (f"\nSearched without {' '.join(dict.fromkeys(gone))}: nobody here and no page named that, it came from your memory, which is "
+                 "older than today. Take the names and versions from these results; to search an exact name, put it in quotes."), ""
+
+
+def _today_line() -> str:
+    """At the head of every search result: what the ages of its sources are counted from."""
+    return (f"Today is {time.strftime('%Y-%m-%d')}. A source's own date stands beside it when known; for versions, settings, prices and "
+            "error fixes go by the newest or the official one.")
+
+
+def _when(x: dict) -> str:
+    from . import web
+    return f" ({d})" if (d := web.dated(x.get("dates") or x.get("date"))) else ""
+
+
 @tool("web_search", '<tool name="web_search">query</tool>',
       "Search the web (several engines merged). Returns titles, URLs and snippets, and the text of the top two "
       "sources (read for you). Use research for more sources, fetch_url for one page.",
-      {"query": S("Search query")}, main="query", required=("query",))
+      {"query": S("Topic words; no year, version or product name from your memory. What you know is older than today: find the current ones first.")}, main="query", required=("query",))
 async def web_search(ctx, args, body):
     from . import web
     if not (q := clean_query(args, body)):
         return ToolResult(False, NO_QUERY)
+    q, told, first = todays_query(ctx, q)
     if msg := await registry._network_gate(ctx, {"tool": "web_search", "query": q}):
         return ToolResult(False, msg)
     # The top two results are read as well: models answered from the snippets alone (web_search only, no page read,
@@ -90,17 +210,17 @@ async def web_search(ctx, args, body):
     before = set(claimed)
     # a quick search stays quick: slow pages are left as snippets
     states: dict = {}
-    r = await web.research(q, sources=2, deadline=8, claimed=claimed, report=states)
+    r = await web.research(q, sources=2, deadline=8, claimed=claimed, report=states, first=first)
     results, engines, pages = r["results"], r["engines"], r["pages"]
     read = {p["url"] for p in pages}
-    text = "\n".join(f"- {x['title']} <{x['url']}>" + (" (already read in this task)" if web._canon(x["url"]) in before
+    text = "\n".join(f"- {x['title']} <{x['url']}>{_when(x)}" + (" (already read in this task)" if web._canon(x["url"]) in before
                                                         else "") + f"\n  {x['snippet']}" for x in results)
     if pages:
         text += "\n\nRead for you (the top sources):\n\n" + "\n\n".join(
-            f"## {p['title']}\nURL: {p['url']}\n{p['excerpt'][:2500]}" for p in pages)
+            f"## {p['title']}\nURL: {p['url']}{_when(p)}\n{p['excerpt'][:2500]}" for p in pages)
     cards = [{"title": x["title"], "url": x["url"], "snippet": _card_text(x.get("snippet", "")),
               **({"read": True} if x["url"] in read else {})} for x in results[:12]]
-    text = text and clip(text, 9000) + "\n\n" + _engine_line(engines, states)
+    text = text and _today_line() + told + "\n\n" + clip(text, 9000) + "\n\n" + _engine_line(engines, states)
     return ToolResult(bool(results), text or "no results. " + _engine_line(engines, states),
                       {"results": cards, "engines": engines, "sources": [p["url"] for p in pages]})
 
@@ -156,6 +276,7 @@ async def fetch_url(ctx, args, body):
         if required:
             return await _download(ctx, url, save, required)
         return await _download(ctx, url, save)
+    whole = ""
     if not start_index and (repo := _github_repo(url)):
         # A model read a repository file by file through the API / blob pages (rate limited, slow, it looped): from
         # the third read of one repository, point it at the one-step download instead.
@@ -163,12 +284,8 @@ async def fetch_url(ctx, args, body):
         if reads is None:
             reads = ctx.gh_reads = {}
         reads[repo] = reads.get(repo, 0) + 1
-        if reads[repo] >= 4:
-            o, n = repo.split("/")
-            return ToolResult(False, f"Stop reading {repo} file by file. Get the whole repository in one step: "
-                                     f"git clone --depth 1 https://github.com/{repo}.git, or fetch_url "
-                                     f"url=\"https://github.com/{repo}/archive/HEAD.zip\" save=\"{n}.zip\" and unpack it "
-                                     f"(tar -xf {n}.zip); then read the files on disk with list_dir / read_file.")
+        if reads[repo] == 4:  # said once with the file, not instead of it (2026-12-26)
+            whole = f"\n\n[Many files of {repo}? One step brings them all: git clone --depth 1 https://github.com/{repo}.git]"
     query = str(args.get("query") or "") if args.get("url") else ""
     r = await web.fetch(url, 8000, query, start_index=start_index) if start_index else await web.fetch(url, 8000, query)
     if not r.get("ok"):
@@ -177,8 +294,8 @@ async def fetch_url(ctx, args, body):
     next_index = r.get("next_index")
     continuation = f"\n\n[More text: call fetch_url with the same URL and start_index={next_index}.]" if next_index else ""
     read_urls(ctx).add(web._canon(url))
-    return ToolResult(True, f"# {r.get('title') or url}\n(source: {url}, via {r['via']}; read as text)\n\n"
-                      f"{r['text']}{continuation}", {"url": url, "saved": False, "next_index": next_index})
+    return ToolResult(True, f"# {r.get('title') or url}\n(source: {url}, via {r['via']}; {web.dated(r.get('dates')) or 'the page states no date'}; read as text)\n\n"
+                      f"{r['text']}{continuation}{whole}", {"url": url, "saved": False, "next_index": next_index})
 
 
 DOWNLOAD_EXT = re.compile(r"\.(zip|7z|rar|tar|tgz|tar\.gz|tar\.bz2|tar\.xz|gz|bz2|xz|exe|msi|msix|dmg|pkg|deb|rpm|"
@@ -325,23 +442,24 @@ async def _download(ctx, url: str, save: str, expected="") -> ToolResult:
 @tool("research", '<tool name="research">question or topic</tool>',
       "Web research: searches several engines and reads the best sources in parallel. Returns excerpts with URLs. "
       "Prefer this for factual or current questions; cite the URLs in your answer.",
-      {"query": S("What to research")}, main="query", required=("query",))
+      {"query": S("Topic words; no year, version or product name from your memory. What you know is older than today: find the current ones first.")}, main="query", required=("query",))
 async def research(ctx, args, body):
     from . import web
     if not (q := clean_query(args, body)):
         return ToolResult(False, NO_QUERY)
+    q, told, first = todays_query(ctx, q)
     if msg := await registry._network_gate(ctx, {"tool": "research", "query": q}):
         return ToolResult(False, msg)
     states: dict = {}
-    r = await web.research(q, claimed=read_urls(ctx), report=states)
-    parts = [_engine_line(r["engines"], states)]
-    parts += [f"## {p['title']}\nURL: {p['url']}\n{p['excerpt']}" for p in r["pages"]]
+    r = await web.research(q, claimed=read_urls(ctx), report=states, first=first)
+    parts = [f"{_today_line()} {_engine_line(r['engines'], states)}{told}"]
+    parts += [f"## {p['title']}\nURL: {p['url']}{_when(p)}\n{p['excerpt']}" for p in r["pages"]]
     if r["blocked"]:
         parts.append("Blocked by site protection (not readable): " + ", ".join(r["blocked"]))
     if len(r["pages"]) < 2 and r["results"]:  # few readable sources: the other results' snippets help too
         read = {p["url"] for p in r["pages"]}
         parts.append(("No source could be read. " if not r["pages"] else "") + "Search snippets:\n" +
-                     "\n".join(f"- {x['title']} <{x['url']}>: {x['snippet']}" for x in r["results"] if x["url"] not in read))
+                     "\n".join(f"- {x['title']} <{x['url']}>{_when(x)}: {x['snippet']}" for x in r["results"] if x["url"] not in read))
     # the result cards of the step (title, site, a short excerpt; the sources it read first)
     read_now = {p["url"] for p in r["pages"]}
     cards = [{"title": p["title"], "url": p["url"], "snippet": _card_text(p["excerpt"]), "read": True} for p in r["pages"]]
@@ -527,15 +645,19 @@ async def places(ctx, args, body):
 
 
 @tool("browser_check", '<tool name="browser_check" url="http://localhost:5173">what to verify</tool>',
-      "Visual Tester: open the page headless (Playwright), screenshot it, and have the vision model review it.",
-      {"url": S("Page URL"), "criteria": S("What to verify")}, main="criteria", required=("url",))
+      "Opens one page in a browser of its own: console and network errors, what is cut off or overlaps on a computer, a tablet and a phone, a "
+      "picture and what a vision model sees wrong on it. For a page that is already there or an address the user names. "
+      "What you build in this task the app opens and looks at by itself.",
+      {"url": S("Page URL"), "criteria": S("What to verify"), "device": S("Size of the picture: desktop (default), tablet or mobile")}, main="criteria", required=("url",))
 async def browser_check(ctx, args, body):
     from .visual import capture_and_review
     if doc := document_instead(ctx, str(args["url"])):
         return doc
     url, local_note = local_page_instead(ctx, str(args["url"]).strip())
     try:
-        shot, review, console = await capture_and_review(url, body.strip(), ctx.session_dir or ctx.root)
+        from .browser_tools import looked_at
+        looked_at(ctx, url)
+        shot, review, console = await capture_and_review(url, body.strip(), ctx.session_dir or ctx.root, ctx.model or "", str(args.get("device") or ""), ctx)
     except Exception as e:  # noqa: BLE001 - no browser, an address nobody answers: one line instead of a framed text
         from .browser import start_problem
         return ToolResult(False, start_problem(e) or f"the page did not open: {str(e).splitlines()[0][:300]}")
@@ -551,8 +673,7 @@ async def browser_check(ctx, args, body):
         # "fix the page" blocker; big test 2026-12-08, B8)
         fix = "\n[Page check: this is a third-party site, not the task's project - nothing to fix there; go on.]"
     else:
-        fix = ("\n[Page check: these console / network errors must be fixed in the code now; then check the page "
-               "again before testing further.]" if console else "")
+        fix = ("\n[Page check: these console / network errors are in the project's own page: fix them.]" if console else "")
     return ToolResult(True, f"{local_note}screenshot: {shot}\nconsole + network errors: {console or 'none'}{fix}\n"
                             f"visual review:\n{review}",
                       {"screenshot": shot})
@@ -593,15 +714,35 @@ def document_instead(ctx, url: str) -> ToolResult | None:
                       {"path": _rel(ctx, path), "words": back.get("words", 0), "headings": back.get("headings") or []})
 
 
+def _home_instead(ctx, url: str, port: int) -> str:
+    """PHP's own server answers a page that does not exist with index.php and 200: a mistyped or unwritten page passed as "opens fine"."""
+    from .pagewalk import _not_there
+    from .servers import of_chat
+    p = next((p for p in reversed(of_chat(ctx.owner or "")) if p.port == port), None)
+    m = p and re.search(r"\bphp(?:\.exe)?\b.*?\s-S\s+\S+([^\n;|&]*)", p.label or " ".join(p.argv), re.I)
+    if not m:
+        return ""
+    argv = ["php", "-S", "", *(x.strip("'\"") for x in re.findall(r"\"[^\"]*\"|'[^']*'|\S+", m[1]))]
+    if not _not_there(Path(p.cwd or ctx.root), {"argv": argv, "cwd": "."})(url):
+        return ""
+    from urllib.parse import unquote, urlsplit
+    return (f"[THIS PAGE DOES NOT EXIST: there is no {unquote(urlsplit(url).path).lstrip('/')} in the project. PHP's own server answers every missing page with "
+            "index.php and 200, so what you see below is the home page. Check the file name or write the page.]\n")
+
+
 def local_page_instead(ctx, url: str) -> tuple[str, str]:
     """(url to open, note). A localhost address nothing listens on (a weak model screenshot localhost:5173 four times
     for a plain HTML site that never had a server): the page's own file in the project, when there is one."""
+    if url and (not re.match(r"[a-z][a-z0-9+.-]+:", url, re.I) or re.match(r"[a-z]:[\\/]", url, re.I)):  # a page of the folder: "index.html" was an invalid URL to browser_check (finding 1403)
+        f = Path(url) if Path(url).is_absolute() else Path(ctx.root) / url
+        if f.is_file():
+            return f.resolve().as_uri(), ""
     m = re.match(r"https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::(\d+))?(/[^?#]*)?", url or "", re.I)
     if not m:
         return url, ""
     port = int(m.group(1) or 80)
     if _port_busy(port):
-        return url, ""
+        return url, _home_instead(ctx, url, port)
     # A server of this chat is up on another port (Expo web on 8081 while the model looks at 19002): go there.
     chat = (ctx.owner or "").split(":")[0]
     urls = []
@@ -628,9 +769,9 @@ def local_page_instead(ctx, url: str) -> tuple[str, str]:
 
 @tool("web_screenshot", '<tool name="web_screenshot" url="https://example.com" device="desktop|laptop|tablet|mobile" full_page="true"></tool>',
       "Take a screenshot of a web page (or an .html file in the working folder) with a real browser; it shows "
-      "in the chat, with the page's JavaScript errors and broken images. Web pages only: other files with "
+      "in the chat, with the page's JavaScript errors and broken images. An .svg file becomes a PNG of the drawing (path=logo.png width=1024). Other files with "
       "read_document (text) or inspect_media (look).",
-      {"url": S("https:// URL or a .html path in the working folder"),
+      {"url": S("https:// URL or a .html / .svg path in the working folder"),
        "device": S("Viewport preset", enum=["desktop", "laptop", "tablet", "mobile"]),
        "width": S("Viewport width in px (optional)"), "height": S("Viewport height in px (optional)"),
        "full_page": S("true: whole page, false: first screen", enum=["true", "false"]),
@@ -656,7 +797,7 @@ async def web_screenshot(ctx, args, body):
         url = local.resolve().as_uri()
     elif msg := await registry._network_gate(ctx, {"tool": "web_screenshot", "url": url}):
         return ToolResult(False, msg)
-    rel = (args.get("path") or "").strip() or shot.default_name(url, "png")
+    rel = shot.place(ctx, (args.get("path") or "").strip() or shot.default_name(url, "png"))
     if Path(rel).suffix.lower() not in (".png", ".jpg", ".jpeg", ".pdf"):
         rel += ".png"
     target = _path(ctx, rel)
@@ -683,10 +824,16 @@ async def web_screenshot(ctx, args, body):
         msg = start_problem(e) or str(e).splitlines()[0][:300]
         return ToolResult(False, f"screenshot failed: {msg}")
     out = _rel(ctx, target)
-    ctx.files_changed.append(out)
-    from .visual import describe_for
-    seen = await describe_for(ctx.model, target, ctx.goal) if target.suffix.lower() != ".pdf" else None
-    look = (f"The vision model {seen[0]} looked at the screenshot:\n{seen[1]}\n\n" if seen else
+    from .browser import is_local
+    from .task_scratch import holds
+    from .visual import look_once
+    if not (trial := holds(ctx, target)):
+        ctx.files_changed.append(out)
+    from .browser_tools import looked_at
+    looked_at(ctx, url)
+    own = url.startswith("file:") or is_local(url)  # a page of this task is checked, someone else's is described
+    seen = await look_once(ctx, url, target, f"one page of this: {ctx.goal[:400]}" if own else ctx.goal, faults=own) if target.suffix.lower() != ".pdf" else None
+    look = ((f"The vision model {seen[0]} looked at the screenshot:\n" if seen[0] else "") + f"{seen[1]}\n\n" if seen else
             "If you describe the page, use ONLY the page content below (you may not be able to see the image); never "
             "guess colors, layout or elements that are not listed.\n")
     return ToolResult(True, local_note + f"saved {out} ({info['width']}x{info['height']}px) - {info['title'] or info['final_url']}\n"
@@ -698,6 +845,6 @@ async def web_screenshot(ctx, args, body):
                                 + "\n- ".join(info["problems"]) + "\n") if info.get("problems")
                                else "The page's JavaScript ran without errors; every image loaded.\n") +
                             f"Visible text:\n{info.get('text') or '(none)'}",
-                      {"path": out, "screenshot": keep_shot(ctx, target) if target.suffix.lower() != ".pdf" else out,
+                      {"path": out, **({"trial": True} if trial else {}), "screenshot": keep_shot(ctx, target) if target.suffix.lower() != ".pdf" else out,
                        "url": info["final_url"], "title": info["title"],
                        "size": [info["width"], info["height"]]})

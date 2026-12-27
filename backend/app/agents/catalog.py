@@ -2,6 +2,7 @@
 the UI can also create, edit, delete and import them (file upload or GitHub URL)."""
 from __future__ import annotations
 
+import hashlib
 import re
 from pathlib import Path
 
@@ -18,7 +19,52 @@ MAX_SIZE = 200_000
 
 
 def _parse(path: Path) -> dict:
-    return _parse_text(path.read_text(encoding="utf-8"), path.stem)
+    meta = _parse_text(path.read_text(encoding="utf-8"), path.stem)
+    if kit := kit_text(path.with_suffix("") / "kit"):
+        meta["prompt"] = meta["prompt"].rstrip() + kit
+        meta["kit"] = True
+    return meta
+
+
+def kit_text(kit: Path) -> str:
+    """The ready tools beside a skill or a role (skills/<name>/kit/, agents/<name>/kit/), as the model reads them: one line each with
+    the exact command. Every way a model works (alone, in a team, in the office, a coding agent, an MCP program) reads skills and roles
+    through this catalog, so a tool put in a kit folder reaches all of them (the user, 2026-12-27)."""
+    if not kit.is_dir():
+        return ""
+    import ast
+    import sys
+    py = sys.executable or "python"
+    rows = []
+    for f in sorted(kit.rglob("*")):
+        if not f.is_file() or f.name.startswith(("_", ".")) or "__pycache__" in f.parts or f.suffix == ".pyc":
+            continue
+        if f.suffix == ".link":  # one tool shared by several kits: the file holds the tool's path, relative to the .link
+            f = (f.parent / f.read_text(encoding="utf-8").strip()).resolve()
+            if not f.is_file():
+                continue
+        if f.suffix == ".py":
+            try:
+                doc = ast.get_docstring(ast.parse(f.read_text(encoding="utf-8"))) or ""
+            except (SyntaxError, OSError, UnicodeDecodeError, ValueError):
+                doc = ""
+            lines = [x.strip() for x in doc.splitlines() if x.strip()]
+            raw = doc.splitlines()
+            at = next((i for i, x in enumerate(raw) if x.strip().lower().startswith("usage:")), -1)
+            use = ""
+            if at >= 0:  # the usage line and the indented lines that go on with it (several commands)
+                more = [" ".join(x.split()) for x in raw[at + 1:at + 6] if x.startswith((" ", "\t")) and x.strip()]
+                use = raw[at].strip()[6:].strip() + "".join(f" | {x}" for x in more)
+            call = "& " if sys.platform == "win32" else ""  # the run tool's PowerShell needs & before a quoted program
+            rows.append(f'- `{call}"{py}" "{f}" {use}'.rstrip() + "`" + (f" - {lines[0]}" if lines else ""))
+        else:
+            what = next((x.strip(" /*#<!->") for x in f.read_text(encoding="utf-8", errors="replace").splitlines()[:3] if x.strip(" /*#<!->")), "") \
+                if f.suffix in (".css", ".js", ".html", ".md", ".txt", ".svg") else ""
+            rows.append(f"- `{f}` - {what[:160] or 'a ready file'}")
+    if not rows:
+        return ""
+    return ("\n\n## Ready tools (always)\nTested tools for this work. Run a .py with the run tool exactly as written here (it prints what it "
+            "did, and its usage when called without arguments); copy a ready file into the project and change what the work needs.\n" + "\n".join(rows))
 
 
 def _parse_text(text: str, stem: str = "") -> dict:
@@ -50,6 +96,10 @@ def _parse_text(text: str, stem: str = "") -> dict:
                 meta[k.strip()] = v.strip().strip('"')
             elif k.strip() == "kind":  # an agent's kind of work (modelstats.KINDS): its parts are measured and given out by it
                 meta["kind"] = v.strip().strip("'\"").lower()
+            elif k.strip() == "aliases":  # older names that still mean this one (/web-summary -> web-research)
+                meta["aliases"] = [t for t in re.split(r"[,\s]+", v.strip().strip("[]")) if t]
+            elif k.strip() == "pack":  # written by skillpacks.place: a collection of skills by others
+                meta["pack"] = v.strip()
             elif k.strip() == "source":  # where an imported skill came from (owner/repo/path/SKILL.md)
                 meta["source"] = v.strip()
             # (a `triggers:` regex line is ignored: skills are chosen by the model from their descriptions since
@@ -62,16 +112,79 @@ def _parse_text(text: str, stem: str = "") -> dict:
     return meta
 
 
+class _Named(dict):
+    """name -> skill / agent. An older name finds the one that took its work over (saved workflows, chats and teams keep
+    working); going through it shows each one once."""
+
+    def __init__(self, items: list[dict]):
+        super().__init__({m["name"]: m for m in items})
+        self.old = {a: m["name"] for m in items for a in m.get("aliases", ()) if not dict.__contains__(self, a)}
+
+    def __contains__(self, k) -> bool:
+        return super().__contains__(k) or k in self.old
+
+    def __getitem__(self, k):
+        return super().__getitem__(self.old.get(k, k))
+
+    def get(self, k, default=None):
+        return super().get(self.old.get(k, k), default)
+
+
 def _load(d: Path) -> dict[str, dict]:
-    return {m["name"]: m for m in map(_parse, sorted(d.glob("*.md")))}
+    return _Named([_parse(p) for p in sorted(d.glob("*.md"))])
+
+
+# Skills and agents of earlier versions whose work another one does now (2026-12-25). An update over an existing folder
+# leaves the old files there: the one that is still as it was shipped goes, one the user changed stays.
+RETIRED = {"skills/web-summary": "e503d0f5b5e8ff6e", "skills/web-report": "c7a925d49d26678c", "skills/web-to-doc": "b69e3449b1e9560b",
+           "skills/place-compare": "25b5b8a14c231eeb", "skills/map-market": "858dd33db0d36a36", "skills/catalog": "c27d43e77eda9c50",
+           "skills/github": "dd99a18a764ca1b5", "skills/article": "924c582c74e5ad0a", "skills/webapp": "8cdb2adbb3bce12f",
+           "agents/comparer": "07d4fbc4b54236a1", "agents/prompt-wizard": "57b5bd7bf44fddf1"}
+
+
+def tidy() -> None:
+    for name, sha in RETIRED.items():
+        p = ROOT / f"{name}.md"
+        try:
+            if p.is_file() and hashlib.sha256(p.read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:16] == sha:
+                p.unlink()
+        except OSError:
+            pass
+
+
+tidy()
 
 
 def uses(item: dict | None) -> set[str]:
-    """The tools a skill or an agent role works with: its `tools:` line, else the tools its text names (measured
-    2026-12-20: /webapp, @tester ... told the model to look at the page in the browser while no browser tool was offered)."""
+    """The tools a skill or an agent role works with: its `tools:` line and the tools its text names (measured
+    2026-12-20: /webapp, @tester ... told the model to look at the page in the browser while no browser tool was offered;
+    2026-12-27: /web-design named places and @coder symbols / impact beside a tools: line that left them out)."""
     from ..tools.registry import TOOLS
     listed = set((item or {}).get("tools") or [])
-    return (listed or set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", (item or {}).get("prompt") or ""))) & set(TOOLS)
+    text = (item or {}).get("prompt") or ""
+    # a name with an underscore is a tool wherever it stands; a one-word name (stop, places, team) is an ordinary word
+    # too, so it counts only written as code: `symbols`
+    named = set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", text)) | set(re.findall(r"`([a-z]+)`", text))
+    return (listed | named) & set(TOOLS)
+
+
+def skill_list(short: bool = False, width: int = 100) -> list[str]:
+    """What a model may load with use_skill: the app's own skills one by one, each installed pack as one line. short: names."""
+    from .. import skillpacks
+    from .prompting import _short_desc
+    own = {k: v for k, v in skills().items() if not v.get("pack")}  # a pack is one line of its own below
+    return ([*own] if short else [f"{k}: {_short_desc(v, width)}" for k, v in own.items()]) + skillpacks.lines(short)
+
+
+def called(name: str) -> dict | None:
+    """The skill /name means: the app's own, a pack (/seo: its parts) or one part of it (/seo/technical)."""
+    if (own := skills().get(name)) and not own.get("pack"):
+        return own
+    from .. import skillpacks as sp
+    from ..tools.agent_tools import pack_text
+    if (got := pack_text(name, room=8000)) and got[0] and name.split("/")[0] in sp.installed():
+        return {"name": name, "title": sp.PACKS[got[2].split("/")[0]]["name"], "description": "", "prompt": got[1]}
+    return None
 
 
 def agents() -> dict[str, dict]:

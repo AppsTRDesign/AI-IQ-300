@@ -339,16 +339,15 @@ def format_places(res: dict, lang: str = "tr") -> str:
 # The interactive map page (Leaflet + OpenStreetMap tiles): a filterable, sortable list of detail cards and numbered
 # pins; directions start at the user's position when the search was "near me".
 MAP_TEMPLATE = Path(__file__).with_name("map_page.html")
-LABELS = {
-    "tr": {"places": "yer", "you": "Buradasınız", "approx": "Yaklaşık konum (IP)", "away": "uzakta", "route": "Yol tarifi",
-           "call": "Ara", "web": "Web", "open": "Haritada", "filter": "Bu listede ara…", "by_dist": "Mesafeye göre",
-           "by_rating": "Puana göre", "by_name": "Ada göre", "all": "Tümü", "none": "Eşleşen yer yok.", "other": "diğer",
-           "days": ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"]},
-    "en": {"places": "places", "you": "You are here", "approx": "Approximate location (IP)", "away": "away", "route": "Directions",
-           "call": "Call", "web": "Website", "open": "On map", "filter": "Search this list…", "by_dist": "By distance",
-           "by_rating": "By rating", "by_name": "By name", "all": "All", "none": "No matching places.", "other": "other",
-           "days": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]},
-}
+MAP_KEYS = ('places', 'you', 'approx', 'away', 'route', 'call', 'web', 'open', 'filter', 'by_dist', 'by_rating', 'by_name', 'all', 'none', 'other', 'days')
+
+
+def labels(lang: str) -> dict:
+    """The map page's words in the app's language (languages/<lang>.json, ai_map_*)."""
+    from ..i18n import text
+    out = {k: text(lang, f"ai_map_{k}") for k in MAP_KEYS}
+    out["days"] = out["days"].split(",")
+    return out
 
 
 def _clean(r: dict) -> dict:
@@ -365,6 +364,6 @@ def write_map(path: Path, title: str, res: dict, lang: str = "tr") -> None:
             "provider": res.get("provider") if res.get("provider") not in (None, "-") else ""}
     js = lambda v: json.dumps(v, ensure_ascii=False).replace("</", "<\\/")  # noqa: E731  (no </script> inside data)
     page = (MAP_TEMPLATE.read_text(encoding="utf-8").replace("__LANG__", lang).replace("__TITLE__", escape(title))
-            .replace("__DATA__", js(data)).replace("__LABELS__", js(LABELS.get(lang, LABELS["en"]))))
+            .replace("__DATA__", js(data)).replace("__LABELS__", js(labels(lang))))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(page, encoding="utf-8")

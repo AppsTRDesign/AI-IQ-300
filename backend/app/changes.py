@@ -55,13 +55,17 @@ def _read_text(path: str, size: int) -> str | None:
 
 def take(root: Path) -> Snapshot:
     """Sizes, times and (cached) texts of the files under root."""
+    from .workspace import build_output
     snap = Snapshot(str(root))
     cache = _TEXTS.setdefault(str(root), {})
     kept, t0 = 0, time.monotonic()
     fresh: dict[str, tuple[int, int, str | None]] = {}
     for d, dirs, files in os.walk(root):
-        dirs[:] = [x for x in dirs if x not in SKIP_DIRS and not (x.startswith(".") and x not in (".github", ".vscode"))]
+        dirs[:] = [x for x in dirs if x not in SKIP_DIRS and not (x.startswith(".") and x not in (".github", ".vscode"))
+                   and not build_output(d, x)]  # bin/obj beside a .csproj: dotnet's output
         for name in files:
+            if name.endswith(("-shm", "-wal", "-journal")):  # an open database's side files
+                continue
             full = os.path.join(d, name)
             try:
                 st = os.stat(full)

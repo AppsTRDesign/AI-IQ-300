@@ -18,7 +18,9 @@ def verify(tool: str, ok: bool, output: str) -> Result:
         # add this note), not a broken page
         return Result.of("browser", [], checked=["page report"], target=tool)
     if not ok:
-        line = out.strip().splitlines()[0][:160] if out.strip() else "failed"
+        rows = [x.strip() for x in out.strip().splitlines()]
+        # of a batch the step that stopped it, not the first one, which had worked ("failed: 1. navigate: opened ...")
+        line = next((x for x in rows if x.startswith("stopped:")), rows[0] if rows else "failed")[:200]
         return Result.of("browser", [Finding("BROWSER_FAILED", "error", "the page / action worked", line,
                                              f"{tool} failed: {line}")], target=tool)
     findings = []

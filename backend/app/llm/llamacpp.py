@@ -167,7 +167,8 @@ def threads() -> int:
         return n
     try:
         import psutil
-        return max(1, psutil.cpu_count(logical=False) or os.cpu_count() or 4)
+        from .local_runtime import cpu_threads
+        return cpu_threads() or max(1, psutil.cpu_count(logical=False) or os.cpu_count() or 4)
     except ImportError:
         return max(1, (os.cpu_count() or 4) // 2)
 
@@ -201,7 +202,25 @@ def _tell() -> None:
             localservers.tell(pid)
 
 
+_ended = 0.0  # when the last server gave its memory back
+
+
+async def _settled(size: int, wait: float = 20.0) -> None:
+    """A model that has just been stopped still gives its memory back for some seconds. Loading the next one on top of it
+    has both in RAM at once (a computer went down that way, 2026-12-24): wait until the free memory no longer grows."""
+    if not _ended or time.monotonic() - _ended > 60:
+        return
+    import psutil
+    t0, last, still = time.monotonic(), 0, 0
+    while time.monotonic() - t0 < wait and still < 4:
+        now = psutil.virtual_memory().available
+        still = still + 1 if now - last < 64 * 2**20 and now > size * 1.05 else 0
+        last = now
+        await asyncio.sleep(0.5)
+
+
 def _stop_proc() -> None:
+    global _ended
     p = S.proc
     S.proc, S.model, S.ctx, S.chat = None, "", 0, None
     if p and p.poll() is None:
@@ -212,6 +231,7 @@ def _stop_proc() -> None:
             p.kill()
     PID_FILE.unlink(missing_ok=True)
     if p:
+        _ended = time.monotonic()
         _tell()
 
 
@@ -246,6 +266,7 @@ async def _start(model: str, ctx: int) -> None:
     import psutil
     if psutil.virtual_memory().available < info["size"] * 1.05:
         await _unload_others()  # a model another server still holds (keep_alive) would sit next to this one in RAM
+    await _settled(info["size"])
     from . import memguard
     if memguard.active():
         free = psutil.virtual_memory().available
@@ -255,7 +276,8 @@ async def _start(model: str, ctx: int) -> None:
     S.port = _free_port()
     LOG.parent.mkdir(parents=True, exist_ok=True)
     log = open(LOG, "ab")
-    flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    # every core works for the model, and below everything else: the computer stays usable meanwhile
+    flags = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS if os.name == "nt" else 0
     S.proc = subprocess.Popen(command(info["gguf"], ctx, S.port), stdout=log, stderr=subprocess.STDOUT,
                               stdin=subprocess.DEVNULL, creationflags=flags)
     S.model, S.ctx, S.chat = model, ctx, None
@@ -288,6 +310,8 @@ async def _unload_others() -> None:
     for pid, c in (load_settings().get("providers") or {}).items():
         if (c.get("enabled") or localservers.STATE.get(pid) == "stopping") and c.get("local") and c.get("kind") != "llamacpp":
             await localservers.unload(pid, c)
+            global _ended
+            _ended = time.monotonic()
     await asyncio.sleep(1.0)
 
 

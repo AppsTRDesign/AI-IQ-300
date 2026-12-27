@@ -1,9 +1,10 @@
+import { Paged } from "./Pager";
 import { useEffect, useRef, useState } from "react";
 import { Copy, Laptop, Loader2, QrCode, RefreshCw, Smartphone, Trash2 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
 import { Button, Toggle, copyNote, inputCls } from "./ui";
-import { Advanced, Card, Col, Cols, Row } from "./settings/parts";
+import { Advanced, Card, Page, Row } from "./settings/parts";
 import BackgroundCard from "./BackgroundCard";
 
 // Settings > Remote control: the app on a phone while this PC stays on (backend/app/remote.py).
@@ -163,8 +164,8 @@ export default function RemotePane() {
   const on = st.enabled, live = on && st.running, devices = st.devices || [];
   const savePort = () => { const p = +port; setPort(null); if (p && p !== st.port) put({ port: p }); };
   return (
-    <Cols>
-      <Col><Card title={t("rc_title")} desc={t("rc_desc")}>
+    <Page>
+      <Card title={t("rc_title")} desc={t("rc_desc")}>
         <Row tight label={t("rc_enable")} desc={busy === "enabled" && on ? t("rc_opening")
           : on && st.error ? <span className="text-danger">{t("rc_port_busy", { p: st.port })}</span> : t(live ? "rc_running" : "rc_enable_desc")}>
           <Toggle checked={on} label={t("rc_enable")} disabled={busy === "enabled"} onChange={(v) => put({ enabled: v }, "enabled")} />
@@ -203,14 +204,13 @@ export default function RemotePane() {
             </Row>
           )}
         </Advanced>
-      </Card></Col>
+      </Card>
 
-      <Col>
       {live && (
         <Card title={t("rc_pair_title")} desc={devices.length ? "" : t("rc_no_devices")}
           action={!pairing && <Button variant={devices.length ? "default" : "primary"} onClick={() => setPairing(true)}><QrCode size={14} /> {t("rc_pair_btn")}</Button>}>
           {pairing && <PairBox onClose={() => { setPairing(false); load(); }} />}
-          {devices.map((d) => (
+          <Paged items={devices} size={8}>{(d) => (
             <div key={d.id} className="flex items-center gap-3 px-4 py-2.5 @md:px-5">
               {/(iPhone|Android|iPad|Pixel|Galaxy)/i.test(d.name) ? <Smartphone size={16} className="shrink-0 text-muted" /> : <Laptop size={16} className="shrink-0 text-muted" />}
               <div className="min-w-0 flex-1" title={d.ip || ""}>
@@ -219,12 +219,12 @@ export default function RemotePane() {
               </div>
               <button onClick={() => forget(d)} title={t("delete")} aria-label={t("delete")} className="rounded-lg p-1.5 text-danger hover:bg-hover"><Trash2 size={14} /></button>
             </div>
-          ))}
+          )}</Paged>
         </Card>
       )}
 
       <BackgroundCard full />
-      </Col>
-    </Cols>
+
+    </Page>
   );
 }

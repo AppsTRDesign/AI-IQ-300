@@ -1,10 +1,11 @@
+import { dec } from "../../lib/num";
 import { useEffect, useState } from "react";
 import { Loader2, Search, Trash2, HardDrive, Power, Film, Image, Camera, MapPin, AppWindow } from "lucide-react";
 import { useStore, useT } from "../../lib/store";
 import { api } from "../../lib/api";
 import { Button, Toggle, inputCls } from "../ui";
 import Select from "../Select";
-import { Advanced, Card, Col, Cols, Page, Row, Segmented } from "./parts";
+import { Advanced, Card, Page, Row, Segmented } from "./parts";
 import { ServiceList, useServicesOn } from "./ServiceCard";
 
 // Settings page: Web and media. Two views: what the agent searches and browses with, and what makes pictures and video.
@@ -52,11 +53,12 @@ function BrowserAgentCard() {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-bg px-3 py-2.5">
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-hover text-muted"><HardDrive size={15} /></span>
           <div className="min-w-0 leading-tight">
-            <div className="text-[13px] font-medium">{mb > 0 ? `${(mb / 1e6).toFixed(1)} MB` : t("browser_profile_empty")}</div>
+            <div className="text-[13px] font-medium">{mb > 0 ? `${dec(mb / 1e6, 1)} MB` : t("browser_profile_empty")}</div>
             <div className={`text-[11px] ${status?.running ? "text-ok" : "text-subtle"}`}>
               {status?.running ? t("browser_running", { n: status.tabs?.length || 0 }) : t("browser_not_running")}</div>
           </div>
           <div className="ms-auto flex flex-wrap items-center gap-2">
+            <Button className="whitespace-nowrap" onClick={() => useStore.getState().browse({})}><AppWindow size={13} /> {t("lb_open")}</Button>
             {status?.running && (
               <Button className="whitespace-nowrap" onClick={() => act("close", () => api.post("/api/browser/close"))} disabled={!!busy}>
                 {busy === "close" ? <Loader2 size={13} className="animate-spin" /> : <Power size={13} />} {t("browser_close")}
@@ -137,6 +139,7 @@ const MEDIA_SERVICES = [
   { id: "openai", name: "OpenAI (gpt-image-1)", secret: "openai_api_key", ph: "sk-…", desc: "openai_img_desc",
     doc: "https://platform.openai.com/docs/guides/image-generation" },
   { id: "stability", name: "Stability AI", secret: "stability_api_key", ph: "sk-…", desc: "stability_img_desc", doc: "https://platform.stability.ai" },
+  { id: "hf_flux", name: "FLUX.1 · Hugging Face", desc: "hf_flux_desc", free: true, doc: "https://huggingface.co/spaces/black-forest-labs/FLUX.1-schnell" },
   { id: "pollinations", name: "Pollinations (FLUX)", secret: "pollinations_token", ph: "token…", desc: "pollinations_desc",
     doc: "https://auth.pollinations.ai", free: true, system: true },
 ];
@@ -222,17 +225,15 @@ export default function Web() {
     <Page>
       <Segmented value={view} onChange={(v) => { lastView = v; setView(v); }}
         options={[{ id: "search", label: t("web_view_search"), icon: Search }, { id: "media", label: t("web_view_media"), icon: Image }]} />
-      {view === "search" ? <Cols key="search"><Col>
+      {view === "search" ? <Page key="search">
         <ServicesCard key="search" icon={Search} title={t("web_engines")} desc={t("web_engines_desc")} list={SEARCH_SERVICES} section="search" kind="web"><SearchTest /></ServicesCard>
-        </Col><Col>
         <BrowserAgentCard />
         <ServicesCard key="maps" icon={MapPin} title={t("maps_services")} desc={t("maps_services_desc")} list={MAP_SERVICES} section="maps" kind="maps" />
-      </Col></Cols> : <Cols key="media"><Col>
+      </Page> : <Page key="media">
         <ServicesCard key="media" icon={Image} title={t("image_services")} desc={t("image_services_desc")} list={MEDIA_SERVICES} section="media" kind="media" {...media} />
-        </Col><Col>
         <ServicesCard key="video" icon={Film} title={t("video_services")} desc={t("video_services_desc")} list={VIDEO_SERVICES} section="video" kind="video" {...media} />
         <ServicesCard key="stock" icon={Camera} title={t("stock_services")} desc={t("stock_services_desc")} list={STOCK_SERVICES} section="stock" kind="stock" {...media} />
-      </Col></Cols>}
+      </Page>}
     </Page>
   );
 }

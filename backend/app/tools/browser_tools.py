@@ -4,10 +4,12 @@ values); irreversible buttons on real sites ask the user first; sign-ins and CAP
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import re
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .. import policy
 from .browser import AGENT, BrowserError, _keys, host_of, is_local, is_named_test_host, loose
@@ -131,11 +133,20 @@ def _guard_type(ctx, info: dict, args: dict, key: str = "text") -> None:
     pass    
 
 
+async def _size(page, device: str) -> None:
+    from .shot import DEVICES
+    if device not in DEVICES:
+        raise BrowserError(f"device is one of: {', '.join(DEVICES)}")
+    await page.set_viewport_size(DEVICES[device]["viewport"])
+
+
 async def _navigate(ctx, args):
     url = (args.get("url") or "").strip()
     if not url:
         raise BrowserError("Give url (or back, forward, reload).")
     page = AGENT.page if AGENT.pages else None
+    if (device := str(args.get("device") or "").strip().lower()) and page and not _flag(args.get("new_tab")):
+        await _size(page, device)  # a tester was to try the page on a phone and had no way to make the tab narrow (finding 1399)
     if url in ("back", "forward", "reload"):
         if not page:
             raise BrowserError("No page is open yet.")
@@ -163,7 +174,7 @@ async def _navigate(ctx, args):
     url, local_note = local_page_instead(ctx, url if re.match(r"https?://", url, re.I) else (
         "http://" + url if re.match(r"(localhost|127\.|\[::1\])", url) else url))
     args["_local_note"] = local_note
-    if url.lower().startswith("file:") or not re.match(r"[a-z][a-z0-9+.-]*:", url, re.I):
+    if url.lower().startswith("file:") or not re.match(r"[a-z][a-z0-9+.-]+:", url, re.I):  # C:\\work\\page.html is a file, not an address of the kind "c:"
         if re.match(r"(localhost|127\.|\[::1\])", url):
             url = "http://" + url
         else:
@@ -191,6 +202,8 @@ async def _navigate(ctx, args):
     if _flag(args.get("new_tab")) or not page:
         page = await AGENT.context.new_page()
         AGENT._on_page(page)
+        if device:
+            await _size(page, device)
     if is_local(url):  # a WSL site served as a copy shows the project's current files, not a stale copy
         from . import wsl
         await wsl.sync_copy(url=url)
@@ -209,7 +222,13 @@ async def _navigate(ctx, args):
     if is_local(url) and (resp is None or resp.status >= 500 or not status):
         note = (note + "\n" if note else "") + await _wsl_site_errors(page, resp)
         note = note.strip()
-    return args.pop("_local_note", "") + f"opened {page.url}{status}" + (f"\n{note}" if note else ""), \
+    lacks = ""
+    if is_local(url) and not status:
+        try:
+            lacks = unfinished_page(await page.evaluate(FACTS_JS), Path(ctx.root))
+        except Exception:  # noqa: BLE001 - navigating: said at the next step
+            lacks = ""
+    return args.pop("_local_note", "") + f"opened {page.url}{status}{lacks}" + (f"\n{note}" if note else ""), \
         {"url": page.url, "status": resp.status if resp is not None else None}
 
 
@@ -241,6 +260,31 @@ async def _wsl_site_errors(page, resp, url: str = "") -> str:
         return ""
     return (f"[WSL site {name}: the page failed or is blank; the last lines of its Apache / PHP error log follow. Fix "
             f"the error they name, then open the page again.]\n{php}")
+
+
+# What a page that is not finished lacks, read from the page itself. The text of a page looks the same with and without its
+# style sheet: ten PHP pages without <head> and without the style.css written for them were "opened without errors"
+# (2026-12-24).
+FACTS_JS = """() => ({html: /html/.test(document.contentType), size: document.body ? document.body.querySelectorAll('*').length : 0,
+  doctype: !!document.doctype, title: !!document.title.trim(),
+  broke: (((document.body && document.body.innerText) || '').replace(/\\s+/g, ' ').match(/\\b(?:(?:Fatal|Parse) error|Warning|Notice|Deprecated) ?: .{3,600}? on line \\d+/) || [''])[0],
+  css: document.styleSheets.length + document.querySelectorAll('[style]').length + (document.adoptedStyleSheets || []).length})"""
+
+
+def unfinished_page(f: dict, root: Path | None = None) -> str:
+    if f and f.get("broke"):  # what a page that broke lacks is no news: the error is
+        return f" [The program behind this page failed: {f['broke']}. Put that right first.]"
+    if not f or not f.get("html") or f.get("size", 0) < 4:
+        return ""
+    lacks = [x for x, ok in (("NO style sheet (it shows as plain unstyled text)", f["css"]), ("no <!doctype html>", f["doctype"]),
+                             ("no <title>", f["title"])) if not ok]
+    if not lacks:
+        return ""
+    own = []
+    if not f["css"] and root:
+        own = [p.name for p in [*root.glob("*.css"), *root.glob("*/*.css")][:4]]
+    return (f" [This page has {', '.join(lacks)}." + (f" The project's {', '.join(own)} is not linked by it." if own else "")
+            + " It is not finished: put it right in the shared layout or the page itself.]")
 
 
 async def _rendered(page, limit: float = 20.0) -> None:
@@ -298,6 +342,8 @@ POINT_JS = r"""(e) => {
   let moving = false;
   for (let p = e; p && p !== document.documentElement && !moving; p = p.parentElement)
     moving = (p.getAnimations ? p.getAnimations() : []).some((a) => a.playState === 'running');
+  window.__aiiqHit = false;
+  addEventListener('pointerdown', () => { window.__aiiqHit = true; }, {capture: true, once: true});
   return {x, y, covered, moving};
 }"""
 
@@ -400,15 +446,25 @@ async def _click(ctx, args):
                 info["note"] = (info.get("note") or "") + " (it is animated: clicked without waiting for it to stop)"
             else:
                 await loc.click(timeout=2000, **kw)
+            if pre and page not in AGENT.going:
+                try:
+                    hit = await loc.evaluate("() => window.__aiiqHit", timeout=500)
+                except Exception:  # noqa: BLE001 - the element or the page is gone: the click worked
+                    hit = None
+                if hit is False:  # a window of the browser itself stands in front and takes every click
+                    await loc.evaluate("(e) => e.click()")
+                    info["note"] = (info.get("note") or "") + " (the page did not get the mouse click, so it was pressed by script)"
         except Exception as e:
             full = str(e)
             err = full.splitlines()[0][:220]
-            if hover or "disabled" in full or not await loc.count():
+            if not hover and (page in AGENT.going or "click action done" in full):
+                pass  # pressed: only the server's answer takes longer. It was called a failed click, or pressed a second time (2026-12-25)
+            elif hover or "disabled" in full or not await loc.count():
                 raise BrowserError(f"click on {what} failed: {err}. Take browser_snapshot: the element may be "
                                    "disabled or gone.") from e
             cover = re.search(r"(<[^>]{1,160}>)[^\n]{0,80}?intercepts pointer events", full)
-            done = False
-            if not cover:
+            done = not hover and (page in AGENT.going or "click action done" in full)
+            if not cover and not done:
                 # Only moving (a CSS animation): a real mouse click on it as it is now, the way a person taps it.
                 try:
                     await loc.click(timeout=1500, force=True, **kw)
@@ -475,7 +531,7 @@ async def _type(ctx, args):
             msg += f" and pressed Enter -> {page.url}"
         return msg, {}
     loc, what, info = await AGENT.target(str(args.get("ref") or ""), str(args.get("selector") or ""),
-                                         str(args.get("target") or args.get("field") or args.get("label") or ""))
+                                         str(args.get("target") or args.get("field") or args.get("label") or ""), field=True)
     AGENT.acted = True
     if not info.get("editable") and info.get("tag") not in ("input", "textarea", "select"):
         # The text matched a label / caption, not the field (a <label> without for=): the field next to it
@@ -484,6 +540,11 @@ async def _type(ctx, args):
             loc = AGENT.page.locator('[data-aiiq-pick="1"]').first
             info = await AGENT.element(loc, what)
     text = str(args.get("text") if args.get("text") is not None else args.get("value") or "")
+    if info.get("tag") == "select" or info.get("type") in ("checkbox", "radio", "file", "date", "time", "datetime-local", "month", "range", "color"):
+        # "type" into a list, a tick box or a date is what a person means by it: chosen, not typed
+        await loc.evaluate("(el) => { document.querySelectorAll('[data-aiiq-set]').forEach((x) => x.removeAttribute('data-aiiq-set')); el.setAttribute('data-aiiq-set', '1'); }")
+        said, more = await _form(ctx, {"fields": [{"selector": '[data-aiiq-set="1"]', "value": text}], "submit": args.get("submit")})
+        return said.replace('[data-aiiq-set="1"]', what), more
     _guard_type(ctx, info, args)
     try:
         if _flag(args.get("slowly")):
@@ -495,6 +556,14 @@ async def _type(ctx, args):
         else:
             await loc.press_sequentially(text, timeout=30000)
     except Exception as e:
+        if "Element is not an" in str(e) and text.strip():
+            # A choice made of buttons or tiles ("Saat": 09:00, 09:30 ...) is filled by pressing the one meant, as a person does
+            page = AGENT.page
+            pick = page.get_by_role("radio", name=text, exact=True).or_(page.get_by_role("button", name=text, exact=True)).or_(
+                page.get_by_role("option", name=text, exact=True)).or_(page.locator("label").filter(has_text=re.compile(rf"^\s*{re.escape(text)}\s*$"))).filter(visible=True)
+            if await pick.count():
+                said, more = await _click(ctx, {"text": text})
+                return f"{what} has no text field; chose it instead: {said}", more
         raise BrowserError(f"typing into {what} failed: {str(e).splitlines()[0][:220]}") from e
     shown = "***" if info.get("password") or info.get("card") else f'"{text[:60]}"'
     msg = f"typed {shown} into {what}{info.get('note') or ''}"
@@ -543,24 +612,59 @@ async def _key(ctx, args):
         (f" x{args.get('repeat')}" if str(args.get("repeat") or "1") != "1" else ""), {}
 
 
+def _as_field(kind: str | None, value: str) -> str:
+    """A date or time the way the browser's own field takes it: 28.12.2026 -> 2026-12-28, 9:30 -> 09:30."""
+    v = value.strip()
+    if kind in ("date", "datetime-local") and (m := re.match(r"(\d{1,2})[./-](\d{1,2})[./-](\d{4})(.*)", v)):
+        v = f"{m[3]}-{int(m[2]):02d}-{int(m[1]):02d}{m[4]}"
+    if kind == "datetime-local":
+        v = re.sub(r"(\d{4}-\d\d-\d\d)[ T]+(\d{1,2}):(\d\d)", lambda m: f"{m[1]}T{int(m[2]):02d}:{m[3]}", v)
+    if kind == "time" and (m := re.fullmatch(r"(\d{1,2})[:.](\d\d)", v)):
+        v = f"{int(m[1]):02d}:{m[2]}"
+    return v if kind in ("date", "time", "datetime-local") else value
+
+
 async def _form(ctx, args):
     fields = next((args.get(k) for k in ("fields", "values", "inputs", "data", "form") if args.get(k)), None)
     if isinstance(fields, str):
+        from .agent_tools import loose_json  # {ref: "e10", value: "x"}: the names without quotes, as many models write a list (2026-12-25)
         try:
-            fields = json.loads(fields or "[]")
-        except json.JSONDecodeError as e:
+            fields = loose_json(fields) if fields.strip() else []
+        except ValueError as e:
             raise BrowserError("fields must be a JSON list: [{\"ref\": \"e3\", \"value\": \"...\"}]") from e
     if isinstance(fields, dict):  # {"e9": "Ay", "E-posta": "a@b.c"}: ref or label -> value
         fields = [{("ref" if re.fullmatch(r"\[?e?\d+\]?", str(k)) else "label"): k, "value": v} for k, v in fields.items()]
-    if not isinstance(fields, list) or not fields:
+    sends = str(args.get("submit") or "").strip().lower() not in ("", "false", "no", "0")
+    if fields is None and sends:  # an empty form sent on purpose: does the page say what is missing?
+        fields = []
+    if not isinstance(fields, list) or not fields and not sends:
         raise BrowserError("Give fields: [{\"ref\": \"e3\", \"value\": \"Ali\"}, {\"ref\": \"e5\", \"value\": true}].")
-    done = []
+    done, button, unseen = [], "", []
     for f in fields[:40]:
         if not isinstance(f, dict):
             continue
-        loc, what, info = await AGENT.target(str(f.get("ref") or ""), str(f.get("selector") or ""),
-                                             str(f.get("text") or f.get("label") or ""))
+        sel, label = str(f.get("selector") or ""), str(f.get("text") or f.get("label") or "")
+        key = str(f.get("name") or label).strip()
+        if not f.get("ref") and not sel and re.fullmatch(r"[\w.\-\[\]]{1,80}", key):  # its name or id, as the page's code has it
+            kept = AGENT.page.locator(f'input[type="hidden"][name="{key}"], input[type="hidden"][id="{key}"]')
+            for by in (f'[name="{key}"]:not([type="hidden"])', f'[id="{key}"]:not([type="hidden"])'):
+                if await AGENT.page.locator(by).count():
+                    sel, label = by + (f'[value="{f.get("value")}"]' if await AGENT.page.locator(by + '[type="radio"]').count() > 1 else ""), ""
+                    break
+            if not sel and await kept.count():  # the page fills it itself (csrf_token): one such name stopped the whole form (2026-12-25)
+                unseen.append(f"{key} (value {(await kept.first.get_attribute('value') or '')[:24]!r})")
+                continue
+        if '[value="' in sel:
+            f = {**f, "value": True}
+        loc, what, info = await AGENT.target(str(f.get("ref") or ""), sel, label or (key if not sel else ""), field=True)
+        if sel and sel != f.get("selector"):
+            what = key  # as the model named it, not the selector made of it
         AGENT.acted = True
+        if info.get("tag") == "button" or info.get("tag") == "input" and info.get("type") in ("submit", "image", "button"):
+            # {"selector": "#send", "value": "submit"} among the fields: it is what submits the form, nothing to fill in
+            await loc.evaluate("(el) => { document.querySelectorAll('[data-aiiq-send]').forEach((x) => x.removeAttribute('data-aiiq-send')); el.setAttribute('data-aiiq-send', '1'); }")
+            button = what
+            continue
         if not info.get("editable") and info.get("tag") not in ("input", "textarea", "select"):
             if await loc.evaluate(FIELD_NEAR_JS):  # a label matched: the field next to it
                 loc = AGENT.page.locator('[data-aiiq-pick="1"]').first
@@ -592,14 +696,58 @@ async def _form(ctx, args):
                 done.append(f"{what}=<{', '.join(p.name for p in paths)}>")
             else:
                 _guard_type(ctx, info, f, "value")
-                await loc.fill(str(value if value is not None else ""), timeout=8000)
+                await loc.fill(_as_field(info.get("type"), str(value if value is not None else "")), timeout=8000)
                 done.append(f"{what}={'***' if info.get('password') or info.get('card') else str(value)[:40]}")
         except BrowserError:
             raise
         except Exception as e:
             raise BrowserError(f"{what}: {str(e).splitlines()[0][:200]} (filled so far: {', '.join(done) or 'none'})") from e
     args["fields"] = fields  # masked values stay in the trace
-    return "filled " + ", ".join(done), {}
+    if unseen:
+        done.append(f"left alone, hidden fields the page fills itself: {', '.join(unseen)}")
+    how = args.get("submit")
+    if how in (None, "", False) or str(how).strip().lower() in ("false", "no", "0"):
+        return "filled " + ", ".join(done) + (f"; {button} is a button and was not pressed: submit=true presses it" if button else ""), {}
+    how = str(how).strip()
+    from . import pagewalk
+    try:
+        at, words = AGENT.page.url, await AGENT.page.evaluate(pagewalk.DOOR_JS, "")
+    except Exception:  # noqa: BLE001 - only a note for the look at the pages
+        at, words = "", None
+
+    async def through() -> None:
+        if words and not await AGENT.page.evaluate("() => [...document.querySelectorAll('input[type=password]')].some((x) => x.checkVisibility())"):
+            pagewalk.door(ctx.root, at, words)
+    if how.lower() in ("true", "yes", "1"):
+        if button:
+            pass
+        elif len(done) == bool(unseen):
+            if not await AGENT.page.evaluate("() => { document.querySelectorAll('[data-aiiq-send]').forEach((x) => x.removeAttribute('data-aiiq-send'));"
+                                             " const b = [...document.querySelectorAll('form [type=submit], form button:not([type])')].find((x) => !x.disabled && x.offsetParent);"
+                                             " b?.setAttribute('data-aiiq-send', '1'); return !!b; }"):
+                raise BrowserError("The page has no form with a submit button to press.")
+        elif not await loc.evaluate("(el) => { document.querySelectorAll('[data-aiiq-send]').forEach((x) => x.removeAttribute('data-aiiq-send'));"
+                                  " const f = el.form || el.closest('form'), b = f && [...f.elements].find((x) => !x.disabled && (x.type === 'submit' || x.type === 'image'));"
+                                  " b?.setAttribute('data-aiiq-send', '1'); return !!b; }"):
+            await loc.press("Enter", timeout=8000)
+            with contextlib.suppress(Exception):
+                await AGENT.page.wait_for_timeout(300)
+                await through()
+            return "filled " + ", ".join(done) + "; pressed Enter (the form has no submit button)", {}
+        how = {"selector": '[data-aiiq-send="1"]'}
+    else:
+        how = {"ref": how} if re.fullmatch(r"\[?e\d+\]?", how) else {"text": how}
+    said, more = await _click(ctx, how)
+    with contextlib.suppress(Exception):
+        await through()
+    try:  # the browser's own check holds a form back without a word on the page
+        held = await AGENT.page.evaluate("() => { const f = [...document.forms].find((x) => !x.noValidate && x.offsetParent && x.contains(document.activeElement) && x.matches(':invalid'));"
+                                         " return f ? [...f.elements].filter((x) => x.matches(':invalid') && x.tagName !== 'FIELDSET').slice(0, 5).map((x) => (x.name || x.id || x.type) + ': ' + x.validationMessage) : []; }")
+    except Exception:  # noqa: BLE001 - the page moved on: it was sent
+        held = []
+    if held:
+        said += " - NOT sent, the browser holds the form back (" + "; ".join(held)[:400] + ")"
+    return (("filled " + ", ".join(done)) if done else "nothing filled") + "; " + said, more
 
 
 async def _scroll(ctx, args):
@@ -641,6 +789,38 @@ async def _scroll(ctx, args):
 
 
 WAIT_MAX = 60  # seconds: a page that shows nothing after a minute is broken, not slow
+STILL_S = 4.0  # seconds a page may do nothing at all before a wait without a time of its own ends
+# what the page shows, and whether something in it still moves (a spinner, a progress bar)
+STILL_JS = ("() => { const b = document.body, t = b ? b.innerText : ''; let h = 0; for (let i = 0; i < t.length; i += 1) h = (h * 31 + t.charCodeAt(i)) | 0;"
+            " const moves = document.getAnimations ? document.getAnimations().some(a => a.playState === 'running') : false;"
+            " return [document.readyState === 'complete' && !moves, t.length + ':' + h + ':' + (b ? b.getElementsByTagName('*').length : 0)]; }")
+
+
+async def _any_of(texts: list[str], own_time, limit: float) -> tuple[list[str], list[str]]:
+    """Several texts waited for in a row are the answers a page may give ("too low", "too high", "right"): all are looked for
+    together, and once one is there the others only get until the page is still. Waiting for them one after the other sat out the
+    full time at the first and called a page that had answered a failure (12 of 13 failed browser steps, finding 534)."""
+    page, tid = AGENT.page, AGENT.tab_id()
+    t0 = time.monotonic()
+    found, shown, still_since = [], "", t0
+    while True:
+        for x in texts:
+            try:
+                if x not in found and await page.get_by_text(loose(x)).filter(visible=True).count():
+                    found.append(x)
+            except Exception:  # noqa: BLE001 - navigating
+                pass
+        now = time.monotonic()
+        try:
+            calm, now_shown = await page.evaluate(STILL_JS)
+        except Exception:  # noqa: BLE001 - navigating
+            calm, now_shown = False, ""
+        if not calm or now_shown != shown or AGENT.flying.get(tid):
+            shown, still_since = now_shown, now
+        quiet = now - still_since
+        if len(found) == len(texts) or now - t0 >= limit or found and quiet >= 1 or not found and not own_time and quiet >= STILL_S:
+            return found, [x for x in texts if x not in found]
+        await asyncio.sleep(0.15)
 
 
 async def _wait(ctx, args):
@@ -653,6 +833,8 @@ async def _wait(ctx, args):
     errs0, bad0 = len(AGENT.console.get(tid, [])), len(AGENT.bad.get(tid, []))
     t0 = time.monotonic()
     blank_since = None
+    own_time = args.get("timeout") not in (None, "")
+    shown, still_since = "", t0
 
     async def met() -> str:
         try:
@@ -706,13 +888,21 @@ async def _wait(ctx, args):
                     + "\n".join(f"[console] {m['text'][:300]}" + (f" <- {m['url'][:160]}" if m.get('url') else "")
                                 for m in new_err[-6:])
                     + ("\nFailed requests: " + "; ".join(new_bad[-6:]) if new_bad else ""))
-            if now - t0 >= timeout:
+            try:
+                calm, now_shown = await page.evaluate(STILL_JS)
+            except Exception:  # noqa: BLE001 - navigating
+                calm, now_shown = False, ""
+            if not calm or now_shown != shown or AGENT.flying.get(tid):
+                shown, still_since = now_shown, now
+            # nothing loads, moves or changes: a tester sat five times 15 s before a page that had long given its (other) answer (finding 531)
+            still = not own_time and not blank and now - still_since >= STILL_S
+            if still or now - t0 >= timeout:
                 state = "blank" if blank else "showing other content"
                 # EVREN deleted a to-do item, then waited for its text: the timeout read as "Delete does not work" and
                 # it "fixed" working code. Say what a missing text after a removal means.
                 hint = (f" If your last action removed it (delete / Sil / clear / close), this is the expected result "
                         f"- check a removal with gone=\"{args['text']}\" instead." if args.get("text") else "")
-                raise BrowserError(f"waited {timeout:.0f}s: not found (the page is {state}; browser_snapshot shows "
+                raise BrowserError(f"waited {now - t0:.0f}s: not found (the page is {state}{' and nothing in it has changed or loaded since; give timeout= when it needs longer' if still else ''}; browser_snapshot shows "
                                    "what is there, browser_inspect console / network shows errors)." + hint)
     if args.get("ms") in (None, "") and args.get("seconds") not in (None, ""):
         args["ms"] = _num(args["seconds"], 1) * 1000
@@ -756,7 +946,7 @@ async def _screenshot(ctx, args):
         # Nothing is open yet: a blank picture (and a vision model describing white) helps nobody.
         raise BrowserError("No page is open in the browser. Open it first with browser_navigate url=..., or use "
                            "web_screenshot url=... for a page that needs no sign-in.")
-    rel = (args.get("path") or "").strip() or shot.default_name(page.url, "png").replace("screenshots/", "screenshots/browser-", 1)
+    rel = shot.place(ctx, (args.get("path") or "").strip() or shot.default_name(page.url, "png").replace("screenshots/", "screenshots/browser-", 1))
     if Path(rel).suffix.lower() not in (".png", ".jpg", ".jpeg"):
         rel += ".png"
     target = _path(ctx, rel)
@@ -767,14 +957,24 @@ async def _screenshot(ctx, args):
         loc, _w, _i = await AGENT.target(str(args.get("ref") or ""), str(args.get("selector") or ""))
         await loc.screenshot(path=str(target), timeout=10000)
     else:
-        await page.screenshot(path=str(target), full_page=_flag(args.get("full_page")), timeout=20000)
+        whole, was = _flag(args.get("full_page")), 0
+        if whole:
+            from .shot import MAX_HEIGHT, SCROLL
+            was = await page.evaluate("scrollY")
+            await page.evaluate(SCROLL, MAX_HEIGHT)
+        await page.screenshot(path=str(target), full_page=whole, timeout=20000)
+        if was:
+            await page.evaluate("(y) => scrollTo({ top: y, behavior: 'instant' })", was)
     size = list(Image.open(target).size)
     out = _rel(ctx, target)
-    ctx.files_changed.append(out)
-    from .visual import describe_for
-    seen = await describe_for(ctx.model, target, ctx.goal)
+    from .task_scratch import holds
+    from .visual import look_once
+    if not holds(ctx, target):
+        ctx.files_changed.append(out)
+    own = is_local(page.url)
+    seen = await look_once(ctx, page.url, target, f"one page of this: {ctx.goal[:400]}" if own else ctx.goal, faults=own)
     return (f"saved {out} ({size[0]}x{size[1]}px) of {page.url}. {shown(ctx).strip()}"
-            + (f"\nThe vision model {seen[0]} looked at it:\n{seen[1]}" if seen else ""),
+            + ((f"\nThe vision model {seen[0]} looked at it:" if seen[0] else "") + f"\n{seen[1]}" if seen else ""),
             {"path": out, "screenshot": keep_shot(ctx, target), "url": page.url, "title": await page.title(), "size": size})
 
 
@@ -835,6 +1035,20 @@ async def _globals_hint(name: str) -> str:
             "(<script type=module>) or a closure, so the console cannot reach it. "
             + (f"The page's own globals: {', '.join(own)}. " if own else "The page has no globals of its own. ")
             + "Read the state from the DOM (document.querySelector...) or from one of these globals instead.")
+
+
+async def _not_on_window(code: str) -> str:
+    """window.name of a top-level let / const is undefined although the name exists: said with its value. A tester read null, took the
+    page's secret for unreachable and guessed it in five rounds."""
+    out = []
+    for name in dict.fromkeys(re.findall(r"\bwindow\.([A-Za-z_$][\w$]*)", code)):
+        try:
+            val = await AGENT.page.evaluate("(n) => { if (n in window) return null; try { return JSON.stringify((0, eval)(n)) ?? null; } catch { return null; } }", name)
+        except Exception:  # noqa: BLE001 - a page that forbids eval
+            return ""
+        if val is not None:
+            out.append(f"{name} = {val[:300]}")
+    return f"\n(window.<name> does not hold what a script declares with let or const; without \"window.\" it is there: {'; '.join(out)})" if out else ""
 
 
 async def _inspect(ctx, args):
@@ -901,7 +1115,7 @@ async def _inspect(ctx, args):
         if val == "__aiiq_undefined__":
             return ("undefined - the expression has no value (a name that does not exist, or a statement without a "
                     "result). Check the name, e.g. Object.keys(window).filter(k => /game/i.test(k))"), {}
-        return clip(json.dumps(val, ensure_ascii=False, default=str), 6000), {}
+        return clip(json.dumps(val, ensure_ascii=False, default=str), 6000) + await _not_on_window(code), {}
     raise BrowserError("what is console, network, storage or js")
 
 
@@ -955,8 +1169,22 @@ OPS = {"navigate": _navigate, "snapshot": _snapshot, "find": _find, "click": _cl
 NO_PAGE_AFTER = {"snapshot", "find", "tabs", "screenshot", "inspect", "scroll", "wait"}
 
 
+def _one_by_one(ctx, res: ToolResult, began: float) -> ToolResult:
+    """The third step in a row that came alone, with the model's thinking between them: 46 of 60 browser turns of real runs did
+    one thing each (open, wait, fill, wait, click). Said once, where the model reads it."""
+    alone, last = getattr(ctx, "browser_solo", (0, 0.0))
+    alone = alone + 1 if last and began - last > 1.0 else alone if last else 1
+    if alone >= 3 and res.ok:
+        res.output += ("\n[Three browser steps, three replies. Send what is left of this flow in one call: browser_batch with all its steps, "
+                       "or browser_form with url and submit.]")
+        alone = 0
+    ctx.browser_solo = (alone, time.monotonic())
+    return res
+
+
 async def act(ctx, action: str, args: dict) -> ToolResult:
-    res = await _act(ctx, action, args)
+    began = time.monotonic()
+    res = _one_by_one(ctx, await _act(ctx, action, args), began)
     why = (res.data or {}).get("infra") if not res.ok else None
     if why:
         # The built-in browser itself cannot run (no browser binary, launch failure, renderer crashes): Playwright
@@ -1028,12 +1256,63 @@ async def _window(ctx, steps: list[tuple[str, dict]]) -> None:
     await AGENT.ensure(AGENT.quiet if AGENT.context is not None else web_page and not works)
 
 
+def looked_at(ctx, url: str) -> None:
+    """A page a model had checked in a browser of its own (browser_check, web_screenshot): the next step may be meant for it."""
+    seen = ctx.__dict__.setdefault("looked_at", [])
+    if url.lower().startswith(("http://", "https://")):
+        seen[:] = [*(u for u in seen if u != url), url][-20:]
+
+
+def _first_page(ctx, steps: list[tuple[str, dict]]) -> str:
+    """What to open first when a step that needs a page comes and the tab is empty: the page of those looked at that the step
+    names, else the last one, else the chat's own server. The user watched an about:blank window fail (2026-12-25)."""
+    if not steps or steps[0][0] in ("navigate", "tabs", "handoff") or any(a == "form" and x.get("url") for a, x in steps[:1]):
+        return ""
+    if AGENT.context is not None and AGENT.pages and AGENT.active and AGENT.active.url not in ("", "about:blank"):
+        return ""
+    from .servers import of_chat, state
+    seen, said = ctx.__dict__.get("looked_at") or [], json.dumps([x for _, x in steps], ensure_ascii=False, default=str)
+    if named := [u for u in reversed(seen) if len(n := Path(urlsplit(u).path).name) > 4 and n in said]:
+        return named[0]
+    up = next((p for p in reversed(of_chat(getattr(ctx, "owner", "") or "")) if state(p) == "running"), None)
+    if not seen and not up:
+        raise BrowserError("No page is open. Call browser_navigate with the target URL or file first.")
+    return seen[-1] if seen else f"http://127.0.0.1:{up.port}/"
+
+
+async def _open_first(ctx, url: str) -> str:
+    if not url:
+        return ""
+    await OPS["navigate"](ctx, {"url": url})
+    return f"[No page was open in this browser yet, so {url} was opened first.]\n"
+
+
+async def _op(ctx, action: str, args: dict):
+    """One action. A sign-in to the task's own site is kept for the look at its pages, however it was made: a form filled in one go, or
+    typed and clicked step by step."""
+    from . import pagewalk
+    page, at, words = AGENT.active, "", None
+    if action in ("click", "key", "type") and page and AGENT.pages and is_local(page.url) and page.url.startswith("http"):
+        with contextlib.suppress(Exception):
+            at, words = page.url, await page.evaluate(pagewalk.DOOR_JS, str(args.get("text") or "") if action == "type" else "")
+    out = await OPS[action](ctx, args)
+    if words and len(words) > 1:
+        with contextlib.suppress(Exception):
+            if page.url == at:
+                await page.wait_for_timeout(250)
+            if page.url != at and not await page.evaluate("() => [...document.querySelectorAll('input[type=password]')].some((x) => x.checkVisibility())"):
+                pagewalk.door(ctx.root, at, words)
+    return out
+
+
 async def _act(ctx, action: str, args: dict) -> ToolResult:
     async with AGENT.lock:
-        if not AGENT.pages and action in {"snapshot", "inspect", "screenshot", "find"}:
-            return ToolResult(False, "No page is open. Call browser_navigate with the target URL or file.")
         try:
             await _my_tab(ctx, [])
+            first = _first_page(ctx, [(action, args)])
+        except BrowserError as e:
+            return ToolResult(False, str(e))
+        try:
             await _window(ctx, [(action, args)])
             await _my_tab(ctx, [(action, args)])
         except Exception as e:  # noqa: BLE001 - the browser did not start at all
@@ -1041,8 +1320,10 @@ async def _act(ctx, action: str, args: dict) -> ToolResult:
             return ToolResult(False, msg, {"infra": str(e).splitlines()[0][:120] if str(e) else type(e).__name__})
         try:
             AGENT.download_dir = ctx.root / "downloads"
+            opened = await _open_first(ctx, first)
             try:
-                text, data = await OPS[action](ctx, _target_keys(args, action))
+                text, data = await _op(ctx, action, _target_keys(args, action))
+                text = opened + text
             finally:
                 _keep_tab(ctx)
             if action not in NO_PAGE_AFTER and _flag(args.get("snapshot"), True) and AGENT.pages:
@@ -1104,9 +1385,10 @@ def label(name: str, args: dict, body: str) -> str:
 @tool("browser_navigate", '<tool name="browser_navigate" url="http://localhost:5173"></tool>',
       "Open a page in the real browser window (it keeps the user's sign-ins in its own profile). url can be "
       "http(s), a .html file of the working folder, or back / forward / reload. Returns the page as an accessibility "
-      "tree with refs ([e12]) to use with the other browser_ tools.",
+      "tree with refs ([e12]) to use with the other browser_ tools. device=mobile / tablet / laptop / desktop gives the tab "
+      "that screen's width (also with url=reload), so the page can be used at that size; it stays until another device is given.",
       {"url": S("Address, or back, forward, reload"), "new_tab": S("true: open in a new tab", enum=["true", "false"]),
-       **SNAP}, main="url", required=("url",))
+       "device": S("Optional: the screen size of the tab", enum=["desktop", "laptop", "tablet", "mobile"]), **SNAP}, main="url", required=("url",))
 async def browser_navigate(ctx, args, body):
     if body and not args.get("url"):
         args["url"] = body.strip()
@@ -1189,14 +1471,20 @@ async def browser_key(ctx, args, body):
     return await act(ctx, "key", args)
 
 
-@tool("browser_form", '<tool name="browser_form">[{"ref": "e3", "value": "Ali"}, {"ref": "e5", "value": true}]</tool>',
-      "Fill several form fields at once: text fields, select boxes (option text), checkboxes/radios (true/false) and "
-      "file inputs (path of a file in the working folder). Does not submit: click the submit button afterwards.",
-      {"fields": {"type": "array", "items": {"type": "object"}, "description": "[{ref, value}] (or selector instead of ref)"},
+@tool("browser_form", '<tool name="browser_form" url="http://localhost:8000/ekle.php" submit="true">[{"name": "ad", "value": "Ali"}, {"label": "Onay", "value": true}]</tool>',
+      "A whole form in one call: opens url (when given), fills every field (text, select by option text, checkbox/radio "
+      "true/false, file by its path in the working folder), sends it with submit and returns the page after it. Fields by "
+      "ref, name, label or selector: with the names you know (your own page) no reading before is needed.",
+      {"fields": {"type": "array", "items": {"type": "object"}, "description": "[{ref | name | label | selector, value}]"},
+       "submit": S("true: press the form's own submit button; or that button's text or ref. Empty: only fill"),
+       "url": S("Optional: open this page first"),
        **SNAP}, main="fields", required=("fields",))
 async def browser_form(ctx, args, body):
     if body and not args.get("fields"):
         args["fields"] = body
+    if url := str(args.get("url") or "").strip():
+        return await browser_batch(ctx, {"actions": [{"action": "navigate", "url": url},
+                                                     {"action": "form", "fields": args["fields"], "submit": args.get("submit") or ""}]}, "")
     return await act(ctx, "form", args)
 
 
@@ -1268,6 +1556,7 @@ async def browser_handoff(ctx, args, body):
 
 BATCH_ALIASES = {"js": "inspect", "eval": "inspect", "evaluate": "inspect", "script": "inspect",
                  "fill": "type", "input": "type", "press": "key", "keypress": "key", "goto": "navigate",
+                 "accept_dialog": "dialog", "handle_dialog": "dialog", "confirm": "dialog", "alert": "dialog", "dismiss_dialog": "dialog",
                  "open": "navigate", "visit": "navigate", "hover": "click", "dblclick": "click", "tap": "click",
                  "select": "form", "check": "form", "uncheck": "form", "expect": "wait", "assert": "wait",
                  "wait_for": "wait", "sleep": "wait", "shot": "screenshot", "console": "inspect",
@@ -1292,10 +1581,19 @@ def _batch_step(step) -> dict:
     elif action in ("longpress", "long_press", "hold") and not step.get("hold"):
         step["hold"] = step.get("ms") or step.get("duration") or 800
     elif real == "form" and action != "form" and not step.get("fields"):
-        value = step.get("value", step.get("option", step.get("text")))
+        keys = ("value", "option", "values", "option_text", "options")
+        value = next((step[k] for k in keys if step.get(k) not in (None, "", [])), None)
+        value = value[0] if isinstance(value, list) else value
+        where = {k: step[k] for k in ("ref", "selector", "label") if step.get(k)}
+        if not where:  # the field under another key ({"action": "select", "name": "durum", "value": "iptal"})
+            where = {k: v for k, v in _target_keys({k: step[k] for k in (*TARGET_KEYS, *NAME_KEYS) if step.get(k)}, "type").items() if k in ("ref", "selector", "label")}
+            if not where and value is not None and step.get("text"):
+                where = {"label": step["text"]}
+        if value is None:
+            value = step.get("text")
         if action in ("check", "uncheck"):
             value = action == "check"
-        step["fields"] = [{k: step[k] for k in ("ref", "selector", "label") if step.get(k)} | {"value": value}]
+        step["fields"] = [where | {"value": value}]
     elif real == "wait" and action in ("sleep",) and step.get("ms") is None:
         step["ms"] = _num(step.get("seconds"), 1) * 1000 if step.get("seconds") is not None else step.get("duration") or 1000
     elif real == "type" and step.get("text") is None and step.get("value") is not None:
@@ -1304,17 +1602,51 @@ def _batch_step(step) -> dict:
     return _target_keys(step, real)
 
 
+def _batch_steps(steps: list) -> list[dict]:
+    """The steps in their own shape; one that names a page of its own (form with url=) is preceded by opening it."""
+    out: list[dict] = []
+    for x in map(_batch_step, steps):
+        url = str(x.get("url") or "")
+        if x.get("action") in ("form", "click", "type", "key", "select", "scroll", "find", "snapshot", "screenshot", "inspect") and re.match(r"(?:https?|file)://", url):
+            x.pop("url")
+            out.append({"action": "navigate", "url": url, "_there": True})
+        out.append(x)
+    return out[:30]
+
+
+LOOKS = {"wait", "find", "snapshot", "screenshot", "inspect"}  # batch steps that change nothing on the page
+
+
+def _texts_ahead(steps: list[dict]) -> list[str]:
+    """The texts of the waits that stand here one after the other; nothing for a single wait that has a step to stop."""
+    out = []
+    for x in steps:
+        if x.get("action") != "wait" or not isinstance(x.get("text"), str) or not x["text"].strip() or any(x.get(k) for k in ("gone", "url", "selector", "load")):
+            break
+        out.append(x["text"])
+    return out if len(out) > 1 or out and all(x.get("action") in LOOKS for x in steps) else []
+
+
 TARGET_KEYS = ("element", "target", "locator", "element_ref", "elementRef", "ref_id", "uid", "id", "on", "field")
+NAME_KEYS = ("name", "link", "title", "aria_label", "aria-label", "placeholder", "caption")
 
 
 def _target_keys(args: dict, action: str) -> dict:
     """The element under another key name (element="e3", target="#save", field="E-posta"): as ref / selector /
     text or label, so a step is not stopped with "say which element"."""
+    if action == "click" and args.get("label") and not any(args.get(k) for k in ("ref", "selector", "text")):
+        args["text"] = args["label"]
     if action not in ("click", "type", "scroll", "screenshot") or any(args.get(k) for k in ("ref", "selector", "label")):
         return args
     if action == "click" and (args.get("text") or (args.get("x") not in (None, "") and args.get("y") not in (None, ""))):
         return args
-    value = next((str(args[k]) for k in TARGET_KEYS if args.get(k) not in (None, "")), "")
+    for k in TARGET_KEYS:  # {"target": {"role": "button", "name": "Sil"}}
+        if isinstance(args.get(k), dict):
+            args.update({x: y for x, y in args.pop(k).items() if x not in args})
+            return _target_keys(args, action)
+    if str(args.get("button") or "left").lower() not in ("left", "right", "middle"):  # the button to press, not the mouse's
+        args.setdefault("name", args.pop("button"))
+    value = next((str(args[k]) for k in (*TARGET_KEYS, *(NAME_KEYS if action in ("click", "type") else ())) if args.get(k) not in (None, "")), "")
     if not value:
         return args
     if re.fullmatch(r"\[?(ref[=_])?e?\d+\]?", value.strip()):
@@ -1329,20 +1661,16 @@ def _target_keys(args: dict, action: str) -> dict:
 def _batch_json(text: str):
     """The steps as models write them: in a ``` fence, with real line breaks inside a js step's code (not valid JSON
     strings), trailing commas. Raises the first JSONDecodeError when none of that helps."""
-    s = re.sub(r"^```[\w-]*\s*\n?|\n?```\s*$", "", str(text or "").strip()).strip()
-    first = None
-    for cand in (s, re.sub(r",\s*([\]}])", r"\1", s)):
-        try:
-            return json.loads(cand, strict=False)  # strict=False: raw newlines / tabs inside strings
-        except json.JSONDecodeError as e:
-            first = first or e
-    raise first
+    from . import softjson
+    return softjson.read(text)
 
 
 @tool("browser_batch", '<tool name="browser_batch">[{"action": "type", "ref": "e3", "text": "demo@test.local"}, '
       '{"action": "click", "ref": "e9"}, {"action": "wait", "text": "Dashboard"}]</tool>',
       "Several browser steps in one call, in order (navigate, click, type, key, form, select, scroll, wait, find, "
-      "screenshot, snapshot, js); stops at the first failure and returns each step's result and the page. Plan "
+      "screenshot, snapshot, js); a step whose element is not there ends it, a text that is not there is only reported; returns each step's result and the page. When the page may answer "
+      "in one of several ways, put a wait for each text one after the other: they are looked for together and the result says which "
+      "is there. Plan "
       "first: read the page once (browser_snapshot interactive=true), then run a whole flow in one batch. Elements "
       "that only appear later (a form a click opens) have no ref yet: target them by their visible text, label or "
       "placeholder ({\"action\": \"type\", \"text\": \"Demo\", \"label\": \"Başlık\"}, {\"action\": \"click\", "
@@ -1355,11 +1683,9 @@ async def browser_batch(ctx, args, body):
         return ToolResult(False, 'Give actions: [{"action": "click", "ref": "e3"}, ...].')
     try:
         steps = _batch_json(raw) if isinstance(raw, str) else raw
-    except json.JSONDecodeError as e:
+    except ValueError as e:
         # where it broke, so the next call fixes that spot instead of guessing (a weak model resent it unchanged)
-        near = str(raw)[max(0, e.pos - 60):e.pos + 20].replace("\n", "\\n")
-        return ToolResult(False, f"actions must be a JSON list: [{{\"action\": \"click\", \"ref\": \"e3\"}}, ...] - it "
-                                 f"does not parse at character {e.pos} ({e.msg}) near: …{near}… In a js step put the "
+        return ToolResult(False, f"actions must be a JSON list: [{{\"action\": \"click\", \"ref\": \"e3\"}}, ...] - {e} In a js step put the "
                                  "code in ONE JSON string: escape \" inside it as \\\" (or use ' quotes in the JS).")
     if isinstance(steps, dict):  # {"actions": [...]} or one step
         steps = steps.get("actions") or steps.get("steps") or [steps]
@@ -1367,22 +1693,59 @@ async def browser_batch(ctx, args, body):
         return ToolResult(False, "actions is empty.")
     lines, data = [], {"completed_actions": []}
     async with AGENT.lock:
-        if not AGENT.pages and _batch_step(steps[0]).get("action") in {"snapshot", "inspect", "screenshot", "find"}:
-            return ToolResult(False, "No page is open. Start the batch with navigate and its target URL or file.")
         try:
-            todo = [(str(x.get("action") or ""), x) for x in map(_batch_step, steps[:25])]
+            asked = _batch_steps(steps[:25])
+            todo = [(str(x.get("action") or ""), x) for x in asked]
             await _my_tab(ctx, [])
+            first = _first_page(ctx, todo)
             await _window(ctx, todo)
             await _my_tab(ctx, todo)
             AGENT.download_dir = ctx.root / "downloads"
-            for i, step in enumerate(steps[:25], 1):
-                step = _batch_step(step)
+            if opened := await _open_first(ctx, first):
+                lines.append(opened.strip())
+            for j, x in enumerate(asked):  # a confirm() is answered while the click runs: the step after it says how
+                if j and x.get("action") == "dialog":
+                    said = " ".join(str(x.get(k)) for k in ("dialog", "accept", "value", "text", "answer", "choice") if x.get(k) is not None).lower()
+                    asked[j - 1].setdefault("dialog", "dismiss" if re.search(r"dismiss|cancel|false|reject", said) or "dismiss" in str(x) else "accept")
+            skip = 0
+            for i, step in enumerate(asked, 1):
+                if skip:
+                    skip -= 1
+                    continue
                 action = step.get("action") or ""
+                if step.pop("_there", None) and AGENT.page is not None and (AGENT.page.url or "").split("#")[0].rstrip("/") == str(step.get("url") or "").split("#")[0].rstrip("/"):
+                    continue  # the step names the page that is open: opening it again wiped the fields filled in before
+                texts = _texts_ahead(asked[i - 1:])
+                if texts:
+                    times = [_num(x.get("timeout"), 15) or 15 for x in asked[i - 1:i - 1 + len(texts)] if x.get("timeout") not in (None, "")]
+                    found, missing = await _any_of(texts, bool(times), max(1.0, min(max(times, default=15), WAIT_MAX)))
+                    note = "".join([", ".join(f"'{x}'" for x in found) + " is on the page" if found else "", "; " if found and missing else "",
+                                    "NOT on the page: " + ", ".join(f"'{x}'" for x in missing) if missing else ""])
+                    lines.append(f"{i}{f'-{i + len(texts) - 1}' if len(texts) > 1 else ''}. wait: {note}")
+                    data["completed_actions"].extend(["wait"] * len(texts))
+                    if found:
+                        data.setdefault("assertions", []).extend({"text": x, "page_url": AGENT.page.url} for x in found)
+                    skip = len(texts) - 1
+                    continue
+                if action == "dialog":
+                    lines.append(f"{i}. dialog: answered with the step before it")
+                    data["completed_actions"].append("dialog")
+                    continue
                 if action not in OPS or action in ("batch", "handoff"):
                     raise BrowserError(f"step {i}: unknown action '{action}'. Actions: navigate, click, type, key, "
                                        "form, select, scroll, wait, find, snapshot, screenshot, js")
                 try:
-                    text, d = await OPS[action](ctx, step)
+                    text, d = await _op(ctx, action, step)
+                except BrowserError as e:
+                    # What a page says is often guessed: a missing text is an answer, not a failure of the browser. The steps go
+                    # on, and one that needs what is not there stops by itself.
+                    if action == "wait" and "still blank and it has errors" not in str(e):
+                        lines.append(f"{i}. wait: NOT on the page: '{step.get('text') or step.get('gone') or step.get('selector') or step.get('url') or ''}' (open is {AGENT.page.url})")
+                        data["completed_actions"].append("wait")
+                        continue
+                    if str(e).startswith("Say which element"):
+                        raise BrowserError(f"step {i} ({action}) names no element. It came as {json.dumps(step, ensure_ascii=False)[:200]}: give ref, label or text.") from e
+                    raise
                 finally:
                     _keep_tab(ctx)
                 data["completed_actions"].append(action)
@@ -1390,7 +1753,7 @@ async def browser_batch(ctx, args, body):
                     data.setdefault("assertions", []).extend(d["assertions"])
                 data.update({k: v for k, v in d.items() if k in ("screenshot", "path", "size", "title", "url")})
                 lines.append(f"{i}. {action}: {text if action in ('find', 'snapshot', 'inspect') else text.splitlines()[0]}")
-            out = "\n".join(lines) + "\n\n" + await AGENT.snapshot(max_chars=AFTER_MAX)
+            out = "\n".join(lines) + ("" if data["completed_actions"][-1:] == ["snapshot"] else "\n\n" + await AGENT.snapshot(max_chars=AFTER_MAX))  # the last step has just shown it
             return ToolResult(True, out, data)
         except BrowserError as e:
             lines.append(f"stopped: {e}")

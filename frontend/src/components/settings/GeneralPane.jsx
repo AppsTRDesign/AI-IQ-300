@@ -1,3 +1,4 @@
+import { dec } from "../../lib/num";
 import { useEffect, useRef, useState } from "react";
 import { AudioLines, Loader2, Monitor, Moon, Plus, Sun, Trash2, Volume2 } from "lucide-react";
 import { speak, speechOpts, speechSupported } from "../../lib/speech";
@@ -6,7 +7,7 @@ import { useStore, useT, useListTick } from "../../lib/store";
 import { api } from "../../lib/api";
 import { Button, Toggle } from "../ui";
 import Select from "../Select";
-import { Card, Col, Cols, Row, Segmented } from "./parts";
+import { Card, Page, Row, Segmented } from "./parts";
 
 // Settings page: General.
 // Global rules: added to every chat (project rules live in each project's AIIQ.md).
@@ -81,8 +82,8 @@ export default function General() {
   const langTick = useListTick("languages");
   useEffect(() => { api.get("/api/languages").then(setLangs).catch(() => {}); }, [langTick]);
   return (
-    <Cols>
-    <Col>
+    <Page>
+
     <Card title={t("appearance")}>
       <Row label={t("theme")} desc={t("theme_desc")}>
         <Segmented value={theme} onChange={(v) => useStore.getState().setPref("theme", v)}
@@ -98,12 +99,11 @@ export default function General() {
     </Card>
     <Performance />
     <GlobalRules />
-    </Col>
-    <Col>
+
     <VoiceCard />
     <Remains />
-    </Col>
-    </Cols>
+
+    </Page>
   );
 }
 
@@ -134,7 +134,7 @@ function Remains() {
           <li key={r.kind} className="flex items-baseline gap-3 py-2.5 text-[13px]">
             <div className="min-w-0 flex-1"><div className="font-medium">{t(`rem_${r.kind}`)}</div>
               <div className="truncate text-[12px] text-subtle" title={r.names.join("\n")}>{r.names.join(", ")}</div></div>
-            <span className="shrink-0 text-[12.5px] tabular-nums text-muted">{r.count}{r.bytes >= 1024 && ` · ${r.bytes >= 1048576 ? `${(r.bytes / 1048576).toFixed(1)} MB` : `${Math.round(r.bytes / 1024)} KB`}`}</span>
+            <span className="shrink-0 text-[12.5px] tabular-nums text-muted">{r.count}{r.bytes >= 1024 && ` · ${r.bytes >= 1048576 ? `${dec(r.bytes / 1048576, 1)} MB` : `${Math.round(r.bytes / 1024)} KB`}`}</span>
           </li>
         ))}
       </ul>

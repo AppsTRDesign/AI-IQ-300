@@ -65,7 +65,7 @@ def test_second_break_never_wipes_the_saved_file(tmp_path):
 def test_break_in_a_plain_continuation_is_staged_then_joined(tmp_path):
     (tmp_path / "game.js").write_text(BIG, encoding="utf-8")
     nxt = "".join(f"function more{i}() {{ return {i}; }}\n" for i in range(20))
-    _, _, mode = save_partial(tmp_path, "write_file", {"path": "game.js", "content": nxt}, False)
+    _, _, mode = save_partial(tmp_path, "write_file", {"path": "game.js", "content": nxt}, True)  # append=true: the next part; without it the call is a new version
     assert mode == "staged" and (tmp_path / "game.js").read_text(encoding="utf-8") == BIG  # untouched
     res = _write(_ctx(tmp_path), path="game.js", append="true", body="const end = 1;\n")
     text = (tmp_path / "game.js").read_text(encoding="utf-8")

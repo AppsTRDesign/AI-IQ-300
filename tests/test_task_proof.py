@@ -49,8 +49,11 @@ def test_assembly_is_not_execution(ctx):
     run = Run("one", {"id": "x"})
     run.proofs = ctx.proofs
     run.todos = [{"content": "Cihazda test et", "status": "completed"}]
-    assert todo_states(run, 0)[0]["state"] == "pending"
-    assert proof.gaps(run)
+    assert todo_states(run, 0)[0]["state"] == "completed"  # not tried yet is no fault; only a failed check opens the item again
+    assert not proof.gaps(run)
+    proof.record(ctx, "device", app, [], "FAILED")
+    run.todos[0]["kind"] = "test"
+    assert todo_states(run, 0)[0]["state"] == "pending" and proof.gaps(run)
     assert asyncio.run(proof.finish(ctx, proof.plan(ctx, {}, cmd), True))[0]
 
 
@@ -154,8 +157,11 @@ def test_budget_and_delivery(ctx):
     run.todos = [{"content": "test", "status": "pending"}]
     run.steps = [{"title": "bad", "status": "error", "kind": "run"}]
     ctx.files_changed = ["file.txt"]
-    result = task_record.delivery(run, ctx, "tr")
-    assert all(x in result for x in ("bad", "file.txt", "test"))
+    result = task_record.record(run, ctx, "tr")
+    assert result["open"] == ["test"] and result["files"] == ["file.txt"] and result["failed"][0]["text"] == "bad"
+    assert all(x in result["text"] for x in ("bad", "file.txt", "test"))
+    run.steps.append({"title": "bad", "status": "done", "kind": "run"})
+    assert not task_record.record(run, ctx, "tr")["failed"]  # it went well later
 
 
 def test_user_event_distinct_from_model(ctx):

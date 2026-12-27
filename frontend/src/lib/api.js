@@ -32,7 +32,11 @@ async function req(method, url, body, isForm) {
       else if (Array.isArray(d)) detail = d.map((x) => x.msg).join("; ");
       else if (d) detail = d;
     } catch {}
-    const translated = code && translate ? translate(code) : null;
+    // A bare status with no words of the app's own (HTTPException(404) -> "Not Found"): the English reason phrase
+    // went to the toast as it was (finding 1420); said in the app's language
+    const bare = !code && (!detail || detail === res.statusText || /^(Not Found|Forbidden|Bad Request|Unauthorized|Method Not Allowed|Internal Server Error|Conflict|Gone)$/.test(detail));
+    const translated = code && translate ? translate(code)
+      : bare && translate ? translate(`http_${res.status}`) || (translate("http_status") || "").replace("{status}", res.status) || null : null;
     const err = new Error(translated || detail);
     err.code = code; err.status = res.status; err.detail = detail; err.data = data; err.write = method !== "GET";
     throw err;
@@ -47,4 +51,5 @@ export const api = {
   patch: (u, b) => req("PATCH", u, b),
   del: (u) => req("DELETE", u),
   upload: (u, file) => { const f = new FormData(); f.append("file", file); return req("POST", u, f, true); },
+  form: (u, f) => req("POST", u, f, true),
 };

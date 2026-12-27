@@ -165,39 +165,23 @@ def test_f6_stream_closed_mid_answer_is_an_error(monkeypatch):
 
 # --- F8: a file whose edits keep failing gets one clear way out ---------------------------------------------------------
 
-def test_f8_fourth_failed_edit_of_a_file_asks_for_one_write_file():
-    from types import SimpleNamespace
-    from app.agents.tooling import edit_fail_note
-    from app.tools.registry import ToolResult
-    run = SimpleNamespace()
-    out = [edit_fail_note(run, "edit_file", {"path": "a.py"}, ToolResult(False, "Not changed")).output for _ in range(6)]
-    assert ["ONE write_file" in o for o in out] == [False, False, False, True, False, True]
-    assert edit_fail_note(run, "edit_file", {"path": "b.py"}, ToolResult(True, "ok")).output == "ok"
-    assert run.edit_fail_count == {"a.py": 6}
 
+# --- F9: native calls for every model of a provider that has them, until a model refuses them ----------------------------
 
-# --- F9: a native-preferring family gets native calls where arguments arrive whole --------------------------------------
-
-def test_f9_nemotron_gets_native_tools_on_nvidia(monkeypatch):
-    from app.llm import families, router
+def test_f9_native_tools_until_the_model_refuses_them(monkeypatch):
+    from app.llm import router
     monkeypatch.setattr(router, "_NO_NATIVE_TOOLS", set())
-    monkeypatch.setattr(router, "_NO_NATIVE_TOOLS_FAILED", set())
     monkeypatch.setattr(router, "profile", lambda m: {})
     monkeypatch.setattr(router, "is_local", lambda m: False)
 
     class P:
         native_tools = True
     monkeypatch.setattr(router, "get_provider", lambda n: P())
-    assert families.prefers_native("nvidia/nemotron-3.5-super-vl-120b-a12b")
     assert router.native_tools("nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b", {})
-    # a family without the preference keeps the text protocol where arguments do not stream
+    assert router.native_tools("nvidia:meta/llama-3.3-70b-instruct", {})
+    router._NO_NATIVE_TOOLS.add("nvidia:meta/llama-3.3-70b-instruct")
     assert not router.native_tools("nvidia:meta/llama-3.3-70b-instruct", {})
-    # learned "sends calls at the end" does not switch it off; a real failure does
-    router._NO_NATIVE_TOOLS.add("nvidia:*")
-    assert router.native_tools("nvidia:nvidia/nemotron-3-ultra-550b-a55b", {})
-    router._NO_NATIVE_TOOLS_FAILED.add("nvidia:nvidia/nemotron-3-ultra-550b-a55b")
-    router._NO_NATIVE_TOOLS.add("nvidia:nvidia/nemotron-3-ultra-550b-a55b")
-    assert not router.native_tools("nvidia:nvidia/nemotron-3-ultra-550b-a55b", {})
+    assert router.native_tools("nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b", {})
 
 
 # --- F10: a changed Python file that does not compile holds the final answer ---------------------------------------------

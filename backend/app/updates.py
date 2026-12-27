@@ -518,12 +518,16 @@ async def _check_flutter() -> dict:
 async def _update_flutter(st: dict) -> tuple[bool, str]:
     from .tools import mobile
     fb = mobile.flutter_bin()
-    code, out = await _run([str(fb), "upgrade", "--force"], 2400)
+    own = mobile.FLUTTER_DIR in Path(fb).parents  # --force throws away changes: only in the app's own copy
+    code, out = await _run([str(fb), "upgrade", *(["--force"] if own else [])], 2400)
+    if code == 0:  # a newer Flutter builds with a newer NDK: now, not in the middle of the next task
+        out += await mobile.flutter_parts()
     return code == 0, out[-500:]
 
 
 async def _check_maestro() -> dict:
-    exe = Path.home() / ".maestro" / "bin" / ("maestro.bat" if WIN else "maestro")
+    from .tools import mobile
+    exe = mobile.maestro_home() / "bin" / ("maestro.bat" if WIN else "maestro")
     if not exe.exists():
         return {"found": False}
     _, out = await _run([str(exe), "--version"], 90)
@@ -543,8 +547,9 @@ async def _update_maestro(st: dict) -> tuple[bool, str]:
 
 
 async def _check_kotlinc() -> dict:
-    home = DATA_DIR / "bin" / "kotlinc"
-    if not (home / "lib" / "kotlin-compiler.jar").is_file():
+    from .toolchain import kotlin_home
+    home = kotlin_home()
+    if not home:
         return {"found": False}
     ver = ""
     try:
@@ -669,6 +674,30 @@ async def _no_update(st: dict) -> tuple[bool, str]:
     return False, "Android levels are switched on / off, not updated"
 
 
+# ------------------------------------------------------------------------------------------------ skill packs
+async def _check_pack(pid: str) -> dict:
+    from . import skillpacks
+    if skillpacks.PACKS.get(pid, {}).get("npm"):
+        from . import video_packs
+        return await video_packs.check(pid)
+    m = skillpacks.meta(pid)
+    if not m or not skillpacks.parts(pid):
+        return {"found": False}
+    latest = ""
+    try:
+        new = await skillpacks.latest(pid)
+        latest = new["date"] + (".1" if new["sha"] != m.get("sha") and new["date"] == m.get("date") else "")
+    except Exception:  # noqa: BLE001
+        pass
+    return {"found": True, "installed": m.get("date") or "", "latest": latest, "source": f"GitHub {m.get('repo')}"}
+
+
+async def _update_pack(pid: str) -> tuple[bool, str]:
+    from . import skillpacks
+    m = await skillpacks.install(pid)
+    return True, m.get("version") or f"{m['parts']} parts, {m['date']}"
+
+
 # ------------------------------------------------------------------------------------------------ registry
 # id: (catalog module, name, check, update, automatic by default, admin prompt possible)
 def _pieces() -> dict[str, tuple]:
@@ -686,6 +715,9 @@ def _pieces() -> dict[str, tuple]:
         "colibri": ("colibri", "Colibri", _check_colibri, _update_colibri, True, False),
         "wsl": ("wsl", "WSL", _check_wsl, _update_wsl, False, True),
     }
+    from . import skillpacks
+    for k, v in skillpacks.PACKS.items():
+        p[f"pack.{k}"] = (f"pack.{k}", v["name"], (lambda x=k: _check_pack(x)), (lambda s, x=k: _update_pack(x)), not v.get("program"), False)
     for pid, (mod, _, name) in WINGET.items():
         # winget installs for all users ask for admin; Ollama / Docker stop what runs: manual unless switched on
         p[pid] = (mod, name, (lambda x=pid: _check_winget(x)), (lambda s, x=pid: _update_winget(x, s)), False,
@@ -823,6 +855,12 @@ async def _update(pid: str) -> dict:
     res = "ok" if ok else out if out in ("busy", "cancelled", "declined") else "failed"
     NOW["step"] = {"phase": "check"}
     refresh_info()
+    if ok:
+        try:  # a new Java, Gradle or Flutter folder: the AIQ_* variables follow it
+            from . import tool_homes
+            await asyncio.to_thread(tool_homes.publish)
+        except Exception:  # noqa: BLE001 - the next start of the app writes them
+            pass
     st = await check(pid)
     for other in RELATED.get(pid, []):  # what moved with it (JDK / Gradle after Android)
         if other in _pieces():

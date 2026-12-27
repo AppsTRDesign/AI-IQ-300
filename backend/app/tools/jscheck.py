@@ -204,6 +204,9 @@ def file_errors(path: Path, text: str | None = None) -> list[tuple[int, str]] | 
         if not err:
             continue
         ln = item["line"] + max(0, int(err.get("line") or 1) - 1)
+        if ln > len(lines) or not "".join(lines[ln - 1:]).strip():  # the closing bracket of the frame around the code
+            ln = max((i for i, x in enumerate(lines, 1) if x.strip()), default=1)
+            err = {**err, "message": "the code ends here while a {, (, [ or ` opened further up is still open"}
         code = lines[ln - 1].strip()[:160] if 0 < ln <= len(lines) else ""
         tip = hint(err.get("message", ""), code)
         out.append((ln, f"{err.get('message', 'syntax error')}: {code}" + (f"  (fix: {tip})" if tip else "")

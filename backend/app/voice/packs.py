@@ -453,7 +453,7 @@ async def install(engine: str, on=None, force: bool = False) -> dict:
         if i >= 12 and time.time() - t0 > 600:  # big speaker lists: the rest stay "unknown" on a slow computer
             break
         try:
-            x, sr = await asyncio.to_thread(synth, engine, v["name"], catalog.SAMPLE["tr"], {})
+            x, sr = await asyncio.to_thread(synth, engine, v["name"], catalog.sample_text("tr"), {})
             hz = catalog.pitch_hz(x, sr)
             v["gender"], v["pitch_hz"] = catalog.gender_of(hz), round(hz)
         except Exception as e:  # noqa: BLE001

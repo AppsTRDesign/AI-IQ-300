@@ -166,11 +166,12 @@ Claude Code Opus 5.5 (medium) EN 8 dk 53 sn, 29 dosya, 45/45 test, çalışan uy
   Düzeltme: `factory.info` projenin veritabanını bulur: yapılandırmada MySQL adı varsa phpMyAdmin + giriş penceresi
   (kullanıcı, parola, veritabanı, sunucu; kopyalama düğmeleri); SQLite dosyası varsa uygulama içinde salt okunur tablo
   görüntüleyici (`/api/sessions/{sid}/sqlite`). 8 dil.
-- [ ] Sorun: Uygulamanın tarayıcı paneli bir iframe; iframe'e izin vermeyen siteler, girişler ve yeni pencere düzgün
+- [x] Sorun: Uygulamanın tarayıcı paneli bir iframe; iframe'e izin vermeyen siteler, girişler ve yeni pencere düzgün
   çalışmıyor. İstek: gömülü **Playwright** tarayıcı (gerçek sekmeler, adres çubuğu, ileri/geri, cihaz boyutu; görüntü
   panele akıtılır, tıklama/klavye geri gönderilir). Durum (17 Aralık): v1.4.7'de yok; ayrı bir sürümün işi (arka uçta
   henüz screencast kodu yok). Çözüm planı: Playwright CDP screencast + giriş iletimi, mevcut
   iframe yalnız yedek; ajanın tarayıcısıyla aynı motor (browser dual engine).
+  Kapandı (27 Aralık denetimi): `backend/app/live_browser.py` (Chromium sayfası, /ws/browser soketi, JPEG akışı, fare/klavye geri) + `frontend/src/components/LiveBrowser.jsx`; ajanla aynı profil.
 
 ## F. Kota, kapalı sunucu, ham index.html, phpMyAdmin (kullanıcı bulgusu, 16 Aralık gece)
 

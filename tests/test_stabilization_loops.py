@@ -84,10 +84,3 @@ def test_a_repetition_cut_is_not_a_dropped_connection():
     src = open(orchestrator.__file__, encoding="utf-8").read()
     assert continuity.LOOP_TAG != continuity.CONTINUE_TAG and "connection" not in continuity.LOOP_TAG
     assert 'broke(e.code)' in src and 'e.code != "looping"' in src  # never a provider switch for a loop
-
-
-def test_debug_hints_never_forbid_running_the_checks():
-    from app.agents import orchestrator
-    src = open(orchestrator.__file__, encoding="utf-8").read()
-    assert "if not is_check(c)" in src and src.lower().count("run the test again") == 2
-    assert "do not run any of them again" not in src

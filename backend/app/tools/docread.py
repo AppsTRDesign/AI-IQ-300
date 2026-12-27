@@ -273,6 +273,32 @@ def pdfium(source: bytes | str):
             pdf.close()
 
 
+def _in_order(tp) -> str:
+    """The text of a page, with a title that stands above everything and was drawn last put first: a report's title and its
+    first sentence came after its last line, as if they were missing (2026-12-26)."""
+    raw = tp.get_text_range()
+    text = raw.replace("\r\n", "\n").replace("\r", "\n")
+    if len(raw) != tp.count_chars() or len(raw) > 20000:
+        return text
+    rows, at = [], 0  # (line, its lower edge, its upper edge)
+    for line in raw.splitlines(keepends=True):
+        seen = [tp.get_charbox(at + k) for k in (next((k for k, c in enumerate(line) if not c.isspace()), None),) if k is not None]
+        rows.append((line, seen[0][1] if seen else None, seen[0][3] if seen else None))
+        at += len(line)
+    top = 0.0
+    for k, (_, low, high) in enumerate(rows):
+        if low is None:
+            continue
+        if k and low >= top > 0:
+            end = k
+            while end < len(rows) and (rows[end][1] is None or rows[end][1] >= top):
+                end += 1
+            rows = rows[k:end] + [("\n", None, None)] + rows[:k] + rows[end:]
+            return "".join(r[0] for r in rows).replace("\r\n", "\n").replace("\r", "\n")
+        top = max(top, high)
+    return text
+
+
 def _pdf(data: bytes, lang: str, pages: tuple[int, int] | None) -> Document:
     with pdfium(data) as pdf:
         doc = Document("pdf", title=(pdf.get_metadata_dict() or {}).get("Title", "") or "")
@@ -282,7 +308,7 @@ def _pdf(data: bytes, lang: str, pages: tuple[int, int] | None) -> Document:
         unit = UNIT.get(lang, UNIT["en"])["page"]
         texts, scans = {}, []
         for i in range(lo - 1, hi):
-            text = pdf[i].get_textpage().get_text_range().replace("\r\n", "\n").replace("\r", "\n")
+            text = _in_order(pdf[i].get_textpage())
             texts[i] = text
             if len(text.strip()) < 25 and len(scans) < MAX_OCR_PAGES:
                 scans.append(i)  # no text layer: a scanned page (or a picture)
@@ -329,10 +355,17 @@ def _docx(data: bytes, lang: str) -> Document:
     d = docx.Document(io.BytesIO(data))
     unit = UNIT.get(lang, UNIT["en"])["para"]
     doc = Document("docx", title=d.core_properties.title or "")
-    paras = [p.text for p in d.paragraphs]
-    for t in d.tables:  # tables after the text, row by row
-        for row in t.rows:
-            paras.append(" | ".join(c.text.strip() for c in row.cells))
+    paras = []
+    for x in d.iter_inner_content():  # a table stands where it stands in the document, row by row
+        if hasattr(x, "rows"):
+            for row in x.rows:
+                cells = []
+                for c in row.cells:  # a joined cell comes once for each column it covers
+                    if not cells or c._tc is not cells[-1][0]:
+                        cells.append((c._tc, c.text.strip()))
+                paras.append(" | ".join(t for _, t in cells))
+        else:
+            paras.append(x.text)
     for k in range(0, len(paras), 15):
         chunk = "\n".join(p for p in paras[k:k + 15] if p.strip())
         if chunk:
@@ -373,7 +406,22 @@ def _pptx(data: bytes, lang: str) -> Document:
     unit = UNIT.get(lang, UNIT["en"])["slide"]
     doc = Document("pptx")
     for i, slide in enumerate(prs.slides, 1):
-        texts = [sh.text_frame.text for sh in slide.shapes if getattr(sh, "has_text_frame", False) and sh.text_frame.text.strip()]
+        texts = []
+
+        def walk(shapes) -> None:
+            for sh in shapes:
+                if hasattr(sh, "shapes"):
+                    walk(sh.shapes)
+                elif getattr(sh, "has_table", False):  # tables and charts were left out without a word
+                    texts.extend(" | ".join(c.text.strip() for c in row.cells) for row in sh.table.rows)
+                elif getattr(sh, "has_chart", False):
+                    with contextlib.suppress(Exception):
+                        for plot in sh.chart.plots:
+                            names = [str(c) for c in plot.categories]
+                            texts.extend(f"[chart] {s.name}: " + ", ".join(f"{n} {v}" for n, v in zip(names, s.values)) for s in plot.series)
+                elif getattr(sh, "has_text_frame", False) and sh.text_frame.text.strip():
+                    texts.append(sh.text_frame.text)
+        walk(slide.shapes)
         if slide.has_notes_slide and slide.notes_slide.notes_text_frame.text.strip():
             texts.append("[notes] " + slide.notes_slide.notes_text_frame.text)
         doc.parts.append(Part(f"{unit} {i}", "\n".join(texts)))
@@ -460,8 +508,9 @@ def _text(data: bytes, ext: str, lang: str) -> Document:
 
 def _image(data: bytes, lang: str) -> Document:
     from PIL import Image
+    from .visual import on_paper
     img = Image.open(io.BytesIO(data))
-    found, engine = ocr_images([enlarge(img.convert("RGB"))], lang)
+    found, engine = ocr_images([enlarge(on_paper(img)[0])], lang)
     doc = Document("image", parts=[Part("image", found[0], True)])
     doc.notes.append(f"OCR ({engine})" if engine else "no OCR engine is available")
     return doc
@@ -498,6 +547,16 @@ def load(path: Path, lang: str = "tr", pages: tuple[int, int] | None = None) -> 
     key = (str(path), st.st_size, st.st_mtime, lang, pages)
     if key not in _CACHE:
         _CACHE[key] = extract(path.read_bytes(), path.name, lang, pages)
+        if path.suffix.lower() == ".docx":
+            # its page count, as the app measures it: a model that made a Word file with its own script read it back,
+            # saw "5 parts" and called a 4-page file of the 6 asked "checked" (2026-12-26)
+            try:
+                from .doc_check import _docx
+                f = _docx(path)
+                if f.pages:
+                    _CACHE[key].notes.append(f"{f.pages} pages" + (" (estimated)" if f.pages_source == "estimate" else ""))
+            except Exception:  # noqa: BLE001 - the count is extra; the text is what was asked for
+                pass
         while len(_CACHE) > 24:
             _CACHE.pop(next(iter(_CACHE)))
     return _CACHE[key]

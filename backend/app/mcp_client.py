@@ -11,10 +11,13 @@ about 40 processes and 900 MB from the app's start on, most of them never called
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
+import math
 import os
 import re
 import shutil
+from pathlib import Path
 import sys
 import time
 import uuid
@@ -27,6 +30,7 @@ from .config import DATA_DIR, get_secret, load_settings
 PROTOCOL = "2025-06-18"
 START_TIMEOUT = 20
 CALL_TIMEOUT = 120
+TOOL_TIMEOUT = 900  # a server's own tool may render or build for minutes; the user's stop ends the wait at any time
 from .config import VERSION as _APP_VERSION
 
 CLIENT = {"name": "AI IQ 300", "version": _APP_VERSION}
@@ -216,6 +220,11 @@ class Server:
         # A .cmd/.bat (npx, npm, uvx shims) is started directly: Windows runs it through cmd itself and quotes a
         # path with spaces ("D:\Program Files\nodejs\npx.cmd") correctly. Wrapping it in "cmd /c" broke such paths.
         env = {**os.environ, **{str(k): str(v) for k, v in (self.cfg.get("env") or {}).items()}}
+        if Path(exe).stem.lower() in ("uv", "uvx") and "UV_CACHE_DIR" not in (self.cfg.get("env") or {}):
+            # The servers of uv get the app's own cache: a pywin32 left half-installed in the shared cache of this
+            # computer stopped ElevenLabs on every start ("failed to remove directory ... os error 32"), while a cache
+            # of its own installed it at once (2026-12-27). Other programs' uv state no longer breaks a connector.
+            env["UV_CACHE_DIR"] = str(DATA_DIR / "cache" / "uv")
         self.proc = await asyncio.create_subprocess_exec(
             exe, *args, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             env=env, cwd=self.cfg.get("cwd") or None, limit=16 * 1024 * 1024,
@@ -447,12 +456,16 @@ class Server:
         if self.session:
             headers["Mcp-Session-Id"] = self.session
         own_key = any(k.lower() == "authorization" for k in (self.cfg.get("headers") or {}))
-        async with pooled(timeout=CALL_TIMEOUT) as c, c.stream("POST", self.cfg["url"], json=msg, headers=headers) as r:
+        async with pooled(timeout=TOOL_TIMEOUT if msg.get("method") == "tools/call" else CALL_TIMEOUT) as c, c.stream("POST", self.cfg["url"], json=msg, headers=headers) as r:
             if r.status_code >= 400:
                 raw = await r.aread()
                 body = raw.decode(errors="replace")[:300]
                 if r.status_code == 404 and self.session and not retried:
-                    self.session = None  # the server forgot the session (restart on its side): start a new one
+                    self.session = None  # the server forgot the session (restart on its side): start a new one, with its handshake
+                    if msg.get("method") != "initialize":
+                        await self._http({"jsonrpc": "2.0", "id": f"again-{uuid.uuid4().hex[:8]}", "method": "initialize",
+                                          "params": {"protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": CLIENT}}, True, True)
+                        await self._http({"jsonrpc": "2.0", "method": "notifications/initialized"}, False, True)
                     return await self._http(msg, expect, True)
                 if r.status_code == 401 and not own_key and not retried and oauth_data(self.sid).get("refresh_token"):
                     if await bearer(self.sid, force=True):  # the token died before its time: refresh once, retry once
@@ -499,7 +512,11 @@ class Server:
             return d.get("result") or {}
 
     async def call(self, tool: str, arguments: dict) -> tuple[bool, str]:
-        res = await self.request("tools/call", {"name": tool, "arguments": arguments})
+        try:
+            res = await self.request("tools/call", {"name": tool, "arguments": arguments}, TOOL_TIMEOUT)
+        except TimeoutError as e:  # its text is empty: the model read "failed:" and started the same job a second time
+            raise MCPError(f"no answer within {TOOL_TIMEOUT // 60} minutes. The server may still be working on it: look for its result before "
+                           "you start the same thing again") from e
         parts = []
         for c in res.get("content") or []:
             if c.get("type") == "text":
@@ -842,14 +859,27 @@ def _schema_hint(schema: dict) -> str:
     return "{" + ", ".join(bits) + "}"
 
 
+@functools.lru_cache(1)
+def _chip_sentences() -> tuple[str, ...]:
+    """What the composer's MCP chip writes in front of a request, in every language of the app."""
+    from .config import LANG_DIR
+    out = set()
+    for f in LANG_DIR.glob("*.json"):
+        try:
+            out.add(str(json.loads(f.read_text(encoding="utf-8")).get("mcp_say") or ""))
+        except (OSError, ValueError):
+            continue
+    return tuple(s for s in out if "{name}" in s)
+
+
 def picked_tools(request: str) -> list[tuple[str, str]]:
     """'server/tool' names in the request (the composer's MCP tool chip, or typed) whose server is configured."""
-    # A #server/tool chip or the MCP mode chip's "server/tool MCP ..." names a tool even when that server is not
-    # installed (then the model is told so); a bare "a/b" counts only when "a" is a configured server.
-    cfg = servers_cfg()
+    # A #server/tool chip or the MCP mode chip's sentence names a tool even when that server is not installed (then the
+    # model is told so); a bare "a/b" counts only when "a" is a configured server ("stdio/http MCP" is no tool).
+    cfg, said = servers_cfg(), _chip_sentences()
     out = []
-    for m in re.finditer(r"(#?)\b([a-z0-9_-]{1,32})/([A-Za-z0-9_.-]{1,64})\b(\s+MCP\b)?", request or ""):
-        if m.group(1) or m.group(4) or m.group(2) in cfg:
+    for m in re.finditer(r"(#?)\b([a-z0-9_-]{1,32})/([A-Za-z0-9_.-]{1,64})\b", request or ""):
+        if m.group(1) or m.group(2) in cfg or any(s.replace("{name}", f"{m.group(2)}/{m.group(3)}") in request for s in said):
             out.append((m.group(2), m.group(3)))
     return list(dict.fromkeys(out))
 
@@ -956,18 +986,67 @@ NATIVE_MAX = 24  # 25g: MCP tools offered as their own native functions in one r
 _NATIVE_NAME = re.compile(r"[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*__[A-Za-z0-9_-]+")
 
 
-def native_specs(request: str = "") -> list[dict]:
+def ready_servers() -> list[str]:
+    """The connected servers a model may call, by name."""
+    hide = hidden_servers()
+    return [k for k in dict.fromkeys(k for k, _ in available_tools()) if k not in hide]
+
+
+def servers_named(names, most: int = 4) -> list[str]:
+    """The connected servers a list of names means, each once."""
+    have = {k.casefold(): k for k in ready_servers()}
+    return list(dict.fromkeys(have[k] for x in _names(names) if (k := x.casefold()) in have))[:most]
+
+
+def _names(names) -> list[str]:
+    # "salon-kayitlari (fiyat_listesi, calisma_saatleri)": a lead that also names the tools means the server; it was "not connected" (2026-12-26)
+    have = {k.casefold() for k in ready_servers()}
+    rows = [y for x in (names if isinstance(names, (list, tuple)) else [names or ""])
+            for y in ([x] if str(x).strip().casefold() in have else re.split(r"[,;\n]+", re.sub(r"\s*[(\[][^)\]]*[)\]]", "", str(x))))]
+    return [s for x in rows if (s := str(x).strip().strip("#/").strip()) and s.casefold() not in ("none", "-")]
+
+
+def servers_unknown(names) -> list[str]:
+    """What was asked for and is not connected: said to whoever asked, not left out without a word."""
+    have = {k.casefold() for k in ready_servers()}
+    return [x for x in dict.fromkeys(_names(names)) if x.casefold() not in have]
+
+
+def _shared(tools: list[tuple[str, dict]], most: int) -> list[tuple[str, dict]]:
+    """At most so many tools, a fair share of each server: the first one's sixty left no room for the second one's only tool."""
+    by: dict[str, list] = {}
+    for k, t in tools:
+        by.setdefault(k, []).append((k, t))
+    out = []
+    for i in range(max(map(len, by.values()), default=0)):
+        out += [v[i] for v in by.values() if i < len(v)]
+    return sorted(out[:most], key=lambda x: list(by).index(x[0]))
+
+
+def assigned_text(servers: list[str]) -> str:
+    """The tools of the servers a part of a team's work was given, each with its arguments."""
+    some = _shared([x for x in available_tools() if x[0] in servers], DETAILED_MAX)
+    lines = [f"- {k}/{t['name']}: {_first_sentence(t.get('description') or '', 160)} args {_schema_hint(t.get('inputSchema') or {})}" for k, t in some]
+    for s in servers:
+        if (more := sum(k == s for k, _ in available_tools()) - sum(k == s for k, _ in some)) > 0:
+            lines.append(f"- {s}: {more} more tools, mcp {{\"server\": \"{s}\", \"tool\": \"list\"}} shows them")
+    guide = server_guide(servers)
+    return "# MCP servers of your part: " + ", ".join(servers) + "\n" + (guide + "\n" if guide else "") + "\n".join(lines)
+
+
+def native_specs(request: str = "", servers=()) -> list[dict]:
     """25g (2026-12-10): for native-calling models, MCP tools as their OWN functions - `server__tool` with the
     server's own argument schema - so the model no longer guesses argument names inside the generic mcp tool: all of
     them while they fit in NATIVE_MAX, else those of the server the user picked a tool of. Called back through
     tooling.mcp_route. Every other one stays reachable with the mcp tool and is listed in the prompt."""
     picked = picked_tools(request)
-    named = {s for s, _ in picked}
+    named = {s for s, _ in picked} | set(servers)
     if len(available_tools()) <= NATIVE_MAX:
         named |= {k for k, _ in available_tools()}
     hide = hidden_servers() - {s for s, _ in picked}
     first, rest = [], []
-    for k, t in available_tools():
+    given = _shared([x for x in available_tools() if x[0] in servers], NATIVE_MAX)
+    for k, t in [*given, *(x for x in available_tools() if x[0] not in servers)]:
         name = f"{k}__{t.get('name') or ''}"
         if k in hide or k not in named or len(name) > 64 or not _NATIVE_NAME.fullmatch(name):
             continue
@@ -975,7 +1054,7 @@ def native_specs(request: str = "") -> list[dict]:
         spec = {"name": name, "description": f"[MCP {k}] " + _first_sentence(t.get("description") or "", 300),
                 "parameters": {"type": "object", "properties": schema.get("properties") or {},
                                "required": list(schema.get("required") or [])}}
-        (first if (k, t.get("name")) in picked else rest).append(spec)
+        (first if (k, t.get("name")) in picked or k in servers else rest).append(spec)
     return (first + rest)[:NATIVE_MAX]
 
 def _first_sentence(text: str, cap: int) -> str:
@@ -1106,62 +1185,147 @@ class NoBrowserSignIn(MCPError):
     """The service's sign-in page is not open to this app: an API key is the way in."""
 
 
-async def oauth_start(sid: str, redirect_uri: str) -> str:
-    """The browser URL that signs the user in to an HTTP MCP server (MCP authorization spec)."""
+# The client metadata document of this app (MCP authorization, CIMD): a service that registers no apps by itself
+# (ElevenLabs, 2026-12-27) accepts this address as the client ID and reads the app's name and return addresses there.
+# Served as JSON: Clerk's servers refused the same file from raw.githubusercontent.com (text/plain) with "The Client ID
+# Metadata Document could not be resolved" and took it from jsDelivr (application/json), 2026-12-27.
+CIMD_URL = "https://cdn.jsdelivr.net/gh/AppsTRDesign/AI-IQ-300@main/docs/oauth/client-metadata.json"
+OAUTH_CLIENTS = ("auto", "cimd", "dcr", "own")
+
+
+def cimd_url() -> str:
+    return str(load_settings().get("mcp_cimd_url") or CIMD_URL)
+
+
+async def _hello(c, url: str, headers: dict | None = None):
+    """The first request of a session, without a token: the answer says whether a sign-in is asked."""
+    h = dict(headers or {})
+    if re.search(r"/sse/?(\?|$)", url):  # legacy SSE server: its stream asks for the sign-in (only headers read)
+        async with c.stream("GET", url, headers={"Accept": "text/event-stream", **h}) as r:
+            return r
+    return await c.post(url, json={"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                                   "params": {"protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": CLIENT}},
+                        headers={"Content-Type": "application/json", "Accept": "application/json, text/event-stream", **h})
+
+
+async def _discover(c, url: str, r) -> dict:
+    """What a server that asked for a sign-in offers (MCP authorization spec): its protected-resource metadata, then
+    its authorization server's metadata."""
+    from urllib.parse import urlsplit
+    u = urlsplit(url)
+    origin = f"{u.scheme}://{u.netloc}"
+    www = r.headers.get("www-authenticate", "")
+    m = re.search(r'resource_metadata="([^"]+)"', www)
+    sm = re.search(r'scope="([^"]+)"', www)
+    cands = ([m[1]] if m else []) + [f"{origin}/.well-known/oauth-protected-resource{u.path}",
+                                      f"{origin}/.well-known/oauth-protected-resource"]
+    res_meta: dict = {}
+    for cu in cands:
+        res_meta = await _get_json(c, cu)
+        if res_meta.get("authorization_servers"):
+            break
+    auth_server = ((res_meta.get("authorization_servers") or [origin])[0]).rstrip("/")
+    a = urlsplit(auth_server)
+    base, path = f"{a.scheme}://{a.netloc}", a.path.rstrip("/")
+    meta: dict = {}
+    for cu in (f"{base}/.well-known/oauth-authorization-server{path}", f"{base}/.well-known/openid-configuration{path}",
+               f"{auth_server}/.well-known/oauth-authorization-server", f"{auth_server}/.well-known/openid-configuration"):
+        meta = await _get_json(c, cu)
+        if meta.get("authorization_endpoint"):
+            break
+    return {"resource": res_meta.get("resource") or url, "meta": meta, "issuer": meta.get("issuer", base),
+            "scope": (sm[1] if sm else "") or " ".join(res_meta.get("scopes_supported") or [])}
+
+
+def _first_result(r) -> dict:
+    """The result of the initialize answer, sent as JSON or as one event of a stream."""
+    try:
+        if "event-stream" in r.headers.get("content-type", ""):
+            for line in r.text.splitlines():
+                if line.startswith("data:"):
+                    return (json.loads(line[5:].strip()) or {}).get("result") or {}
+            return {}
+        return (r.json() or {}).get("result") or {}
+    except Exception:  # noqa: BLE001 - an odd answer: only the name is missing
+        return {}
+
+
+async def probe(url: str, headers: dict | None = None) -> dict:
+    """What the add form shows under an address before anything is saved: does it answer, does it ask for a sign-in,
+    and which ways in it offers (browser sign-in with app registration or a client metadata document, or a key)."""
+    import httpx
+    try:
+        async with httpx.AsyncClient(timeout=15, follow_redirects=True) as c:
+            r = await _hello(c, url, headers)
+            if r.status_code in (401, 403):
+                d = await _discover(c, url, r)
+                meta = d["meta"]
+                if meta.get("authorization_endpoint") and not headers:
+                    return {"reachable": True, "auth": "oauth", "issuer": d["issuer"],
+                            "dcr": bool(meta.get("registration_endpoint")),
+                            "cimd": bool(meta.get("client_id_metadata_document_supported"))}
+                return {"reachable": True, "auth": "key", "status": r.status_code, "refused": bool(headers)}
+            if r.status_code < 400:
+                info = _first_result(r).get("serverInfo") or {}
+                return {"reachable": True, "auth": "none", "name": str(info.get("name") or "")[:80],
+                        "version": str(info.get("version") or "")[:40]}
+            return {"reachable": True, "auth": "unknown", "status": r.status_code}
+    except Exception as e:  # noqa: BLE001 - no answer: the form offers "add anyway"
+        return {"reachable": False, "error": _short(e)}
+
+
+async def oauth_start(sid: str, redirect_uri: str, loopback_uri: str = "") -> str:
+    """The browser URL that signs the user in to an HTTP MCP server (MCP authorization spec). The app is known to the
+    service by the way the server's "oauth_client" names: auto (registration, else the client metadata document),
+    cimd, dcr or own (the client ID the user registered there)."""
     import base64
     import hashlib
     import secrets
     import time
-    from urllib.parse import urlencode, urlsplit
+    from urllib.parse import urlencode
 
     import httpx
     cfg = servers_cfg().get(sid)
     if not cfg or cfg.get("transport") != "http":
         raise MCPError("sign-in is only for http servers")
     url = cfg["url"]
-    u = urlsplit(url)
-    origin = f"{u.scheme}://{u.netloc}"
+    mode = cfg.get("oauth_client") if cfg.get("oauth_client") in OAUTH_CLIENTS else "auto"
+    cimd = False
     async with httpx.AsyncClient(timeout=20, follow_redirects=True) as c:
-        if re.search(r"/sse/?(\?|$)", url):  # legacy SSE server: its stream asks for the sign-in (only headers read)
-            async with c.stream("GET", url, headers={"Accept": "text/event-stream"}) as r:
-                pass
-        else:
-            r = await c.post(url, json={"jsonrpc": "2.0", "id": 1, "method": "initialize",
-                                        "params": {"protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": CLIENT}},
-                             headers={"Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
-        www = r.headers.get("www-authenticate", "")
+        r = await _hello(c, url)
         if r.status_code not in (401, 403):
             raise MCPError(f"this server answered HTTP {r.status_code} without asking to sign in: no sign-in is needed")
-        m = re.search(r'resource_metadata="([^"]+)"', www)
-        sm = re.search(r'scope="([^"]+)"', www)
-        scope = sm[1] if sm else ""
-        cands = ([m[1]] if m else []) + [f"{origin}/.well-known/oauth-protected-resource{u.path}",
-                                          f"{origin}/.well-known/oauth-protected-resource"]
-        res_meta: dict = {}
-        for cu in cands:
-            res_meta = await _get_json(c, cu)
-            if res_meta.get("authorization_servers"):
-                break
-        auth_server = ((res_meta.get("authorization_servers") or [origin])[0]).rstrip("/")
-        resource = res_meta.get("resource") or url
-        scope = scope or " ".join(res_meta.get("scopes_supported") or [])
-        a = urlsplit(auth_server)
-        base, path = f"{a.scheme}://{a.netloc}", a.path.rstrip("/")
-        meta: dict = {}
-        for cu in (f"{base}/.well-known/oauth-authorization-server{path}", f"{base}/.well-known/openid-configuration{path}",
-                   f"{auth_server}/.well-known/oauth-authorization-server", f"{auth_server}/.well-known/openid-configuration"):
-            meta = await _get_json(c, cu)
-            if meta.get("authorization_endpoint"):
-                break
+        d = await _discover(c, url, r)
+        meta, resource, scope, issuer = d["meta"], d["resource"], d["scope"], d["issuer"]
         if not meta.get("authorization_endpoint"):
             raise NoBrowserSignIn("this server offers no browser sign-in: add its API key as a header "
                            "(Authorization: Bearer <key>) with the edit button")
         saved = oauth_data(sid)
         client_id, client_secret = saved.get("client_id"), saved.get("client_secret")
-        issuer = meta.get("issuer", base)
+        can_cimd = bool(meta.get("client_id_metadata_document_supported"))
+        if mode == "cimd" and not can_cimd:
+            raise MCPError("this server does not read client metadata documents: choose automatic registration "
+                           "or your own client")
         if client_id and saved.get("own_client"):
             pass  # the user registered this app at the service: their client ID goes with any address and issuer
-        elif not client_id or saved.get("redirect_uri") != redirect_uri or saved.get("issuer") != issuer:
+        elif mode == "own":
+            raise NoBrowserSignIn("enter the client ID of the app you registered at the service")
+        elif can_cimd and (mode == "cimd" or (mode == "auto" and not meta.get("registration_endpoint"))):
+            # the document lists this computer's return addresses: the sign-in comes back to the loopback one
+            cimd, client_id, client_secret = True, cimd_url(), None
+            redirect_uri = loopback_uri or redirect_uri
+            # the service fetches this document itself: one it cannot read ended on its own "HTTP 404" page (2026-12-27)
+            if (doc := await c.get(client_id)).status_code != 200:
+                raise MCPError(f"this server signs in only with a client metadata document, and this app's ({client_id}) "
+                               f"answers HTTP {doc.status_code}: it is not published yet")
+            try:
+                named = (doc.json() or {}).get("client_id")
+            except ValueError:
+                named = None
+            if named != client_id:  # the service refuses a document that names another address (an old copy still served)
+                raise MCPError(f"this app's client metadata document ({client_id}) names {named!r} as its address: the "
+                               "published copy is not the current one yet")
+        elif not client_id or saved.get("cimd") or saved.get("redirect_uri") != redirect_uri or saved.get("issuer") != issuer:
             if not meta.get("registration_endpoint"):
                 # ngrok (2026-12-19): only programs it already knows may use its sign-in page
                 raise NoBrowserSignIn("this server does not let apps register themselves: add its API key as a header "
@@ -1185,7 +1349,8 @@ async def oauth_start(sid: str, redirect_uri: str) -> str:
         _OAUTH_PENDING.pop(k, None)
     _OAUTH_PENDING[state] = {"sid": sid, "verifier": verifier, "client_id": client_id, "client_secret": client_secret,
                              "token_endpoint": meta["token_endpoint"], "redirect_uri": redirect_uri, "resource": resource,
-                             "issuer": issuer, "own_client": bool(saved.get("own_client")), "at": time.time()}
+                             "issuer": issuer, "own_client": bool(saved.get("own_client")), "cimd": cimd,
+                             "at": time.time()}
     params = {"response_type": "code", "client_id": client_id, "redirect_uri": redirect_uri, "state": state,
               "code_challenge": challenge, "code_challenge_method": "S256", "resource": resource}
     if scope:
@@ -1226,7 +1391,8 @@ async def oauth_finish(state: str, code: str) -> str:
     except MCPError as e:
         _oauth_mark(flow["sid"], "error", str(e))
         raise
-    keep = {k: flow[k] for k in ("client_id", "client_secret", "redirect_uri", "token_endpoint", "resource", "issuer", "own_client")}
+    keep = {k: flow.get(k) for k in ("client_id", "client_secret", "redirect_uri", "token_endpoint", "resource", "issuer",
+                                     "own_client", "cimd")}
     _oauth_save(flow["sid"], {**keep, **tok})
     _oauth_mark(flow["sid"], "done")
     return flow["sid"]
@@ -1249,7 +1415,7 @@ async def bearer(sid: str, force: bool = False) -> str | None:
 
 def oauth_signout(sid: str) -> None:
     d = oauth_data(sid)
-    keep = {k: d[k] for k in ("client_id", "client_secret", "redirect_uri", "issuer", "own_client") if d.get(k)}
+    keep = {k: d[k] for k in ("client_id", "client_secret", "redirect_uri", "issuer", "own_client", "cimd") if d.get(k)}
     _oauth_save(sid, keep or None)
 
 
@@ -1287,9 +1453,62 @@ def _env_list(items) -> list[str]:
     return out
 
 
-async def search_servers(query: str, limit: int = 10) -> list[dict]:
+GH_STARS = DATA_DIR / "cache" / "gh_stars.json"  # repo -> {stars, at}: GitHub allows 60 unsigned asks an hour
+
+
+async def _add_stars(c, items: list[dict]) -> None:
+    """GitHub stars for the rows whose home is a GitHub repository (npm and registry rows carry none of their own).
+    Kept a day; at most 12 new repositories are asked per search, with the GitHub sign-in of Connections if there is one."""
+    import asyncio as _asyncio
+    import time
+    repos: dict[str, list[dict]] = {}
+    for x in items:
+        m = re.match(r"https://github\.com/([\w.-]+/[\w.-]+)", x.get("homepage") or "")
+        if m and not x.get("stars"):
+            repos.setdefault(m[1].removesuffix(".git").lower(), []).append(x)
+    if not repos:
+        return
+    try:
+        cache = json.loads(GH_STARS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        cache = {}
+    now = time.time()
+    todo = [r for r in repos if now - float((cache.get(r) or {}).get("at") or 0) > 86400][:12]
+    hdr = {"Accept": "application/vnd.github+json"}
+    try:
+        tok = json.loads(get_secret("conn_github") or "{}").get("token")
+        if tok:
+            hdr["Authorization"] = f"Bearer {tok}"
+    except (ValueError, AttributeError):
+        pass
+
+    async def one(r: str) -> None:
+        try:
+            resp = await c.get(f"https://api.github.com/repos/{r}", headers=hdr)
+            if resp.status_code == 200:
+                d = resp.json()
+                cache[r] = {"stars": int(d.get("stargazers_count") or 0), "updated": d.get("pushed_at") or "", "at": now}
+            elif resp.status_code == 404:
+                cache[r] = {"stars": 0, "at": now}
+        except Exception:  # noqa: BLE001 - offline or limited: the row shows no stars
+            pass
+    await _asyncio.gather(*(one(r) for r in todo))
+    if todo:
+        try:
+            GH_STARS.parent.mkdir(parents=True, exist_ok=True)
+            GH_STARS.write_text(json.dumps(cache), encoding="utf-8")
+        except OSError:
+            pass
+    for r, xs in repos.items():
+        for x in xs:
+            if (cache.get(r) or {}).get("stars"):
+                x["stars"] = cache[r]["stars"]
+
+
+async def search_servers(query: str, limit: int = 10, full: bool = False) -> list[dict]:
     """MCP servers for a need from the official MCP registry, npm and GitHub, each with ready mcp_add arguments.
-    [{source, name, description, command, args, url, env, auth, homepage, stars}]"""
+    [{source, name, description, command, args, url, env, auth, homepage, stars, downloads, updated}]
+    full: every row found, with GitHub stars added (the add page sorts and filters them itself)."""
     import asyncio as _asyncio
 
     import httpx
@@ -1317,6 +1536,7 @@ async def search_servers(query: str, limit: int = 10) -> list[dict]:
                 look = {"website": srv.get("websiteUrl") or "",
                         "icon_src": next((i.get("src") for i in srv.get("icons") or [] if isinstance(i, dict)
                                           and str(i.get("src", "")).startswith("https://")), "")}
+                look["updated"] = ((s.get("_meta") or {}).get("io.modelcontextprotocol.registry/official") or {}).get("updatedAt") or ""
                 for p in srv.get("packages") or []:
                     kind = (p.get("registryType") or p.get("registry_type") or p.get("registry_name") or "").lower()
                     ident = p.get("identifier") or p.get("name") or ""
@@ -1346,7 +1566,8 @@ async def search_servers(query: str, limit: int = 10) -> list[dict]:
             return rows
 
         async def npm():
-            r = await c.get("https://registry.npmjs.org/-/v1/search", params={"text": f"mcp server {q}", "size": 8})
+            want = re.findall(r"[a-z0-9]{3,}", q.lower())
+            r = await c.get("https://registry.npmjs.org/-/v1/search", params={"text": f"mcp server {q}", "size": 20 if full else 8})
             rows = []
             for o in (r.json().get("objects") or []) if r.status_code == 200 else []:
                 p = o.get("package") or {}
@@ -1355,22 +1576,28 @@ async def search_servers(query: str, limit: int = 10) -> list[dict]:
                     continue
                 if re.search(r"/sdk$|^@modelcontextprotocol/server$|typegen|inspector|/types$|-types$|create-mcp", name):
                     continue  # libraries and generators, not servers
+                if want and not any(w in (name + " " + desc).lower() for w in want):
+                    continue  # npm also answers with popular packages that only share "mcp server" with the search
                 rows.append({"source": "npm", "name": name, "description": desc[:200], "command": "npx", "args": ["-y", name],
                              "env": [], "auth": "see README", "homepage": web_url((p.get("links") or {}).get("repository") or "")
                              or (p.get("links") or {}).get("npm") or "",
-                             "popularity": float(((o.get("score") or {}).get("detail") or {}).get("popularity") or 0)})
+                             "downloads": int((o.get("downloads") or {}).get("weekly") or 0),
+                             "updated": o.get("updated") or p.get("date") or ""})
             return rows
 
         async def github():
             r = await c.get("https://api.github.com/search/repositories",
-                            params={"q": f"{q} mcp server", "sort": "stars", "order": "desc", "per_page": 6},
+                            params={"q": f"{q} mcp server", "sort": "stars", "order": "desc", "per_page": 15 if full else 6},
                             headers={"Accept": "application/vnd.github+json"})
             return [{"source": "github", "name": x.get("full_name", ""), "description": (x.get("description") or "")[:200],
                      "stars": x.get("stargazers_count", 0), "homepage": x.get("html_url", ""), "env": [],
+                     "updated": x.get("pushed_at") or "",
                      "auth": "read its README for the command and tokens"}
                     for x in ((r.json().get("items") or []) if r.status_code == 200 else [])]
 
         results = await _asyncio.gather(registry(), npm(), github(), return_exceptions=True)
+        if full:
+            await _add_stars(c, [x for g in results if isinstance(g, list) for x in g])
     names: set[str] = set()
     for group in results:
         if isinstance(group, list):
@@ -1389,13 +1616,19 @@ async def search_servers(query: str, limit: int = 10) -> list[dict]:
             sc += 4  # the vendor's own or the reference server
         if x.get("url") and "smithery" in x["url"]:
             sc -= 2  # needs another account's key
-        sc += 3 * float(x.get("popularity") or 0) + min(float(x.get("stars") or 0), 20000) / 10000
+        sc += 0.6 * min(math.log10(1 + float(x.get("downloads") or 0)), 5) + min(float(x.get("stars") or 0), 20000) / 10000
         return sc
 
     runnable = sorted((x for x in out if x["source"] != "github"), key=score, reverse=True)
     repos = sorted((x for x in out if x["source"] == "github"), key=score, reverse=True)[:2]
     from .mcp_extras import icon_url_for
-    picked = runnable[:max(1, limit - len(repos))] + repos
+    if full:
+        repos = sorted((x for x in out if x["source"] == "github"), key=score, reverse=True)
+        picked = (runnable + repos)[:limit]
+        for i, x in enumerate(picked):
+            x["rank"] = i  # the "best match" order the page can go back to
+    else:
+        picked = runnable[:max(1, limit - len(repos))] + repos
     for x in picked:
         x["icon_url"] = icon_url_for(x)
     return picked

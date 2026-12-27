@@ -104,19 +104,35 @@ def proven(proof: str, said: str) -> bool:
     return sum(w in have for w in want) >= 0.8 * len(want)
 
 
-WHY = {"tr": "Neden", "en": "Why", "de": "Warum", "fr": "Pourquoi", "pt": "Porquê", "zh": "原因", "ja": "理由", "ar": "السبب"}
-_WHY = re.compile(rf"(?m)^(?:{'|'.join(WHY.values())}):.*$")
+def _stems(text: str) -> set[str]:
+    return {w[:5] for w in _words(text) if len(w) > 2}
+
+
+def only_claimed(note: str, said: str, answers: str) -> bool:
+    """The note says mostly what only the assistant said. The user wrote "this project is not finished", the assistant
+    denied it without opening a file, and the note kept was "project finished, checked": with the user's own sentence as its
+    proof. Every later task would have started from that (120B, 2026-12-24)."""
+    mine, backed = _stems(note), _stems(said)
+    claimed = (mine & _stems(answers)) - backed
+    return len(claimed) >= 4 and len(claimed) > len(mine & backed)
+
+
+def _why_rx() -> re.Pattern:
+    """A note's reason line in any app language (languages/*.json, ai_mem_why)."""
+    from ..i18n import texts
+    return re.compile(rf"(?m)^(?:{'|'.join(map(re.escape, sorted(texts('ai_mem_why'))))}):.*$")
 
 
 def _reasoned(body: str, why: str, old: str, lang: str) -> str:
     """The note with its reason on a line of its own. A light model wrote the rule and left out "because our accounting
     program wants it so" (2026-12-21); a later change of the note does not lose the reason either."""
+    from ..i18n import text
     why = " ".join((why or "").split()).strip(" .")
-    if _WHY.search(body):
+    if _why_rx().search(body):
         return body
     if why and not set(_words(why)) <= set(_words(body)):
-        return f"{body}\n{WHY.get(lang, WHY['en'])}: {why}."
-    kept = _WHY.search(old or "")
+        return f"{body}\n{text(lang, 'ai_mem_why')}: {why}."
+    kept = _why_rx().search(old or "")
     return f"{body}\n{kept[0]}" if kept and not why else body
 
 
@@ -129,10 +145,9 @@ def _backed(c: dict, proposals: list[dict]) -> bool:
 
 
 def _may_hold(text: str) -> bool:
-    """Whether a message can hold a fact at all: one that only asks (every sentence ends with a question mark) or is
-    empty has none, and no model is called for it."""
-    parts = [x for x in re.split(r"(?<=[.!?？؟。！])\s+|\n+", (text or "").strip()) if re.search(r"\w", x)]
-    return any(x.rstrip()[-1] not in "?？؟" for x in parts)
+    """Whether a message can hold a fact at all. "Will you always answer in Turkish from now on?" is a question and a lasting
+    wish: the model judges it, not the question mark."""
+    return bool(re.search(r"\w", text or ""))
 
 
 def _exchange(session_id: str, first_id: int, answer_id: int, tools: list[str]) -> tuple[str, str]:
@@ -305,6 +320,7 @@ async def _ask(sid: str, w: dict) -> list[dict] | None:
                                          w["did"][-25:] + ([f"- files changed: {', '.join(dict.fromkeys(w['files'][:30]))}"] if w["files"] else []))
     if not text:
         return []
+    answers = "\n".join(x for x in text.split("\n\n") if not x.startswith(("USER:", "WHAT THE TOOLS DID:")))
     proposals = w["proposals"]
     notes = await asyncio.to_thread(memory.notes_for, w["pid"], sid, False)
     team = ("\n\n# Noted by the members of the team that did this work (merge doubles, drop what is not worth keeping)\n"
@@ -318,7 +334,8 @@ async def _ask(sid: str, w: dict) -> list[dict] | None:
 
     def judged(raw: str) -> list[dict]:
         got = _changes(raw)
-        kept = [c for c in got if proven(c.get("proof"), said) or _merged(c, notes) or _backed(c, proposals)]
+        kept = [c for c in got if (proven(c.get("proof"), said) and (str(c.get("action")).lower() == "delete" or not only_claimed(
+            f"{c.get('name') or ''} {c.get('note') or ''}", said, answers))) or _merged(c, notes) or _backed(c, proposals)]
         for c in kept:
             why = set(_words(str(c.get("why") or "")))
             if not proven(c.get("why"), said + " " + team) or any(len(why) > 8 and len(why) >= 0.7 * len(set(_words(a))) for a in asked):
@@ -365,7 +382,7 @@ async def _ask_local(w: dict, rules: str, judged) -> list[dict] | None:
     """The chat's own local model, on the request it has just answered plus one message: the server has all of it in its
     prompt cache. None: stopped by a new task."""
     if not w.get("sent"):
-        return []
+        return w["proposals"]  # what the team noted is kept as it stands when no model can put it together
     if not await _still_loaded(w["model"]):
         return None  # the user (or its keep-alive) closed the model: never loaded again just for notes; read with the next message
     sent, opts = w["sent"]
@@ -383,10 +400,10 @@ async def _ask_local(w: dict, rules: str, judged) -> list[dict] | None:
                  meter.get("first_ms"), meter.get("input"), meter.get("cached"), meter.get("prefill_ms"), meter.get("output"))
         return None if stop.is_set() else judged(raw)
     except ValueError:
-        return []
+        return w["proposals"]
     except Exception as e:  # noqa: BLE001 - stopped, or the server is busy
         log.info("memory: %s: %s", w["model"], str(e)[:200])
-        return None if stop.is_set() else []
+        return None if stop.is_set() else w["proposals"]
     finally:
         _LOCAL_STOP.discard(stop)
         llamacpp.CURRENT_CHAT.reset(tok)

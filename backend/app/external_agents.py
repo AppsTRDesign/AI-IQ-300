@@ -253,6 +253,24 @@ def enabled() -> list[str]:
     return [a for a in AGENTS if (cfg.get(a) or {}).get("enabled") and find(a)]
 
 
+def level(agent: str, model: str = "", effort: str = "") -> str:
+    """The thinking level of one run: what the caller asks for, else what the user chose for this very model (the message box, the
+    model's settings), else the program's own setting; always one the model takes. These programs have no off switch (measured
+    2026-12-24: Claude Code thinks with MAX_THINKING_TOKENS=0 too), so "off" is their lowest level. "" = the program decides."""
+    from .config import load_settings
+    from .llm import families
+    cfg = _cfg().get(agent) or {}
+    model = (model or cfg.get("model") or "").strip()
+    prof = (load_settings().get("model_profiles") or {}).get(f"{REGISTRY[agent].pid}:{model}") or {}
+    want = (effort or ("off" if prof.get("thinking") == "off" else prof.get("effort")) or cfg.get("effort") or "").strip()
+    row = cached().get(agent) or {}
+    own = next((m for m in row.get("models") or [] if m.get("id") == model), {})
+    levels = [e for e in own.get("efforts") or row.get("efforts") or [] if e in EFFORT_LEVELS]
+    if not want or want in ("on", "auto"):
+        return ""
+    return families.nearest(want, levels) if levels else "" if want == "off" else want
+
+
 def build(agent: str, prompt: str, cwd: str, write: bool, model: str = "", effort: str = "",
           out_file: str = "", structured: bool = False, bridge=None) -> list[str]:
     """The command line for one non-interactive run. Read-only by default; write lets it edit files in cwd only.
@@ -260,7 +278,7 @@ def build(agent: str, prompt: str, cwd: str, write: bool, model: str = "", effor
     bridge: an agent_bridge.Bridge whose tools the run gets as well."""
     cfg = _cfg().get(agent) or {}
     return REGISTRY[agent].sub_argv(find(agent), prompt[:MAX_PROMPT], cwd, write,
-                                    (model or cfg.get("model") or "").strip(), (effort or cfg.get("effort") or "").strip(),
+                                    (model or cfg.get("model") or "").strip(), level(agent, model, effort),
                                     out_file, structured, **({"bridge": bridge} if bridge else {}))
 
 
@@ -308,8 +326,23 @@ def flatten(messages: list[dict]) -> str:
     return "\n\n".join(parts)
 
 
+def _pictures(messages: list[dict], folder: Path) -> list[str]:
+    """The pictures of a request as files the program can open."""
+    import base64
+    out = []
+    for data in [d for m in messages for d in m.get("images") or []][:8]:
+        try:
+            raw = base64.b64decode(str(data).split(",", 1)[-1] if str(data)[:5] == "data:" else data)
+        except ValueError:
+            continue
+        f = folder / f"picture-{len(out) + 1}.{'png' if raw[:4] == bytes((0x89, 0x50, 0x4e, 0x47)) else 'jpg'}"
+        f.write_bytes(raw)
+        out.append(str(f))
+    return out
+
+
 async def ask(agent: str, model: str, messages: list[dict], cancel: asyncio.Event | None = None,
-              timeout: float = 900) -> dict:
+              timeout: float = 900, effort: str = "") -> dict:
     """One read-only, one-shot answer from Codex CLI / Claude Code / Antigravity CLI for the app's side calls that
     are no chat turn of their own: a workflow drafted from a sentence, a workflow's model step, titles, summaries,
     a helper model, a planner. Before (2026-12-16) these went to the API router, which has no such provider:
@@ -320,12 +353,17 @@ async def ask(agent: str, model: str, messages: list[dict], cancel: asyncio.Even
     if not path:
         raise RuntimeError(f"{NAMES.get(agent, agent)} was not found on this computer")
     ad = REGISTRY[agent]
-    tmp = Path(tempfile.mkdtemp(prefix=f"aiiq_ask_{agent}_"))
+    tmp = Path(tempfile.mkdtemp(prefix=f"aiiq_ask_{agent}_")).resolve()  # the long name: Claude Code opens nothing under "ONURGA~1"
     out_file = str(tmp / "answer.txt")
     prompt = flatten(messages)
+    pics = _pictures(messages, tmp)
+    if pics and agent != "codex":  # they were dropped without a word (finding 680: "no picture came through")
+        prompt = "First open with your file reading tool, in this folder: " + ", ".join(Path(p).name for p in pics) + "\n\n" + prompt
     if len(prompt) > MAX_PROMPT:  # Windows command lines end at 32K characters: the start (instructions) and the end
         prompt = prompt[:MAX_PROMPT // 3] + "\n[...]\n" + prompt[-(MAX_PROMPT * 2 // 3 - 10):]
-    argv = build(agent, prompt, str(tmp), False, model, "", out_file, structured=True)
+    argv = build(agent, prompt, str(tmp), False, model, effort, out_file, structured=True)
+    if pics and agent == "codex":
+        argv[2:2] = [x for p in pics for x in ("-i", p)]  # a switch follows, never the prompt: -i takes all it is given
     slots = _ASK_SLOTS.setdefault(agent, asyncio.Semaphore(2))
     while slots.locked():  # a stop is heard while it waits for its turn too
         if cancel and cancel.is_set():
@@ -392,7 +430,7 @@ def need_on(agent: str) -> None:
     if not (_cfg().get(agent) or {}).get("enabled"):
         from .agents.checks import ui_text
         from .config import ui_lang
-        raise RuntimeError(ui_text(ui_lang(), "ai_ext_main_off", "{name} is switched off in Settings > Providers.",
+        raise RuntimeError(ui_text(ui_lang(), "ai_ext_main_off",
                                    name=NAMES.get(agent, agent)))
 
 
@@ -514,10 +552,22 @@ async def login_start(agent: str, remote: bool, manual: bool = False) -> dict:
     return {"ok": True, **login_view(lid)}
 
 
+def login_error(out: str) -> dict:
+    """What a failed sign-in says, without the lines before it. Its own link is a step the user has to take first (Google wants the account
+    verified): it stood in the middle of the raw text, cut and not clickable (1437)."""
+    at = out.rfind("Error:")
+    if at < 0:
+        return {"output": out[-600:].strip()}
+    said = out[at + 6:]
+    link = _URL.search(said)
+    text = " ".join(re.sub(r"\(\s*\)", "", _URL.sub("", said).replace("()", "")).split()) if link else " ".join(said.split())
+    return {"output": text.rstrip(" (")[:600], **({"fix_url": link[0].rstrip(".,)")} if link else {})}
+
+
 def login_view(lid: str) -> dict:
     item = LOGINS.get(lid) or {}
     return {k: item.get(k) for k in ("id", "agent", "state", "url", "code", "paste", "remote", "manual")} | (
-        {"output": item.get("out", "")[-600:]} if item.get("state") == "failed" else {})
+        login_error(item.get("out", "")) if item.get("state") == "failed" else {})
 
 
 async def login_code(lid: str, code: str) -> dict:
@@ -601,10 +651,27 @@ async def claude_quota() -> dict:
 _SYNCED = {"at": 0.0}
 
 
-async def sync_quota(claude: bool = False) -> dict:
+def used_up(agent: str) -> float:
+    """Until when the plan of this program is used up, by its own numbers; 0 = it can work."""
+    row = plan_load().get(agent) or {}
+    return max((float(row.get(f"reset_{w}") or 0) for w in ("5h", "week")
+                if float(row.get(f"quota_{w}") or 0) >= 99.5 and float(row.get(f"reset_{w}") or 0) > time.time()), default=0.0)
+
+
+def used_up_text(agent: str, lang: str = "") -> str:
+    """The same in words for a model, with lang for the user's card; "" = it can work."""
+    till = used_up(agent)
+    if till and lang:
+        from .agents.checks import ui_text
+        return ui_text(lang, "ofc_plan_used_up", "{name}: the plan's quota is used up until {till}.", name=NAMES.get(agent, agent),
+                       till=time.strftime("%Y-%m-%d %H:%M", time.localtime(till)))
+    return f"{NAMES.get(agent, agent)}: its plan is used up until {time.strftime('%Y-%m-%d %H:%M', time.localtime(till))}" if till else ""
+
+
+async def sync_quota(claude: bool = False, now: bool = False) -> dict:
     """Reads the plans' windows from the programs themselves (Codex logs, `agy usage`; a program whose quota costs a
     request - Claude Code - only when asked) and keeps them in the plan file. At most once a minute without `claude`."""
-    if not claude and time.time() - _SYNCED["at"] < 60:
+    if not claude and time.time() - _SYNCED["at"] < (3 if now else 60):
         return plan_load()
     _SYNCED["at"] = time.time()
     # only the agents switched on in Settings (a switched-off one is not shown, so it is not asked either)

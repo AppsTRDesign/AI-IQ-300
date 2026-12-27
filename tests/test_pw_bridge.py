@@ -35,6 +35,7 @@ def test_builtin_launch_failure_hands_over_to_mcp(monkeypatch, tmp_path):
     monkeypatch.setattr(browser_tools.AGENT, "ensure", broken)
     monkeypatch.setattr(pw_bridge, "takeover", takeover)
     ctx = SimpleNamespace(root=tmp_path, mode="full", goal="")
+    ctx.looked_at = ["http://127.0.0.1:9/"]  # the page this task was on
     r = asyncio.run(browser_tools.act(ctx, "click", {"ref": "e3"}))
     assert r.ok and seen["action"] == "click" and "Executable" in seen["why"]
 

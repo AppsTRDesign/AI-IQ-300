@@ -77,7 +77,8 @@ def note(ctx, since: float) -> str:
     open_rows = ctx.__dict__.setdefault("package_gaps", {})
     for p in new_packages(Path(ctx.root), since):
         line, missing = describe(p, Path(ctx.root))
-        rows.append(line)
+        if missing or "cannot be opened" in line:  # what a good package holds is no news: 30 lists of jar files went to a model that had only started a build (2026-12-26)
+            rows.append(line)
         for k in [k for k in open_rows if Path(k).suffix == p.suffix and Path(k).parent == p.parent]:
             open_rows.pop(k)  # rebuilt, also under a new version's name
         if missing:

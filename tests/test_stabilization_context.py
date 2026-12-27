@@ -1,60 +1,23 @@
-"""Stabilization round 2026-12-06, section 5 (context, every provider): soft / adaptive / hard request budgets
-instead of "fill the 1M window", tool output capped relative to the context, and a total task budget (tokens, tool
+"""Stabilization round 2026-12-06, section 5 (context, every provider): the user's threshold,
+tool output capped relative to the context, and a total task budget (tokens, tool
 calls, minutes) set by the user."""
 import time
 
-import pytest
-
 from app.agents import orchestrator
-from app.agents.orchestrator import cap_results, request_cap, task_budget_left
+from app.agents.orchestrator import cap_results, compress_point, task_budget_left
 from app.agents.runstate import Run
 from app.tools.registry import ToolResult
-
-
-@pytest.fixture
-def ctx(monkeypatch):
-    cfg = {"context": {"soft_request_tokens": 96000, "max_request_tokens": 200000}}
-    monkeypatch.setattr(orchestrator, "load_settings", lambda: cfg)
-    return cfg
 
 
 def _run():
     return Run(id="r", session={"id": "s"})
 
 
-def test_a_mid_window_does_not_mean_a_big_request(ctx):
-    assert request_cap({"current": 200_000}, _run()) == 96000
-
-
-def test_a_1m_window_carries_up_to_30_and_at_most_45_percent(ctx):
-    # 2026-12-20: at 96K a 1M model lost the files it had written and went round in circles (the user's florist site)
-    run = _run()
-    assert request_cap({"current": 1_000_000}, run) == 300000
-    run.budget_boost = 16
-    assert request_cap({"current": 1_000_000}, run) == 450000
-
-
-def test_the_cap_grows_when_trimming_could_not_get_under_it_but_never_past_the_hard_cap(ctx):
-    run = _run()
-    run.budget_boost = 1.25
-    assert request_cap({"current": 200_000}, run) == 120000
-    run.budget_boost = 16
-    assert request_cap({"current": 200_000}, run) == 200000
-
-
-def test_the_fixed_prompt_always_fits(ctx):
-    assert request_cap({"current": 200_000}, _run(), fixed=90000) == 106000
-
-
-def test_local_models_keep_their_window_rule(ctx):
-    assert request_cap({"current": 32000, "local": True}, _run()) == float("inf")
-
-
-def test_no_hard_cap_set_means_only_the_window_rule_above_the_soft_target(ctx):
-    ctx["context"]["max_request_tokens"] = 0
-    run = _run()
-    run.budget_boost = 4
-    assert request_cap({"current": 200_000}, run) == 384000
+def test_the_users_threshold_alone_says_where_summarizing_begins():
+    # 2026-12-25: a hidden size target shortened a 1M model at 300K while the slider said 80%
+    for window in (32_000, 200_000, 1_000_000):
+        at = compress_point({"current": window, "threshold": 80})
+        assert window * 0.8 - 8192 <= at <= window * 0.8
 
 
 def test_one_result_is_capped_and_says_what_was_left_out():
@@ -95,7 +58,6 @@ def test_the_budget_defaults_exist_and_the_note_is_in_both_languages():
     from pathlib import Path
     from app.config import DEFAULT_SETTINGS
     assert DEFAULT_SETTINGS["agent"]["max_task_tokens"] > 0 and DEFAULT_SETTINGS["agent"]["max_tool_calls"] > 0
-    assert DEFAULT_SETTINGS["context"]["soft_request_tokens"] < DEFAULT_SETTINGS["context"]["max_request_tokens"]
     root = Path(orchestrator.__file__).resolve().parents[3] / "languages"
     for lang in ("en", "tr"):
         assert "{used}" in json.loads((root / f"{lang}.json").read_text(encoding="utf-8"))["ai_note_task_budget"]

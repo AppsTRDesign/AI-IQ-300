@@ -38,10 +38,7 @@ async def brief(ctx, selection, offered):
             cache[key] = result.output if result.ok else f"{name} unavailable"
         return cache[key]
 
-    relevant = ["run", "read_file", "write_file", "edit_file"]
-    relevant.append("mobile_env")
-    tools = [t for t in relevant if t in names]
-    lines = ["# Task environment", "Available here: " + ", ".join(tools)]
+    lines = ["# Task environment"]
     from .. import places
     if shell and not places.for_ctx(ctx):
         lines.append(f"App shell: {DEFAULT_SHELL}")
@@ -50,8 +47,7 @@ async def brief(ctx, selection, offered):
             lines.append(f"Gradle project: {folder} (run cwd relative to the working directory)")
         lines.append("mobile_env action=status (build only; '-' means unknown or missing)")
         lines.append(await facts("mobile_env", action="status"))
-        from ..tools.mobile import COMPAT
-        matrix = COMPAT["36"]
-        lines.append("New API 36: " + ", ".join(f"{k}={matrix[k]}" for k in ("agp", "gradle", "kotlin", "jdk"))
-                     + ". mobile_env scaffold ui=xml|compose. Existing project: preflight first, preserve pins.")
+        # The version set for a NEW project stood here, in front of a project that has its own: a model wrote those older numbers over the ones
+        # `flutter create` had chosen and the APK no longer built (2026-12-26). Whoever starts a project gets the set from action=status.
+        lines.append("This project's own Gradle, Android plugin and Kotlin versions fit together: they stay as they are.")
     return "\n".join(lines)

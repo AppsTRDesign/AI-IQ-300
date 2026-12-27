@@ -2,9 +2,19 @@
 
 Uygulamanın bütün ekranları, açık ve koyu tema, masaüstü ve telefon. [README](../README.tr.md) sayfasına dön · [English](SCREENSHOTS.md)
 
+## v1.7.7 ile gelenler: sanal ofis, görüntüyle denetim
+
+<p align="center"><img src="../screenshots/tr-86-office.png" alt="Sanal ofis" width="95%"><br><i>Ofis: ekip açılış toplantısında (uygulamayla gelen gerçek iş kaydı)</i></p>
+
+| **Pano: gerçek bir takvim (örnek veri)** | **Ekip: kişiler, roller ve görev tanımları** |
+|---|---|
+| ![Pano](../screenshots/tr-87-office-calendar.png) | ![Ekip](../screenshots/tr-88-office-team.png) |
+
+<p align="center"><img src="../screenshots/picture-check.jpg" alt="Gören modelin baktığı resim" width="75%"><br><i>Görüntüyle denetim: gören modelin baktığı resim, ekibin gerçek bir denemede yaptığı site</i></p>
+
 ## v1.7.5 ile gelenler: gerçekten çalışan anahtarlar, geniş ayarlar, canlı kartta düşünceler
 
-| **Modüller: anahtarlar programları gerçekten başlatır ve durdurur** | **Geniş ekranda ayarlar: iki sütun** |
+| **Modüller: anahtarlar programları gerçekten başlatır ve durdurur** | **Geniş ekranda ayarlar (v1.7.7'deki görünüm)** |
 |---|---|
 | ![Modüller](../screenshots/tr-83-modules.png) | ![Geniş ayarlar](../screenshots/tr-84-wide-settings.png) |
 

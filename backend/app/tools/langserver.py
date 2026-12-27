@@ -26,14 +26,14 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from ..process_manager import kill_tree
-from . import syntax
+from . import code_links, syntax
 from .editing import _walk
 
 log = logging.getLogger("aiiq.langserver")
 
-PY, TS, PHP, JAVA, KT = {".py"}, {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"}, {".php"}, {".java"}, {".kt"}
-FAMILY = {"python": PY, "ts": TS, "php": PHP, "java": JAVA, "kotlin": KT}
-BATCH = ("php", "java", "kotlin")  # checkers run per check (no process stays): PHPStan, javac, kotlinc
+PY, TS, PHP, JAVA, KT, DART, CS = {".py"}, {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"}, {".php"}, {".java"}, {".kt"}, {".dart"}, {".cs"}
+FAMILY = {"python": PY, "ts": TS, "php": PHP, "java": JAVA, "kotlin": KT, "dart": DART, "csharp": CS}
+BATCH = ("php", "java", "kotlin", "dart", "csharp")  # checkers run per check (no process stays): PHPStan, javac, kotlinc, dart analyze, csc
 LANG_ID = {".py": "python", ".jsx": "javascriptreact", ".ts": "typescript", ".tsx": "typescriptreact"}
 IDLE = 300  # seconds without a check before a server stops
 FIRST, WARM = 10.0, 4.0  # seconds one step may take: the first check of a server (it reads the project), later ones
@@ -48,6 +48,7 @@ SHOWN = 8  # lines in a tool result
 _servers: dict[tuple[str, str], "_Server"] = {}
 _hard: dict[str, tuple[float, int]] = {}  # files that took too long: {path: (left out until, how often)}
 _missing: set[str] = set()  # kinds said to be missing in the log already
+_fetching: dict[str, asyncio.Task] = {}  # checkers being downloaded
 
 
 def _too_hard(path: Path) -> bool:
@@ -202,6 +203,10 @@ class _Server:
                 t.cancel()
 
     # ---- the files ----
+    def version(self) -> int:
+        self.opened = getattr(self, "opened", 0) + 1
+        return self.opened
+
     def sync(self, files: dict[str, tuple]) -> None:
         """Tell the server what changed on disk since it last heard (a command, an undo, another program)."""
         if self.stamps:
@@ -224,8 +229,13 @@ class _Server:
         shift = {p: int(self.kind == "ts" and p.suffix.lower() not in (".ts", ".tsx")) for p in texts}
         for p, text in texts.items():
             self.tell("textDocument/didOpen", {"textDocument": {
-                "uri": p.as_uri(), "languageId": LANG_ID.get(p.suffix.lower(), "javascript"), "version": 1,
+                "uri": p.as_uri(), "languageId": LANG_ID.get(p.suffix.lower(), "javascript"), "version": self.version(),
                 "text": "// @ts-check\n" * shift[p] + text}})
+            if p in given:
+                # Opened with other text than on disk, pyright looks at this file again but not at those that import it: a name
+                # taken away counted as missing before the change too, and nothing was said (2026-12-26). A change reaches them.
+                self.tell("textDocument/didChange", {"textDocument": {"uri": p.as_uri(), "version": self.version()},
+                                                     "contentChanges": [{"text": "// @ts-check\n" * shift[p] + text}]})
         out: dict[Path, list[dict]] = {}
         try:
             for p in asked:
@@ -256,7 +266,7 @@ class _Server:
         files = list(dict.fromkeys([p for p, *_ in spots] + near))
         for p in files:
             self.tell("textDocument/didOpen", {"textDocument": {
-                "uri": p.as_uri(), "languageId": LANG_ID.get(p.suffix.lower(), "javascript"), "version": 1,
+                "uri": p.as_uri(), "languageId": LANG_ID.get(p.suffix.lower(), "javascript"), "version": self.version(),
                 "text": (syntax._read(p) or b"").decode("utf-8", errors="replace")}})
         out = {}
         try:
@@ -279,7 +289,7 @@ class _Server:
         files = list(dict.fromkeys(p for p, *_ in spots))
         for p in files:
             self.tell("textDocument/didOpen", {"textDocument": {
-                "uri": p.as_uri(), "languageId": LANG_ID.get(p.suffix.lower(), "javascript"), "version": 1,
+                "uri": p.as_uri(), "languageId": LANG_ID.get(p.suffix.lower(), "javascript"), "version": self.version(),
                 "text": (syntax._read(p) or b"").decode("utf-8", errors="replace")}})
         out = []
         try:
@@ -307,6 +317,7 @@ class _Batch:
 
     kind = ""
     min_time = 8.0  # seconds one run may take whatever the caller's budget (a JVM or PHP start is part of it)
+    beside: tuple[str, ...] = ()  # files that are not of the language but that its checker reads
 
     def __init__(self, root: Path):
         self.root = root
@@ -368,6 +379,14 @@ class _Batch:
                             dst.write_text(given[p], encoding="utf-8")
                     elif p.is_file():
                         shutil.copyfile(p, dst)
+                for at in {p.parent for p in mine} | {self.root}:
+                    for d in (at, *at.parents):
+                        for name in self.beside:
+                            if (d / name).is_file() and not (dst := tmp / d.relative_to(self.root) / name).exists():
+                                dst.parent.mkdir(parents=True, exist_ok=True)
+                                shutil.copyfile(d / name, dst)
+                        if d == self.root:
+                            break
             await asyncio.to_thread(copy)
             root, where = tmp, {tmp / p.relative_to(self.root): p for p in paths if given.get(p, "") is not None}
         try:
@@ -389,7 +408,7 @@ class _Batch:
 
 
 class _Stan(_Batch):
-    """PHP: PHPStan level 2 with only certain error kinds kept (see _judge); its own result cache keeps a repeat run
+    """PHP: PHPStan level 5 with only certain error kinds kept (see _judge); its own result cache keeps a repeat run
     under a second. Phpactor would be a language server but needs PHP's posix extension, which Windows lacks."""
 
     kind = "php"
@@ -405,7 +424,7 @@ class _Stan(_Batch):
         home.mkdir(parents=True, exist_ok=True)
         skip = [d for d in ("vendor", "node_modules") if (root / d).is_dir()]
         q = lambda p: "'" + Path(p).as_posix().replace("'", "''") + "'"  # noqa: E731
-        neon = (f"parameters:\n  level: 2\n  tmpDir: {q(home / 'tmp')}\n  reportUnmatchedIgnoredErrors: false\n"
+        neon = (f"parameters:\n  level: 5\n  tmpDir: {q(home / 'tmp')}\n  reportUnmatchedIgnoredErrors: false\n"
                 f"  scanDirectories:\n    - {q(root)}\n")
         if skip:
             neon += "  excludePaths:\n    analyseAndScan:\n" + "".join(f"      - {q(root / d)}\n" for d in skip)
@@ -414,6 +433,10 @@ class _Stan(_Batch):
 
     async def _run(self, root: Path, paths: list[Path], until: float) -> dict[Path, list[dict]] | None:
         cfg = await asyncio.to_thread(self._config, root)
+        # asked about one file that does not parse, PHPStan says nothing about all the others
+        paths = await asyncio.to_thread(lambda: [p for p in paths if not syntax.check_syntax(p, 3.0)])
+        if not paths:
+            return {}
         out = await self._proc([self.php, "-d", "memory_limit=1G", str(self.phar), "analyse", "-c", str(cfg), "--no-progress",
                                 "--error-format=json", *map(str, paths)], root, until)
         if out is None:
@@ -475,9 +498,9 @@ class _Javac(_Batch):
             if out is None:
                 return None
             names = {p.name: p for p in g}
-            for m in re.finditer(r"(?m)^([^\s:][^:\n]*?):(\d+):(\d+): compiler\.err\.([\w.]+): ?(.*)$", out):
+            for m in re.finditer(r"(?m)^([^\s:][^:\n]*?):(\d+):(\d+): compiler\.err\.([\w.]+)(?:: ?(.*))?$", out.replace("\r", "")):
                 if (p := names.get(Path(m[1]).name)) is not None:
-                    found.setdefault(p, []).append({"line": int(m[2]), "code": m[4], "message": m[5], "at": int(m[3]) - 1})
+                    found.setdefault(p, []).append({"line": int(m[2]), "code": m[4], "message": m[5] or "", "at": int(m[3]) - 1})
         return found
 
 
@@ -554,9 +577,178 @@ class _Kotlinc(_Batch):
         return found
 
 
+class _Dart(_Batch):
+    """Dart and Flutter: the analyzer that comes with them; only what it calls an error."""
+
+    kind = "dart"
+    min_time = 40.0  # the first run reads all of Flutter (17 s measured), later ones take 5
+    beside = ("pubspec.yaml", "analysis_options.yaml", ".dart_tool/package_config.json")
+
+    def __init__(self, root: Path, dart: str):
+        super().__init__(root)
+        self.dart = dart
+
+    async def _run(self, root: Path, paths: list[Path], until: float) -> dict[Path, list[dict]] | None:
+        homes = {next((d for d in p.parents if (d / "pubspec.yaml").is_file()), p.parent) for p in paths}
+        by_name = {str(p).lower(): p for p in paths}
+        found: dict[Path, list[dict]] = {}
+        for home in sorted(homes):
+            look = [str(home / d) for d in ("lib", "bin", "test", "integration_test") if (home / d).is_dir()] if (home / "pubspec.yaml").is_file() else []
+            for spot in look or [str(home)]:  # not the folder itself: build/ and the packages' examples are in it
+                if not any(str(p).lower().startswith(spot.lower()) for p in paths):
+                    continue
+                out = await self._proc([self.dart, "--suppress-analytics", "analyze", "--format=machine", spot], home, until)
+                if out is None:
+                    return None
+                for m in re.finditer(r"(?m)^ERROR\|\w+\|(\w+)\|((?:[^|\\]|\\.)*)\|(\d+)\|(\d+)\|\d+\|(.*)$", out.replace("\r", "")):
+                    if (p := by_name.get(m[2].replace("\\\\", "\\").lower())) is not None:
+                        found.setdefault(p, []).append({"line": int(m[3]), "code": m[1].lower(), "message": re.sub(r"\\(.)", r"\1", m[5]), "at": int(m[4]) - 1})
+        return found
+
+
+# the global usings an SDK-style project gets with <ImplicitUsings>enable</ImplicitUsings> (and a file-based app always)
+CS_USINGS = ("System", "System.Collections.Generic", "System.IO", "System.Linq", "System.Net.Http", "System.Threading",
+             "System.Threading.Tasks")
+CS_WEB_USINGS = ("System.Net.Http.Json", "Microsoft.AspNetCore.Builder", "Microsoft.AspNetCore.Hosting", "Microsoft.AspNetCore.Http",
+                 "Microsoft.AspNetCore.Routing", "Microsoft.Extensions.Configuration", "Microsoft.Extensions.DependencyInjection",
+                 "Microsoft.Extensions.Hosting", "Microsoft.Extensions.Logging")
+
+
+def _tfm(spec: str) -> str:
+    """The one target framework of a project ("net10.0"; "" for several or none)."""
+    m = re.findall(r"<TargetFramework>\s*([\w.]+)\s*<", spec)
+    return m[-1].split("-")[0] if m and "<TargetFrameworks>" not in spec else ""
+
+
+class _Csc(_Batch):
+    """C#: Roslyn's compiler from the .NET SDK on every .cs file of a project (its .csproj folder, without bin/ and
+    obj/) against the framework's reference assemblies: no NuGet restore, no network, 0.4 s for a small project. A
+    package the project uses is not here, so only errors about the project's own names count (see _judge)."""
+
+    kind = "csharp"
+
+    def __init__(self, root: Path, dotnet: str):
+        super().__init__(root)
+        base = Path(os.path.realpath(dotnet)).parent
+        self.dotnet = dotnet
+        self.csc = max(base.glob("sdk/*/Roslyn/bincore/csc.dll"), key=lambda p: [int(x) if x.isdigit() else 0 for x in p.parts[-4].replace("-", ".").split(".")])
+        self.packs = base / "packs"
+
+    def _refs(self, pack: str) -> list[Path]:
+        found = sorted(self.packs.glob(f"{pack}/*/ref/net*"), key=lambda p: [int(x) if x.isdigit() else 0 for x in p.parts[-3].split(".")])
+        return sorted(found[-1].glob("*.dll")) if found else []
+
+    async def _run(self, root: Path, paths: list[Path], until: float) -> dict[Path, list[dict]] | None:
+        import tempfile
+        homes: dict[Path, list[Path]] = {}
+        built = None
+        for p in paths:
+            home = next((d for d in p.parents if any(d.glob("*.csproj")) and d.is_relative_to(root)), None)
+            if home is None:
+                # outside every project of a folder that has projects: not built (a "dotnet new" template, a script)
+                if built is None:
+                    built = await asyncio.to_thread(lambda: next((True for f in _walk(root) if f.suffix == ".csproj"), False))
+                if built:
+                    continue
+                home = root
+            homes.setdefault(home, []).append(p)
+        found: dict[Path, list[dict]] = {}
+        for home in homes:
+            proj = next(iter(sorted(home.glob("*.csproj"))), None)
+            spec = (syntax._read(proj) or b"").decode("utf-8", errors="replace") if proj else ""
+            web = bool(re.search(r'Sdk="Microsoft\.NET\.Sdk\.(?:Web|Razor|BlazorWebAssembly)"', spec))
+            # the projects it references come along: their classes and extension methods are used here (a solution
+            # of 13 projects gave "has no ..." for every extension method of the next project)
+            linked, todo = [], [proj] if proj else []
+            while todo and len(linked) < 40:
+                cur = todo.pop()
+                if cur in linked or not cur.is_file():
+                    continue
+                linked.append(cur)
+                text = (syntax._read(cur) or b"").decode("utf-8", errors="replace")
+                spec += text if cur != proj else ""
+                todo += [(cur.parent / ref.replace("\\", "/")).resolve() for ref in re.findall(r'<ProjectReference\s+Include="([^"]+)"', text)]
+            # MSBuild also reads the nearest Directory.Build.props / .targets above the project: ImplicitUsings, packages
+            # and <Using> items often stand there (eShop: "Task could not be found" in every file without it)
+            near: dict[str, Path] = {}
+            for d in [home, *home.parents][:12]:
+                for n in ("Directory.Build.props", "Directory.Build.targets"):
+                    if n not in near and (d / n).is_file():
+                        near[n] = d / n
+            spec += "".join((syntax._read(f) or b"").decode("utf-8", errors="replace") for f in near.values())
+            web = web or bool(re.search(r'Sdk="Microsoft\.NET\.Sdk\.(?:Web|Razor|BlazorWebAssembly)"', spec))
+
+            def gather() -> list[Path]:
+                out = []
+                for d in [home, *(c.parent for c in linked if c.parent != home)]:
+                    out += [f for f in (Path(x) for x in (_project(d, CS) or {})) if not ({"bin", "obj"} & set(f.relative_to(d).parts[:-1]))]
+                return list(dict.fromkeys(out))
+            files = await asyncio.to_thread(gather)
+            refs = self._refs("Microsoft.NETCore.App.Ref")
+            if web:
+                refs += self._refs("Microsoft.AspNetCore.App.Ref")
+            if re.search(r"<Use(?:WPF|WindowsForms)>\s*true", spec, re.I):
+                refs += self._refs("Microsoft.WindowsDesktop.App.Ref")
+            if not refs:
+                return {}
+            usings = re.search(r"<ImplicitUsings>\s*(?:enable|true)\s*<", spec, re.I) or not proj
+            # A plain project with no package or other reference: every name is in the reference pack or in the project
+            # itself, so an unknown type or namespace is a certain fault (System.KeyNotFoundException went unreported,
+            # dotnet build failed on it, 2026-12-27). Razor, Blazor, Worker... make code of their own: not this.
+            alone = bool(proj) and set(re.findall(r'Sdk="([^"]+)"', spec)) <= {"Microsoft.NET.Sdk"} \
+                and not re.search(r"<(?:PackageReference|Reference|FrameworkReference|Analyzer|COMReference|Sdk)\b", spec) \
+                and refs and _tfm(spec) == refs[0].parent.name  # net11.0 checked with the 10.0 pack lacks the newer types
+            with tempfile.TemporaryDirectory(prefix="aiiq-csc-") as tmp:
+                extra = []
+                if usings:
+                    g = Path(tmp) / "ImplicitUsings.g.cs"
+                    extra.append(g)
+                    g.write_text("".join(f"global using global::{u};\n" for u in CS_USINGS + (CS_WEB_USINGS if web else ())), encoding="utf-8")
+                if own := re.findall(r'<Using\s+Include="([\w.]+)"\s*(?:Static="(true)"\s*)?(?:Alias="(\w+)"\s*)?/>', spec):
+                    g = Path(tmp) / "Usings.g.cs"  # <Using Include="..."/> items of the project
+                    g.write_text("".join(f"global using {'static ' if st else ''}{f'{al} = ' if al else ''}global::{u};\n" for u, st, al in own),
+                                 encoding="utf-8")
+                    extra.append(g)
+                rsp = Path(tmp) / "csc.rsp"
+                # a library has no Main ("CS5001" for every class library); the source generators of the packs run like
+                # in dotnet build ([GeneratedRegex], [LoggerMessage], [JsonSerializable] fill partial members)
+                kind = "exe" if re.search(r"<OutputType>\s*(?:Exe|WinExe)\s*<", spec, re.I) or not proj else "library"
+                gens = [f for r in {x.parent for x in refs} for f in sorted((r.parents[1] / "analyzers" / "dotnet" / "cs").glob("*.dll"))
+                        if alone and re.search(r"Generat", f.name)]  # only where every error is said: they double the time
+                rsp.write_text("\n".join(["-nostdlib+", f"-t:{kind}", "-warn:0", *(f'-analyzer:"{g}"' for g in gens), "-langversion:latest", "-nullable:disable",
+                                           "-unsafe+", f'-out:"{Path(tmp) / "check.dll"}"', *(f'-r:"{r}"' for r in refs),
+                                           *(f'"{f}"' for f in [*files, *extra])]), encoding="utf-8")
+                out = await self._proc([self.dotnet, "exec", str(self.csc), "-noconfig", "-nologo", "-preferreduilang:en", f"@{rsp}"],
+                                       home, until, {**os.environ, "DOTNET_CLI_UI_LANGUAGE": "en", "DOTNET_NOLOGO": "1"})
+            if out is None:
+                return None
+            by_name = {str(p).lower(): p for p in homes[home]}
+            for m in re.finditer(r"(?m)^(.+?)\((\d+),(\d+)\): error (CS\d+): (.*)$", out.replace("\r", "")):
+                at = Path(m[1]) if Path(m[1]).is_absolute() else home / m[1]  # csc names files inside its folder by their relative path
+                if (p := by_name.get(str(at).lower())) is not None:
+                    found.setdefault(p, []).append({"line": int(m[2]), "code": m[4], "message": m[5].strip(), "at": int(m[3]) - 1,
+                                                    "alone": alone})
+        return found
+
+
+def dart_bin() -> str | None:
+    """The dart program itself, without the .bat in front of it (that one looks for updates first)."""
+    import shutil
+    from .mobile import flutter_bin
+    name = "dart.exe" if sys.platform == "win32" else "dart"
+    if fl := flutter_bin():
+        if (p := Path(os.path.realpath(fl)).parent / "cache" / "dart-sdk" / "bin" / name).is_file():
+            return str(p)
+    return shutil.which(name)
+
+
 def _batch(kind: str, root: Path) -> "_Batch | None":
     import shutil
-    from ..toolchain import BIN
+    from ..toolchain import BIN, dotnet_exe, kotlin_home
+    if kind == "csharp":
+        return _Csc(root, exe) if (exe := dotnet_exe()) else None
+    if kind == "dart":
+        return _Dart(root, dart) if (dart := dart_bin()) else None
     if kind == "php":
         php, phar = shutil.which("php"), BIN / "phpstan.phar"
         return _Stan(root, php, phar) if php and phar.is_file() else None
@@ -568,8 +760,8 @@ def _batch(kind: str, root: Path) -> "_Batch | None":
         return None
     if kind == "java":
         return _Javac(root, home)
-    kotlin = BIN / "kotlinc"
-    return _Kotlinc(root, home, kotlin) if (kotlin / "lib" / "kotlin-compiler.jar").is_file() else None
+    kotlin = kotlin_home()
+    return _Kotlinc(root, home, kotlin) if kotlin else None
 
 
 async def _server(kind: str, root: Path) -> "_Server | _Batch | None":
@@ -580,8 +772,9 @@ async def _server(kind: str, root: Path) -> "_Server | _Batch | None":
             if (s := _batch(kind, root)) is None:
                 if kind not in _missing:
                     _missing.add(kind)
-                    log.warning("no %s checker here (PHP + phpstan.phar, a JDK 17+, data/bin/kotlinc): its changes are "
+                    log.warning("no %s checker here (PHP + phpstan.phar, a JDK 17+, data/bin/kotlinc, Flutter or Dart, the .NET SDK): its changes are "
                                 "not checked", kind)
+                    _fetch(kind)
                 return None
             _servers[key] = s
         return s
@@ -667,10 +860,13 @@ _JS_NAMES = re.compile(r"""(?m)^[ \t]*export\s+(?:declare\s+)?(?:const|let|var)\
 def _other_names(path: Path, src: bytes | None) -> set[str]:
     """Names other files can use that are no function or class: top-level values, imported names, attributes."""
     text = (src or b"").decode("utf-8", errors="replace")
-    if kind_of(path) in ("java", "kotlin"):
+    if kind_of(path) in ("java", "kotlin", "csharp"):
         return {m[1] for m in re.finditer(r"(?m)^\s*(?:(?:public|protected|private|internal|static|final|override|"
-                                          r"lateinit|const|open)\s+)*(?:val|var|[\w<>\[\],.? ]+?)\s+(\w+)\s*(?:[=;:]|$)", text)
+                                          r"lateinit|const|open|readonly|virtual|required|sealed|abstract|new)\s+)*(?:val|var|[\w<>\[\],.? ]+?)\s+(\w+)\s*(?:[=;:]|$)", text)
                 if m[1] not in ("return", "new", "throw", "else")}
+    if kind_of(path) == "dart":
+        return {m[1] for m in re.finditer(r"(?m)^\s*(?:(?:static|final|const|late|var|external|covariant)\s+)*(?:[\w<>?,. ]+?\s+)?(\w+)\s*(?:=(?!=)|;|=>)", text)
+                if m[1] not in ("return", "break", "continue", "this", "super", "rethrow")}
     if kind_of(path) == "php":
         return {m[1] for m in re.finditer(r"(?m)^\s*(?:(?:public|protected|private|static|readonly|var)\s+)+(?:\??[\w\\|]+\s+)?\$(\w+)", text)}
     if kind_of(path) == "ts":
@@ -759,6 +955,24 @@ class _Project:
         self._kinds: dict[str, set[str]] | None = None
         self._mods: set[str] | None = None
         self._outside: dict[str, bool] = {}
+        self._framework: bool | None = None
+        self._half: dict[Path, bool] = {}
+
+    def half_read(self, name: str) -> bool:
+        """Does a file that does not parse define this name? Then the checker did not see it, and nothing is said about it: one
+        wrong bracket in functions.php gave some thirty "h() is not defined anywhere", and the model took the one right line
+        among them for a mistake of the checker too (120B, 2026-12-26)."""
+        n = re.escape(name.encode())
+        rx = re.compile(rb"(?<![\w$])(?:function|class|interface|trait|enum|record|struct|object|type|def|fun|func|fn|const|let|var|val|static|void|"
+                        rb"int|long|double|float|bool|boolean|string|String|public|private|protected)\s+[&*?]?\$?" + n + rb"(?![\w$])|"
+                        rb"[>\]]\s+" + n + rb"\s*\(|(?m:^)\s*(?:async\s+)?" + n + rb"\s*\([^()\n]*\)\s*\{|\bdefine\s*\(\s*['\"]" + n + rb"['\"]")
+        for p, src in zip(self.files, syntax.read_many(self.files)):
+            if src and rx.search(src):
+                if p not in self._half:
+                    self._half[p] = bool(syntax.check_syntax(p, 3.0))
+                if self._half[p]:
+                    return True
+        return False
 
     def kinds(self, name: str) -> set[str]:
         if self._kinds is None:
@@ -774,7 +988,9 @@ class _Project:
         if name not in self._outside:
             n = re.escape(name.encode())
             rx = re.compile(rb"(?<!self)(?<!this)(?<!cls)\." + n + rb"[ \t]*(?::[^=\n]+)?=(?!=)|"
-                            rb"(?:setattr|defineProperty)\([^\n]*['\"]" + n + rb"['\"]|__dict__[^\n]*['\"]" + n + rb"['\"]")
+                            rb"(?:setattr|defineProperty)\([^\n]*['\"]" + n + rb"['\"]|__dict__[^\n]*['\"]" + n + rb"['\"]|"
+                            # a, x.name = ... and [this.name, b] = ...
+                            rb"(?m:^[^=\n(]*\." + n + rb"\s*[,\]][^=\n(]*=(?!=))|(?m:^[^=\n(]*,\s*[\w.]+\." + n + rb"\s*\]?\s*=(?!=))")
             self._outside[name] = any(src and rx.search(src) for src in syntax.read_many(self.files))
         return self._outside[name]
 
@@ -805,18 +1021,60 @@ class _Project:
         head = body[:body.find("{")] if "{" in body else body
         if re.search(r"function\s+__(?:call|callStatic|get)\b", body):
             return False
+        if kind_of(p) == "csharp" and re.search(r"\bpartial\b|\bdynamic\b", head):  # its other parts may be generated
+            return False
         head = re.sub(r"\bclass\s+\w+(?:<[^>]*>)?(?:\s*\([^)]*\))?", " ", re.sub(r"(?s)/\*.*?\*/|//[^\n]*", " ", head), count=1)
         parents = re.findall(r"\b(?:extends|implements)\s+([\w\\.<>, ]+?)(?=\s+(?:implements|extends|permits)\b|\s*$)", head)
         names = [x.strip() for g in parents for x in re.sub(r"<[^>]*>", "", g).split(",") if x.strip()]
-        if kind_of(p) == "kotlin" and ":" in head:  # class A(..) : B(), C
+        if kind_of(p) in ("kotlin", "csharp") and ":" in head:  # class A(..) : B(), C
             names += [x.strip() for x in re.sub(r"<[^>]*>|\([^)]*\)", "", head.split(":", 1)[1]).split(",") if x.strip()]
         names += re.findall(r"(?m)^\s*use\s+\\?([\w\\]+)\s*[;{,]", body) if kind_of(p) == "php" else []
         return all(self.closed(re.split(r"[\\.]", n)[-1].split()[0], seen | {cls}) for n in names)
+
+    def framework(self) -> bool:
+        """Do functions and classes come from outside the folder: WordPress, a Composer project without its vendor folder?"""
+        if self._framework is None:
+            srcs = syntax.read_many(self.files)
+            self._framework = ((self.root / "composer.json").is_file() and not (self.root / "vendor").is_dir()) or any(
+                s and re.search(rb"(?m)\bABSPATH\b|^\s*\*?\s*(?:Plugin|Theme) Name:|\badd_action\(|\bget_header\(|\bwp_head\(|\bJFactory\b|\beval\(", s)
+                for s in srcs)
+        return self._framework
+
+    def sets_variable(self, name: str) -> bool:
+        """Does any file of the project give this PHP variable a value? An included file shares the variables of the one
+        that includes it, which PHPStan does not follow."""
+        n = rb"\$" + re.escape(name.encode()) + rb"\b"
+        rx = re.compile(n + rb"\s*(?:\[[^\]\n]*\]\s*)*(?:=(?!=)|\.=|\?\?=|\+=|\+\+)|\bas\s[^)\n]*" + n + rb"|\b(?:global|static|catch|function|fn|list|use)\b[^;{\n]*"
+                        + n + rb"|\[[^\]\n]*" + n + rb"|&\s*" + n + rb"|\bextract\(|\$\$")
+        return name in ("this", "argv", "argc") or any(s and rx.search(s) for s in syntax.read_many(self.files))
+
+    def asks_for(self, module: str) -> bool:
+        """Does the project keep a list of its packages? Then that list decides, not what is installed here (a package is
+        often called otherwise than its module: PIL is pillow)."""
+        for n in ("requirements.txt", "requirements-dev.txt", "pyproject.toml", "setup.py", "setup.cfg", "Pipfile", "environment.yml"):
+            if (self.root / n).is_file() and (syntax._read(self.root / n) or b"").strip():
+                return True
+        return False
+
+    def js_name(self, name: str) -> bool:
+        n = re.escape(name.encode())
+        rx = re.compile(rb"\b(?:function\*?|class|const|let|var|enum|namespace|type|interface|declare)\s+[^=;\n]*(?<![\w$])" + n + rb"(?![\w$])|"
+                        rb"(?:window|globalThis|self)(?:\.|\[['\"])" + n + rb"(?![\w$])|(?<![\w$.])" + n + rb"\s*=(?!=)")
+        if any(s and rx.search(s) for s in syntax.read_many(self.files)):
+            return True
+        # a script from the web can bring any name to the page
+        return any(re.search(rb"<script[^>]+src=[\"']?(?:https?:)?//", s or b"") or re.search(rb"(?<![\w$])(?:function|var|let|const|class)\s+" + n + rb"(?![\w$])", s or b"")
+                   for p in [*self.root.glob("*.html"), *self.root.glob("*.php"), *self.root.glob("*/*.html"), *self.root.glob("*/*.php")][:200]
+                   for s in (syntax._read(p),))
 
     def takes(self, fn: str, param: str) -> bool:
         """Does a definition of fn in the project, not an override of a library's, name this parameter? (Gradle's
         apply(plugin=...) was taken for the project's `override fun apply(target: Project)`: 51 wrong alarms, 2026-12-21)"""
         rx = re.compile(rb"\b" + re.escape(param.encode()) + rb"\s*:")
+        given = re.compile(rb"\b" + re.escape(param.encode()) + rb"\s*:[^,)]*=")  # with a default an override inherits
+        if any(src and fn.encode() in src and any(given.search(h.encode()) for h in _signatures(p, src).get(fn, ()))
+               for p, src in zip(self.files, syntax.read_many(self.files))):
+            return False
         for p, src in zip(self.files, syntax.read_many(self.files)):
             if src and fn.encode() in src:
                 # an override implements a library's function of the same name, which calls may mean instead
@@ -824,8 +1082,14 @@ class _Project:
                     return True
         return False
 
+    def fills_itself(self, cls: str) -> bool:
+        """Object.assign(this, {...}) gives a class members the checker does not see (74 wrong alarms on the app's own
+        screens, 2026-12-24)."""
+        rx = re.compile(rb"\bclass\s+" + re.escape(cls.encode()) + rb"\b")
+        return any(s and rx.search(s) and re.search(rb"(?:Object\.)?assign\(\s*this\b|this\s*\[", s) for s in syntax.read_many(self.files))
+
     def lacks(self, cls: str, name: str) -> bool:
-        return self.is_type(cls) and not self.set_outside(name) and not self.in_subclass(cls, name)
+        return self.is_type(cls) and not self.fills_itself(cls) and not self.set_outside(name) and not self.in_subclass(cls, name)
 
     def is_type(self, name: str) -> bool:
         return bool(self.kinds(name) & {"class", "interface", "enum", "type"})
@@ -866,6 +1130,42 @@ def _py_source(text: str, line: int, at: int) -> tuple[str, str]:
     return module, call
 
 
+_php_own: dict[str, tuple[str, dict]] = {}
+
+
+def _php_has(name: str, cls: str = "") -> str:
+    """For a name PHP does not have: what the installed PHP has instead, asked of PHP itself. A model that is sure of
+    PDO::ATTR_ERRMODE_EXCEPTION believes the checker only when it sees the right name next to it."""
+    import difflib
+    import shutil
+    import subprocess
+    php = shutil.which("php")
+    if not php:
+        return ""
+    if cls not in _php_own:
+        ask = ("$c=" + json.dumps(cls) + ";$o=['v'=>PHP_VERSION,'n'=>[]];if($c===''){$o['n']=get_defined_functions()['internal'];}"
+               "elseif(class_exists($c)||interface_exists($c)){$r=new ReflectionClass($c);$o['n']=array_merge(array_keys($r->getConstants()),"
+               "array_map(fn($m)=>$m->getName(),$r->getMethods()));}echo json_encode($o);")
+        try:
+            out = subprocess.run([php, "-r", ask], capture_output=True, timeout=10, stdin=subprocess.DEVNULL,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.decode("utf-8", "replace")
+            got = json.loads(out[out.index("{"):])
+        except (OSError, ValueError, subprocess.SubprocessError):
+            got = {"v": "", "n": []}
+        _php_own[cls] = got
+    got = _php_own[cls]
+    low = {n.lower(): n for n in got["n"]}
+    near = [low[n] for n in difflib.get_close_matches(name.lower(), list(low), 2, 0.8)]
+    # ATTR_ERRMODE_EXCEPTION is ATTR_ERRMODE and ERRMODE_EXCEPTION in one: with only the second named, a model wrote
+    # setAttribute(ERRMODE_EXCEPTION, ERRMODE_EXCEPTION), which runs and does nothing (2026-12-26)
+    if (begin := max((n for n in low if len(n) > 5 and name.lower().startswith(n + "_")), key=len, default="")) and low[begin] not in near:
+        near.insert(0, low[begin])
+    if not near:
+        return ""
+    way = f"{cls}::" if cls else ""
+    return f" in PHP {got['v']}, looked up in the installed PHP; it has {' and '.join(way + n for n in near)}"
+
+
 def _judge(kind: str, path: Path, text: str, e: dict, proj: _Project) -> tuple[str, bool] | None:
     """(what to say, may come later) of an error that is certain and about the project's own code, else None. May come
     later: a module that is not there yet - the model may write it next, so it counts only when the task ends."""
@@ -883,6 +1183,41 @@ def _judge(kind: str, path: Path, text: str, e: dict, proj: _Project) -> tuple[s
         if code in ("function.notFound", "class.notFound", "staticMethod.notFound") and \
                 (m := re.search(r"(?:[Ff]unction|class) ([\w\\]+)", msg)) and last(m[1]) in proj.gone:
             return f'"{last(m[1])}" is used but it no longer exists', False
+        # PHP's own classes and functions, which the checker knows whole: PDO::ATTR_ERRMODE_EXCEPTION does not exist, and
+        # a model looked for that for twelve turns in its database code (120B, 2026-12-24)
+        own = lambda c: not proj.kinds(last(c)) and not proj.framework() and not (proj.root / "vendor").is_dir()  # noqa: E731
+        if code == "classConstant.notFound" and (m := re.search(r"undefined constant ([\w\\]+)::(\w+)", msg)) and (own(m[1]) or proj.closed(last(m[1]))):
+            return f"{last(m[1])}::{m[2]} does not exist{_php_has(m[2], last(m[1]))}", False
+        if code in ("method.notFound", "staticMethod.notFound") and (m := re.search(r"undefined (?:static )?method ([\w\\]+)::(\w+)\(", msg)) and own(m[1]):
+            return f'{last(m[1])} has no "{m[2]}"{_php_has(m[2], last(m[1]))}', False
+        if code == "arguments.count" and (m := re.match(r"(?:Function|Method|Static method|Class) ([\w\\]+)", msg)) and own(m[1]):
+            return msg.rstrip("."), False
+        # $db->prepare(..)->execute([..])->fetch(): the site stood still with it on nine lines, and nothing had been said (2026-12-26)
+        if code in ("method.nonObject", "property.nonObject") and (m := re.match(r"Cannot (?:call method|access property) (\$?\w+)(?:\(\))? on (.+)\.$", msg)) \
+                and (kinds := re.sub(r"<[^<>]*>|\{[^{}]*\}", "", re.sub(r"<[^<>]*>|\{[^{}]*\}", "", m[2])).split("|")) \
+                and all(re.fullmatch(r"(?:non-empty-)?(?:bool|int|float|string|null|void|true|false|array|list|\S+-string)", k.strip("() ")) for k in kinds):
+            got = "/".join(dict.fromkeys(k.strip("() ") for k in kinds if k != "null")) or "null"
+            what = f"->{m[1].lstrip('$')}" + ("" if m[1].startswith("$") else "()")
+            return f"{what} is called on a value of type {got}, which has no methods: what stands before it returns {got}, not an object" + \
+                (" (execute() only says whether it worked: keep the statement in a variable, run it, then fetch from the variable)" if got == "bool" and m[1].startswith("fetch") else ""), False
+        if code == "argument.type" and (m := re.match(r"Parameter #\d+ (\$\w+) of (?:function|method|static method|class) ([\w\\:]+?)(?:\(\))?(?: constructor)? expects ([^,]+), (.+) given\.$", msg)) \
+                and proj.kinds(last(m[2].split("::")[-1])) | proj.kinds(last(m[2].split("::")[0])):
+            want, got = m[3], re.sub(r"[<{(].*", "", m[4])
+            scalar = {"int", "string", "bool", "float"}
+            strict = re.search(r"(?i)\bdeclare\s*\(\s*strict_types\s*=\s*1", text)
+            if "|" not in m[4] and want in scalar and (got in ("array", "null") or strict and got in scalar and got != want and (got, want) != ("int", "float")) \
+                    and any(s and re.search(rb"function\s+&?" + (b"__construct" if "constructor" in msg else last(m[2]).split("::")[-1].encode()) + rb"\s*\([^{;]*?\w\s+&?(?:\.\.\.)?" + re.escape(m[1].encode()) + rb"\b", s) for s in syntax.read_many(proj.files)):  # a type that stands only in the comment stops nothing
+                return f"{last(m[2])}(): {m[1]} has to be {want}, {got} is given: PHP stops with a TypeError", False
+        if code == "constant.notFound" and (m := re.search(r"[Cc]onstant ([\w\\]+)", msg)) and "\\" not in m[1] and not proj.framework() \
+                and not any(s and re.search(rb"\b(?:define\s*\(\s*['\"]|const\s+)" + m[1].encode() + rb"\b", s) for s in syntax.read_many(proj.files)):
+            return f"the constant {m[1]} {NOWHERE}", True
+        if code in ("function.notFound", "class.notFound") and (m := re.search(r"(?:[Ff]unction|class) ([\w\\]+)", msg)) \
+                and "\\" not in m[1] and not proj.framework():
+            return f"{'function' if code[0] == 'f' else 'class'} {m[1]}{'()' if code[0] == 'f' else ''} {NOWHERE}{_php_has(m[1]) if code[0] == 'f' else ''}", True
+        if code == "variable.undefined" and (m := re.search(r"[Vv]ariable:? \$(\w+)", msg)) and not proj.sets_variable(m[1]):
+            return f"${m[1]} is never given a value", False
+        if code.endswith(".fileNotFound") and (m := re.search(r'"([^"]+)"', msg)):
+            return f"there is no file {m[1]}", True
         return None
     if kind == "java":
         args = [x.strip() for x in re.split(r",(?![^(]*\))", msg)]
@@ -892,11 +1227,20 @@ def _judge(kind: str, path: Path, text: str, e: dict, proj: _Project) -> tuple[s
             where = re.search(r"location(?:\.1)?: kindname\.\w+, [^,]*?,? ?([\w.$<>]+)\)?\s*$", args[-1]) \
                 if "location.1" in args[-1] else re.search(r"location: kindname\.(?:class|interface|enum), ([\w.$<>]+)", args[-1])
             line = text.split("\n")[e["line"] - 1] if 0 < e["line"] <= text.count("\n") + 1 else ""
-            member = "location.1" in args[-1] or line[:e["at"]].rstrip().endswith(".")  # x.name / Type.name, not a bare name
+            line = line.expandtabs(8)  # javac counts a tab as up to eight columns
+            fetched = re.search(rf"(?m)^\s*import\s+(?:static\s+)?[\w.]+\.(?:{re.escape(name)}|\*)\s*;", text)
+            if fetched and name not in proj.gone and not proj.kinds(name):
+                return None  # a library that is not here
+            member = "location.1" in args[-1] or line[:e["at"]].rstrip().endswith(".") or line[e["at"]:].startswith(".")  # x.name / Type.name, not a bare name
             if member and where and proj.closed(cls := simple(where[1])) and args[0] in ("kindname.method", "kindname.variable"):
                 return f'{cls} has no "{name}"', False
             if args[0] in ("kindname.class", "kindname.method", "kindname.variable") and name in proj.gone:
                 return f'"{name}" is used but it no longer exists', False
+            if not member and args[0] in ("kindname.method", "kindname.variable") and where and proj.closed(cls := simple(where[1])) \
+                    and not re.search(r"(?m)^\s*import\s+static\b[^;]*\*", text):
+                return f'"{name}" {NOWHERE} (used in {cls})', False
+            if args[0] == "kindname.class":
+                return f"class {name} {NOWHERE} and is not imported", True
         if code == "cant.resolve" and len(args) >= 2 and args[1] in proj.gone:
             return f'"{args[1]}" is used but it no longer exists', False
         # Cart::total where Cart has no total any more
@@ -904,6 +1248,8 @@ def _judge(kind: str, path: Path, text: str, e: dict, proj: _Project) -> tuple[s
                                                       r"location: kindname\.(?:class|interface|enum|record), ([\w.$]+)", msg)) \
                 and proj.closed(cls := simple(m[2])):
             return f'{cls} has no "{m[1]}"', False
+        if code in JAVA_SURE:
+            return f"{TYPED}{JAVA_SURE[code]}{' (' + msg[:120] + ')' if msg else ''}", False
         if code in JAVA_TYPE:
             return f"{TYPED}incompatible types ({msg[:160]})", False
         # kindname.method, of, double,int,java.lang.String, double,int, kindname.class, shop.core.Price, (reason)
@@ -920,6 +1266,9 @@ def _judge(kind: str, path: Path, text: str, e: dict, proj: _Project) -> tuple[s
                 return f'{cls} has no "{m[1]}"', False
         elif (m := re.match(r"[Uu]nresolved reference '(\w+)'", msg)) and m[1] in proj.gone:
             return f'"{m[1]}" is used but it no longer exists', False
+        elif m and not line.lstrip().startswith("import ") and m[1] not in ("R", "BuildConfig", "databinding") \
+                and not re.search(r"(?m)^package\s+(?:androidx?|kotlinx?|org\.jetbrains)\.", text):
+            return f'"{m[1]}" {NOWHERE} and is not imported', True
         elif m := re.match(r"[Nn]o value passed for parameter '(\w+)'", msg):
             called = re.match(r"\w+", line[e["at"]:])
             if called and proj.kinds(called[0]) and proj.takes(called[0], m[1]):
@@ -931,11 +1280,54 @@ def _judge(kind: str, path: Path, text: str, e: dict, proj: _Project) -> tuple[s
             why = next((x.strip() for x in e["message"].split("\n")[1:] if "mismatch" in x), "")
             return f"{TYPED}{msg.rstrip(':')}{' - ' + why if why else ''}"[:300], False
         return None
+    if kind == "csharp":
+        simple = lambda t: re.sub(r"<.*", "", t).rsplit(".", 1)[-1]  # noqa: E731 - Shop.Cart<T> -> Cart
+        if code in CS_SYNTAX:
+            return f"does not parse: {msg[:160]}", False
+        if code in ("CS1061", "CS0117") and (m := re.match(r"'([\w.<>,\s]+)' does not contain a definition for '(\w+)'", msg)) \
+                and proj.closed(cls := simple(m[1])):
+            return f'{cls} has no "{m[2]}"', False
+        if code == "CS7036" and (m := re.search(r"required parameter '(\w+)' of '([\w.<>]+)\.(\w+)\(", msg)) and proj.kinds(simple(m[2])):
+            return f"{simple(m[2])}.{m[3]}(): parameter {m[1]} is not given", False
+        if code == "CS1501" and (m := re.match(r"No overload for method '(\w+)' takes (\d+) arguments", msg)) and m[1] in proj.gone:
+            return f"{m[1]}(): wrong number of arguments", False
+        if code == "CS0029" and (m := re.match(r"Cannot implicitly convert type '([\w.?\[\]]+)' to '([\w.?\[\]]+)'", msg)) \
+                and all(t.rstrip("?[]") in CS_BUILTIN or proj.closed(simple(t)) for t in (m[1], m[2])):
+            return f"{TYPED}{msg[:160]}", False
+        if code == "CS0535" and (m := re.search(r"'([\w.<>]+)' does not implement interface member '([\w.<>]+)\.(\w+)\(", msg)) \
+                and "interface" in proj.kinds(simple(m[2])) and proj.closed(simple(m[1])):  # a base class of a package may have it
+            return f"{TYPED}{msg[:160]}", False
+        if code in ("CS0103", "CS0246") and (m := re.search(r"name '(\w+)'", msg)) and m[1] in proj.gone:
+            return f'"{m[1]}" is used but it no longer exists', False
+        if e.get("alone"):  # a project with nothing from outside: what the compiler says is what dotnet build says
+            return f"{TYPED}{msg[:160]}", False
+        return None
+    if kind == "dart":
+        if code in ("uri_does_not_exist", "uri_does_not_exist_in_doc_import"):
+            m = re.search(r"'([^']+)'", msg)
+            return (f"there is no file {m[1]}", True) if m and ":" not in m[1] and not re.search(r"\.(?:g|freezed|gr|config|mocks)\.dart$", m[1]) else None
+        if code.startswith(("undefined_", "non_type_", "not_a_type", "creation_with_non_type", "extends_non_class", "cast_to_non_type")):
+            names = re.findall(r"'([^']+)'", msg)
+            if not names or names[0].startswith("_$"):  # written by build_runner
+                return None
+            if proj.kinds(names[0]) - {"method"} and not re.search(r"for the (?:type|class|extension)", msg):
+                return f'"{names[0]}" is used but not imported', False
+            on = re.search(r"for the (?:type|class|extension|mixin) '([\w$]+)", msg)
+            # a bare name inside a class is also reported as missing in that class: Home() in _MainState
+            line = text.split("\n")[e["line"] - 1] if 0 < e["line"] <= text.count("\n") + 1 else ""
+            if on and line[:e["at"]].rstrip().endswith((".", "?", "!")):
+                return f'{on[1]} has no "{names[0]}"', False
+            if proj.kinds(names[0]) - {"method"}:
+                return f'"{names[0]}" is used but not imported', False
+            return f'"{names[0]}" {NOWHERE} and is not imported', True
+        return TYPED + msg[:260].rstrip("."), False
     if kind == "python":
         if code == "reportMissingImports":
             m = re.match(r'Import "([^"]+)"', msg)
             if m and proj.local_module(m[1]) and not proj.has_module(m[1]) and not _guarded(text, e["line"]):
                 return f'there is no module "{m[1]}" in the project', True
+            if m and not proj.local_module(m[1]) and not _guarded(text, e["line"]) and not proj.asks_for(m[1]):
+                return f'the package "{m[1]}" is not installed here and no requirements file names it', True
         elif code == "reportAttributeAccessIssue":
             if m := re.match(r'"([^"]+)" is unknown import symbol', msg):
                 module = _py_source(text, e["line"], e["at"])[0]
@@ -972,7 +1364,32 @@ def _judge(kind: str, path: Path, text: str, e: dict, proj: _Project) -> tuple[s
             return f'"{m[1]}" is used but not imported', False
         if m and m[1] in proj.gone:
             return f'"{m[1]}" is used but it no longer exists', False
+        if m and m[1] not in OUTSIDE_JS and not m[1].startswith("__") and not proj.js_name(m[1]):
+            return f'"{m[1]}" {NOWHERE}', True
+    if code == "2588" and (m := re.match(r"Cannot assign to '([\w$]+)'", msg)):
+        return f'"{m[1]}" is a const and gets a new value', False
+    if code in TS_TYPE and path.suffix.lower() in (".ts", ".tsx"):
+        return TYPED + msg[:240], False
     return None
+
+
+NOWHERE = "is not defined anywhere in the project"
+# C# errors of the parser: certain in any project, with or without its packages
+CS_SYNTAX = {"CS1001", "CS1002", "CS1003", "CS1009", "CS1010", "CS1011", "CS1012", "CS1013", "CS1014", "CS1015", "CS1018", "CS1019",
+             "CS1022", "CS1024", "CS1026", "CS1031", "CS1032", "CS1035", "CS1037", "CS1039", "CS1040", "CS1056", "CS1513", "CS1514",
+             "CS1519", "CS1520", "CS1525", "CS1526", "CS1529", "CS1733", "CS8124", "CS8641"}
+CS_BUILTIN = {"string", "int", "long", "short", "byte", "sbyte", "uint", "ulong", "ushort", "double", "float", "decimal", "bool",
+              "char", "object", "System.String", "System.Int32", "System.Int64", "System.Double", "System.Boolean", "System.Decimal"}
+# javac's errors about the flow of one method: it looks for them only when every name was found
+JAVA_SURE = {"missing.ret.stmt": "a path of this method returns nothing", "var.might.not.have.been.initialized": "a variable is read before it has a value",
+             "unreported.exception.need.to.catch.or.throw": "an exception is neither caught nor declared",
+             "unreachable.stmt": "this line can never run", "cant.assign.val.to.var": "a final value is assigned again",
+             "does.not.override.abstract": "an abstract method is not written", "already.defined": "this name is defined twice"}
+TS_TYPE = {"2322", "2345", "2741", "2739", "2365", "2769"}
+# Names that the page, the test runner or a script loaded from the web gives
+OUTSIDE_JS = set("process require module exports __dirname __filename Buffer global describe it test expect beforeEach afterEach beforeAll "
+                 "afterAll jest vi chrome browser google React ReactDOM Vue jQuery $ _ L THREE gsap Chart d3 axios moment bootstrap Swal Deno Bun "
+                 "FontFace define cy Cypress wp Alpine htmx Stripe firebase YT fbq gtag dataLayer JSX NodeJS".split())
 
 
 # A type error is certain only when every name in its file resolves: a missing library makes unknown types, and those
@@ -981,7 +1398,7 @@ TYPED = "this does not compile: "
 JAVA_TYPE = ("prob.found.req", "incomparable.types", "operator.cant.be.applied", "operator.cant.be.applied.1")
 KT_TYPE = re.compile(r"(?i)(none of the following candidates is applicable|(argument|return|initializer|assignment)? ?type mismatch)")
 UNRESOLVED = re.compile(r"(?i)^(cant\.resolve|doesnt\.exist|cant\.access|not\.def\.public|unresolved reference|cannot access|"
-                        r"missing dependency|.*not found)")
+                        r"missing dependency|cannot find (?:module|name)|.*not found)")
 
 
 def _guarded(text: str, line: int) -> bool:
@@ -992,6 +1409,9 @@ def _guarded(text: str, line: int) -> bool:
         return True
 
 
+_NAMED = re.compile(r'(?:\b(?:function|class|constant|module) |"\$?|::|member \')([A-Za-z_]\w*)')
+
+
 def _certain(kind: str, found: dict[Path, list[dict]], proj: _Project, was: dict[Path, str | None] | None = None) -> dict[Path, list[dict]]:
     """was: the text of files that were checked as they had been, not as they are on disk."""
     out = {}
@@ -999,7 +1419,21 @@ def _certain(kind: str, found: dict[Path, list[dict]], proj: _Project, was: dict
         text = ((was or {}).get(p) or (syntax._read(p) or b"").decode("utf-8", errors="replace")) if errs else ""
         rows = [{"line": e["line"], "say": v[0], "later": v[1]} for e in errs if (v := _judge(kind, p, text, e, proj))]
         if any(UNRESOLVED.match(e["code"] if kind == "java" else e["message"]) for e in errs):
+            rows = [r for r in rows if not r["say"].startswith(TYPED) or any(x in r["say"] for x in JAVA_SURE.values())]
+        # C#: a type or namespace of a package that is not here makes overloads and conversions go wrong around it
+        if kind == "csharp" and any(e["code"] in ("CS0246", "CS0234", "CS0103", "CS0012") and not e.get("alone") for e in errs):
             rows = [r for r in rows if not r["say"].startswith(TYPED)]
+        # Kotlin: an import that is not found (a library this computer has not) leaves every name of it unknown
+        lines = text.split("\n")
+        if kind == "kotlin" and any("nresolved reference" in e["message"] and lines[e["line"] - 1:e["line"]] and lines[e["line"] - 1].lstrip().startswith("import ") for e in errs):
+            rows = [r for r in rows if not r["later"]]
+        # Dart: a package that is not fetched yet leaves every name of it unknown, and so do files a generator writes
+        if kind == "dart" and any(e["code"] in ("uri_does_not_exist", "uri_has_not_been_generated") and re.search(r"'\w+:|\.(?:g|freezed|gr|config|mocks)\.dart'", e["message"]) for e in errs):
+            rows = [r for r in rows if r["say"].startswith("there is no file ")]
+        hidden = {n: proj.half_read(n) for n in {n for r in rows for n in _NAMED.findall(r["say"])}}
+        rows = [r for r in rows if not any(hidden[n] for n in _NAMED.findall(r["say"]))]
+        if len({r["say"] for r in rows if NOWHERE in r["say"]}) > 8:  # that many unknown names come from somewhere else
+            rows = [r for r in rows if NOWHERE not in r["say"]]
         out[p] = [r for i, r in enumerate(rows) if r not in rows[:i]]
     return out
 
@@ -1023,6 +1457,13 @@ class watch:
     def __init__(self, ctx, target: Path, new: str | None):
         self.ctx, self.target, self.new = ctx, Path(target).resolve(), new
         self.note, self.server, self.near = "", None, []
+        self.taken: set[str] = set()  # files written just before this one whose check it takes along
+        self.pending: list[tuple[str, dict]] = []  # names the file uses that nothing defines yet
+        self.later = False  # one of several files of a reply: looked at together with them (together())
+        fresh = ctx.__dict__.setdefault("made_new", set())
+        if new is not None and not self.target.exists():
+            fresh.add(str(self.target))
+        self.had = str(self.target) not in fresh  # it was there before this task
 
     async def __aenter__(self) -> "watch":
         try:
@@ -1036,16 +1477,45 @@ class watch:
         return self
 
     async def __aexit__(self, et, ev, tb) -> bool:
-        if self.server is None:
-            return False
-        try:
-            if et is None:
-                await self._after()
-        except Exception as e:  # noqa: BLE001
-            log.info("not checked: %s: %s", type(e).__name__, e)
-        finally:
-            self._release()
+        if self.server is not None:
+            try:
+                if et is None:
+                    await self._after()
+            except Exception as e:  # noqa: BLE001
+                log.info("not checked: %s: %s", type(e).__name__, e)
+            finally:
+                self._release()
+        if et is None and self.later:
+            self.ctx.check_links[str(self.target)] = True
+        elif et is None:
+            try:
+                await self._links()
+            except Exception as e:  # noqa: BLE001
+                log.info("links not checked: %s: %s", type(e).__name__, e)
         return False
+
+    async def _links(self) -> None:
+        """What is still open after this write: names the project does not define yet, tables and columns its SQL asks for,
+        ids, packages, linked pages (code_links.py). Each is said once; what is left at the end is said again."""
+        root = Path(self.ctx.root).resolve()
+        rows = [(rel, r["line"], r["say"]) for rel, r in self.pending]
+        links = []
+        if self.new is not None and self.target.is_relative_to(root) and not await asyncio.to_thread(syntax.check_syntax, self.target, 3.0):
+            more, links = await asyncio.to_thread(code_links.look, root, [self.target])
+            rows += more
+        told = self.ctx.open_told
+        rows = [r for r in rows if (r[0], r[2]) not in told]
+        links = [r for r in links if ("", r[2]) not in told]
+        told |= {(r[0], r[2]) for r in rows} | {("", r[2]) for r in links}
+        if rows:
+            self.note += ("\nDoes not fit yet. Correct the line, or write what is missing with the next files:\n"
+                          + "\n".join(f"- {rel} line {ln}: {say}" for rel, ln, say in rows[:SHOWN])
+                          + (f"\n- ... {len(rows) - SHOWN} more" if len(rows) > SHOWN else ""))
+        if links:
+            self.note += "\nLinked here, not made yet: " + ", ".join(dict.fromkeys(r[2] for r in links))[:300]
+        kind = kind_of(self.target)
+        if kind in _missing and kind not in told:
+            told.add(kind)
 
     def _release(self) -> None:
         if self.server is not None:
@@ -1060,6 +1530,8 @@ class watch:
     async def _before(self) -> None:
         self.root = Path(self.ctx.root).resolve()
         self.kind = kind_of(self.target)
+        if self.kind is None and self.ctx.check_together and self.new is not None and self.target.is_relative_to(self.root):
+            self.later = True
         if self.kind is None or not self.target.is_relative_to(self.root) or self.root == Path(self.root.anchor) or self.root == Path.home():
             return
         self.family = FAMILY[self.kind]
@@ -1069,12 +1541,21 @@ class watch:
         self.old = await asyncio.to_thread(syntax._read, self.target) if self.target.is_file() else None
         new = None if self.new is None else self.new.encode("utf-8", errors="replace")
         near = await asyncio.to_thread(_dependents, self.target, files, self.old, new)
+        if self.ctx.check_together and self.new is not None:
+            had = self.ctx.check_waiting.setdefault(self._rel(self.target), {"old": self.old, "near": set()})
+            had["near"] |= {self._rel(p) for p in near}
+            self.later = True
+            return
         if not near and self.new is None:
             return
         server = await _server(self.kind, self.root)
         if server is None:
             return
-        await asyncio.wait_for(server.lock.acquire(), FIRST)
+        self.ctx.checks_ahead = getattr(self.ctx, "checks_ahead", 0) + 1  # writes of this task that still come after this one
+        try:
+            await asyncio.wait_for(server.lock.acquire(), FIRST)
+        finally:
+            self.ctx.checks_ahead -= 1
         self.server = server
         self.near = near
         until = time.monotonic() + (WARM if server.checks else FIRST)
@@ -1125,12 +1606,23 @@ class watch:
         gone = await asyncio.to_thread(_gone, self.target, self.old, new) if self.old is not None else set()
         self.ctx.uses_gone |= gone
         if self.kind in BATCH:
+            # Several new files in one reply: each run looks at the project once more (2.6 s for PHP), seven files took 12 s.
+            # Whoever comes next takes this one along, the last one looks at all of them.
+            wait = self.ctx.__dict__.setdefault("checks_later", set())
+            known = all(self._rel(p) in self.ctx.uses_base for p in (self.target, *self.near))  # how they were before the task is known
+            if getattr(self.ctx, "checks_ahead", 0) and not gone and (known or self.old is None):
+                wait |= {self._rel(self.target), *(self._rel(p) for p in self.near)}
+                return
+            look += [p for r in sorted(wait) if (p := self.root / r).is_file() and p not in look and kind_of(p) == self.kind]
+            self.taken = wait & {self._rel(p) for p in look}
+            wait -= self.taken
             await self._base_after(look, files)
         rows = await _broken(self.server, look, files, self.ctx, time.monotonic() + WARM)
         before = {(rel, r["say"]) for rel, rs in open_now.items() for r in rs}
         for rel in rows:
             open_now.pop(rel, None)
         fresh = []
+        self.pending = [(rel, r) for rel in (self._rel(self.target), *sorted(self.taken)) for r in rows.get(rel, []) if r["later"]] if self.new is not None else []
         for rel, rs in rows.items():
             if now := [r for r in rs if not r["later"] or self.new is None]:
                 open_now[rel] = now
@@ -1143,18 +1635,54 @@ class watch:
             if spots and self.server.alive:
                 unsure = await self.server.unknown(spots, time.monotonic() + WARM)
         if fresh:
+            self.ctx.uses_told = True
             self.note = ("\nThis change does not fit the code around it (checked by the language server). Fix these lines, "
                          "or go on if changing them is your next step:\n" + _lines(fresh))
         if unsure:
             self.note += (f"\nThese lines use a name that is gone from {self._rel(self.target)} now, and the code does not say what kind "
                           "of object they use it on. Look at them: if it comes from there, change them too:\n"
                           + "\n".join(f"- {self._rel(p)} line {ln}: .{n}" for p, ln, n in unsure[:SHOWN]))
-        if self.note:  # a weak model fixed these lines and forgot the second half of the request (2 of 6 runs even with a
-            # general "go on" line, 2026-12-20): the request itself is quoted, so every part of it is in front of the model
+        if self.note and self.had:  # a change in code that was there: a weak model fixed these lines and forgot the second half
+            # of the request (2 of 6 runs even with a general "go on" line, 2026-12-20). Not for a file that is new
             goal = re.sub(r"\s+", " ", str(getattr(self.ctx, "goal", "") or "")).strip()
             self.note += ("\nThen go on with the user's request: parts of it that are not done yet stay to do."
                           + (f' The request: "{goal[:600]}{"…" if len(goal) > 600 else ""}"' if goal else ""))
         await _trim(self.server)
+
+
+NAMES = {"python": "Python", "ts": "JavaScript / TypeScript", "php": "PHP", "java": "Java", "kotlin": "Kotlin", "dart": "Dart", "csharp": "C#"}
+
+
+def _missing_why(kind: str) -> str:
+    """Why this language is not checked here, and what the app does about it."""
+    import shutil
+    if kind == "php":
+        return "PHP is not installed." if not shutil.which("php") else "its checker (PHPStan) is being downloaded."
+    if kind == "java":
+        return "there is no JDK."
+    if kind == "dart":
+        return "Flutter is not installed (mobile_env action=setup brings it)."
+    if kind == "kotlin":
+        from .mobile import java_home
+        return "its compiler is being downloaded." if java_home() else "there is no JDK."
+    if kind == "csharp":
+        return "the .NET SDK is being downloaded."
+    return "its checker is not installed (Node.js or the npm package is missing)."
+
+
+def _fetch(kind: str) -> None:
+    """A checker that is missing here is fetched once in the background: the next file of that language is checked."""
+    from .. import toolchain
+    if kind in toolchain.CHECKERS and kind not in _fetching:
+        async def get():
+            try:
+                state = await toolchain.CHECKERS[kind]()
+                log.info("%s checker: %s", kind, state)
+                if state in ("phpstan.phar", "kotlinc", "dotnet"):
+                    _missing.discard(kind)
+            except Exception as e:  # noqa: BLE001 - said to the model as missing
+                log.warning("%s checker not fetched: %s", kind, e)
+        _fetching[kind] = asyncio.create_task(get())
 
 
 async def _broken(server: _Server, look: list[Path], files: dict, ctx, until: float) -> dict[str, list[dict]]:
@@ -1169,9 +1697,126 @@ async def _broken(server: _Server, look: list[Path], files: dict, ctx, until: fl
     return out
 
 
-def _lines(rows: list[tuple[str, dict]]) -> str:
-    more = f"\n- ... {len(rows) - SHOWN} more" if len(rows) > SHOWN else ""
-    return "\n".join(f"- {rel} line {r['line']}: {r['say']}" for rel, r in rows[:SHOWN]) + more
+def _lines(rows: list[tuple[str, dict]], shown: int = SHOWN) -> str:
+    """One line for each thing that is wrong, with all the places it stands at."""
+    at: dict[str, dict[str, set[int]]] = {}
+    for rel, r in rows:
+        at.setdefault(r["say"], {}).setdefault(rel, set()).add(r["line"])
+    more = f"\n- ... {len(at) - shown} more" if len(at) > shown else ""
+    spot = lambda rel, n: f"{rel} line{'s' if len(n) > 1 else ''} {', '.join(map(str, sorted(n)[:6]))}{' ...' if len(n) > 6 else ''}"  # noqa: E731
+    return "\n".join(f"- {'; '.join(spot(rel, n) for rel, n in list(where.items())[:12])}{f' and {len(where) - 12} more files' if len(where) > 12 else ''}: {say}"
+                     for say, where in list(at.items())[:shown]) + more
+
+
+async def together(ctx) -> tuple[str, bool]:
+    """Several files written in one reply, looked at once when all of them are there: (what the model is told, whether all is
+    well). Each file by itself was judged against the half-written rest, and what was wrong stood in the result of another
+    file, seven results further on: the model read "created db.php" and went on (2026-12-26)."""
+    waiting, links = ctx.check_waiting, list(ctx.check_links)
+    ctx.check_waiting, ctx.check_links = {}, {}
+    root = Path(ctx.root).resolve()
+    links = [p for x in links if (p := Path(x)).is_file()]
+    if not links:
+        return "", False
+    broken = [(p.relative_to(root).as_posix(), {"line": ln, "say": say}) for p in links
+              for ln, say in (await asyncio.to_thread(syntax.check_syntax, p, 3.0) or [])]
+    unread = {rel for rel, _ in broken}
+    sure: list[tuple[str, dict]] = []
+    open_: list[tuple[str, dict]] = []
+    looked, unchecked = 0, set()
+    for kind, family in FAMILY.items():
+        mine = [root / r for r in waiting if kind_of(root / r) == kind and (root / r).is_file() and r not in unread]
+        if not mine:
+            continue
+        try:
+            files = await asyncio.to_thread(_project, root, family) or {}
+            for p in mine:  # names this reply took away or gave other arguments: who still uses them is told
+                if (old := waiting[p.relative_to(root).as_posix()]["old"]) is not None:
+                    ctx.uses_gone |= await asyncio.to_thread(_gone, p, old, syntax._read(p))
+            server = await _server(kind, root)
+            if server is None:
+                unchecked.add(kind)
+                continue
+            near = {root / r for m in mine for r in waiting[m.relative_to(root).as_posix()]["near"]} | {root / r for r in ctx.broken_uses}
+            look = [*mine, *sorted(p for p in near if p not in mine and p.is_file() and kind_of(p) == kind)][:max(MAX_OPEN, len(mine))]
+            rel = {p: p.relative_to(root).as_posix() for p in look}
+            async with server.lock:
+                await asyncio.wait_for(asyncio.shield(server.ready), FIRST)
+                server.sync(files)
+                base = ctx.uses_base
+                for p in mine:
+                    if waiting[rel[p]]["old"] is None:
+                        base.setdefault(rel[p], Counter())
+                until = time.monotonic() + max(FIRST, server.min_time if kind in BATCH else 0) + (0 if kind in BATCH else len(look))
+                found = await server.errors(look, until)
+                rows = await asyncio.to_thread(_certain, kind, found, _Project(root, files, ctx.uses_gone))
+                unknown = [p for p in found if rel[p] not in base]
+                if any(rows.get(p) for p in unknown):  # how these files were before the reply: their own faults are not the task's
+                    was = {root / r: None if w["old"] is None else w["old"].decode("utf-8", errors="replace") for r, w in waiting.items() if kind_of(root / r) == kind}
+                    if kind not in BATCH:
+                        was = {p: s for p, s in was.items() if s is not None}
+                    before = await asyncio.to_thread(_certain, kind, await server.errors(unknown, time.monotonic() + FIRST, was), _Project(root, files), was)
+                    base.update({rel[p]: Counter(r["say"] for r in (before[p] if p in before else rows.get(p, []))) for p in unknown})
+                else:
+                    base.update({rel[p]: Counter() for p in unknown})
+                server.used = time.monotonic()
+            looked += len([p for p in mine if p in found])
+            for p in found:
+                ctx.broken_uses.pop(rel[p], None)
+                if rel[p] in unread:
+                    continue
+                now = _new(base[rel[p]], rows.get(p, []))
+                if hard := [r for r in now if not r["later"]]:
+                    ctx.broken_uses[rel[p]] = hard
+                sure += [(rel[p], r) for r in hard]
+                open_ += [(rel[p], r) for r in now if r["later"]]
+        except Exception as e:  # noqa: BLE001 - not checked: nothing is claimed
+            log.info("not checked: %s: %s", type(e).__name__, e)
+    made: list[tuple] = []
+    try:
+        said = {(rel, r["line"]) for rel, r in [*sure, *open_]}
+        rows, made = await asyncio.to_thread(code_links.look, root, [p for p in links if p.relative_to(root).as_posix() not in unread])
+        more = [(rel, {"line": ln, "say": say}) for rel, ln, say in rows if (rel, ln) not in said]
+        sure += [x for x in more if code_links.stops(x[1]["say"])]
+        open_ += [x for x in more if not code_links.stops(x[1]["say"])]
+    except Exception as e:  # noqa: BLE001
+        log.info("links not checked: %s: %s", type(e).__name__, e)
+    told = ctx.open_told
+    made = [r for r in made if ("", r[2]) not in told]
+    told |= {(rel, r["say"]) for rel, r in open_} | {("", r[2]) for r in made}
+    ctx.uses_seen = (len(ctx.files_changed), len(ctx.commands))
+    out = ""
+    if broken:
+        out += "\nDoes not parse - put this right first; what these files define is not judged until then:\n" + _lines(broken, 20)
+    if sure:
+        out += "\nWrong for certain, the program stops or fails there:\n" + _lines(sure, 30)
+    if open_:
+        out += "\nUsed but not there (yet): write it next, or correct the line:\n" + _lines(open_, 20)
+    if made:
+        out += "\nLinked, not made yet: " + ", ".join(dict.fromkeys(r[2] for r in made))[:300]
+    told |= unchecked
+    clean = not (broken or sure or open_)
+    if clean and looked:
+        out = f"\nThe {looked} code files parse and fit each other; no lint run over them is needed." + out
+    elif broken or sure:
+        out += "\nPut these right in your next reply, before you start or test anything."
+    ctx.uses_told = bool(broken or sure)
+    return ("\n[App] All files of this reply, checked together as they are on disk now:" + out if out else ""), clean
+
+
+async def reminder(ctx) -> str:
+    """What the task's changes broke and nobody has put right yet, said again with the next results (three times at most)."""
+    if ctx.__dict__.pop("uses_told", False) or not ctx.broken_uses:
+        return ""
+    if len(ctx.commands) != (ctx.uses_seen or (0, 0))[1]:
+        await still_broken(ctx)  # a command may have changed the files
+    rows = [(rel, r) for rel, rs in ctx.broken_uses.items() for r in rs if not r["later"]]
+    key = tuple(sorted({(rel, r["say"]) for rel, r in rows}))
+    times = ctx.__dict__.setdefault("uses_reminded", {})
+    if not rows or times.get(key, 0) >= 3:
+        return ""
+    times[key] = times.get(key, 0) + 1
+    return "\n[App] Still wrong in the files, checked with the installed compiler or checker:\n" + _lines(rows, 12) + "\nPut this right before you go on."
 
 
 async def _trim(server: _Server) -> None:
@@ -1213,6 +1858,13 @@ async def still_broken(ctx) -> str:
             ctx.broken_uses.pop(p.relative_to(root).as_posix(), None)
         ctx.broken_uses.update({rel: rs for rel, rs in rows.items() if rs})
         out += [(rel, r) for rel, rs in rows.items() for r in rs]
+    try:
+        mine = [p for r in dict.fromkeys(Path(r).as_posix() for r in ctx.files_changed) if (p := root / r).is_file()][-60:]
+        open_now, _ = await asyncio.to_thread(code_links.look, root, mine)
+        said = {(rel, r["line"]) for rel, r in out}
+        out += [(rel, {"line": ln, "say": say}) for rel, ln, say in open_now if (rel, ln) not in said]
+    except Exception as e:  # noqa: BLE001
+        log.info("links not checked: %s: %s", type(e).__name__, e)
     return _lines(out)
 
 
@@ -1252,6 +1904,27 @@ async def real_users(root: Path, spots: list[tuple[str, int, str]], near: list[s
         return None
 
 
+UNPARSED = "does not parse: "
+
+
+def _alone(p: Path) -> list[tuple[int, str]]:
+    """What is wrong in one file by itself: it does not parse, or (Python) a name it uses is not there."""
+    if errs := syntax.check_syntax(p, 3.0):
+        return [(ln, UNPARSED + say) for ln, say in errs]
+    if p.suffix.lower() != ".py":
+        return []
+    from .registry import SOFT_CODES, _ruff
+    return [(ln, say) for ln, code, say in _ruff(p) if code not in SOFT_CODES]
+
+
+def _alone_text(text: str, suffix: str) -> Counter:
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d) / f"old{suffix}"
+        p.write_text(text, encoding="utf-8")
+        return Counter(say for _, say in _alone(p))
+
+
 async def check_changed(root: Path, olds: dict[str, str | None]) -> str:
     """For a coding program (Codex, Claude Code...) that wrote files with its own tools: {relative path: the text it had
     before the task, None for a file the task made}. What these changes broke in the files that use them, compared
@@ -1288,4 +1961,18 @@ async def check_changed(root: Path, olds: dict[str, str | None]) -> str:
             out += [(p.relative_to(root).as_posix(), r) for p, rs in rows.items() for r in _new(base.get(p, Counter()), rs)]
         except Exception as e:  # noqa: BLE001 - not checked: nothing is claimed
             log.info("program changes not checked: %s: %s", type(e).__name__, e)
-    return _lines(out)
+    try:
+        open_now, _ = await asyncio.to_thread(code_links.look, root, [root / r for r in olds if (root / r).is_file()])
+        out += [(rel, {"line": ln, "say": say}) for rel, ln, say in open_now]
+    except Exception as e:  # noqa: BLE001
+        log.info("links not checked: %s: %s", type(e).__name__, e)
+    broken: list[tuple[str, dict]] = []  # a file that does not parse comes first: nothing else in it can be judged
+    for r, old in olds.items():
+        if not (root / r).is_file():
+            continue
+        found = await asyncio.to_thread(_alone, root / r)
+        before = await asyncio.to_thread(_alone_text, old, Path(r).suffix) if found and old is not None else Counter()
+        said = {x["line"] for rel, x in out if rel == r}
+        broken += [(r, {"line": ln, "say": say}) for ln, say in found if not before[say] and ln not in said]
+    bad = {rel for rel, x in broken if x["say"].startswith(UNPARSED)}
+    return _lines(broken + [x for x in out if x[0] not in bad])

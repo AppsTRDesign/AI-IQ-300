@@ -1,18 +1,20 @@
+import { canStop, levelNow, levelsOf, saveLevel } from "../lib/effort";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Factory, Smartphone, Film, Palette, Volume2, FileAudio, Image as ImageIcon, Clapperboard,
-  ArrowUp, Bot, Camera, Check, ChevronDown, Chrome, Cpu, Cloud, FileSpreadsheet, FileText, FileType2, FolderGit2, FolderUp, ListTodo, Loader2, Mic,
+  ArrowUp, Bot, Camera, Check, ChevronDown, ChevronRight, Chrome, Cpu, Cloud, FileSpreadsheet, FileText, FileType2, FolderGit2, FolderUp, ListTodo, Loader2, Mic,
   Paperclip, PenTool, Plus, Presentation, RefreshCw, Search, Settings2, Shield, ShieldCheck, ShieldAlert, SlidersHorizontal, Sparkles, Square, Target, Gauge, AudioLines,
-  MessageSquareQuote, Pencil, Trash2, X, Brain, LayoutTemplate, Plug, Users, Terminal,
+  MessageSquareQuote, Pencil, Trash2, X, Brain, LayoutTemplate, Plug, Users, Terminal, Headphones,
 } from "lucide-react";
 import { loc, useStore, useT } from "../lib/store";
 import * as speech from "../lib/speech";
 import { api } from "../lib/api";
 import { formatTokens } from "../lib/fileTypes";
 import SteerQueue from "./SteerQueue";
+import { OpenFileChip, openFileOf } from "./ChatBits";
 import { draftKey, getDraft, moveDraft, restoreImages, saveDraft } from "../lib/drafts";
 import { ImagePicker, McpToolPicker, MODES, ModeChips, TemplateGallery, chipsFromText, flagChips, modeChips, modeInstruction } from "./ComposerModes";
 import { McpArgFields, argsFromVals, valsFromArgs } from "./McpArgs";
-import { Button, FileChip, MenuItem, MenuSep, Modal, Popover, useOutside } from "./ui";
+import { Button, FileChip, inputCls, MenuItem, MenuSep, Modal, Popover, useOutside } from "./ui";
 import { PlaceButton } from "./PlacePicker";
 import RichInput from "./RichInput";
 import CatalogPicker from "./CatalogPicker";
@@ -20,6 +22,7 @@ import ContextPanel from "./ContextPanel";
 import DrawingDialog from "./DrawingDialog";
 import { CapIcons } from "./Caps";
 import { KindGrades, gradeCls } from "./KindGrades";
+import { coolText } from "../lib/fmtIn";
 
 const PERMS = [
   { id: "ask", key: "perm_ask", icon: Shield },
@@ -61,22 +64,20 @@ const PermissionMenu = memo(function PermissionMenu() {
 
 // ---------- reasoning effort ----------
 // Levels come from the model's API data (router.effort_spec); "prompt" models get an instruction instead.
-const EffortMenu = memo(function EffortMenu() {
+export const EffortMenu = memo(function EffortMenu() {
   const t = useT();
   const model = useStore((s) => s.prefs.model || s.settings?.active_model || "");
   const caps = useStore((s) => s.modelCaps(model));
   const prof = useStore((s) => s.settings?.model_profiles?.[model]) || {};
   const [open, setOpen] = useState(false);
-  const levels = caps?.efforts || [];
+  const levels = levelsOf(caps);
   if (!model || !levels.length) return null;
-  const cur = levels.includes(prof.effort) ? prof.effort : "";
+  const cur = levelNow(prof, caps);
   const set = async (effort) => {
     setOpen(false);
     const st = useStore.getState();
     try {
-      await api.put("/api/models/profile", { thinking: "auto", vision: "auto", streaming: "auto", tools: "auto", ...prof, model, effort: effort || null });
-      await st.refreshSettings();
-      st.loadProviderModels(model.split(":")[0]);
+      await saveLevel(model, effort);
     } catch (e) { st.notify(t("profile_save_failed"), "error", e.message); }
   };
   return (
@@ -87,9 +88,9 @@ const EffortMenu = memo(function EffortMenu() {
       </button>
       {open && (
         <Popover onClose={() => setOpen(false)} className="bottom-full end-0 mb-2 w-[290px]">
-          <div className="px-2.5 pb-1 pt-1.5 text-xs leading-snug text-subtle">{t(caps.effort_via === "prompt" ? "effort_desc_prompt" : "effort_desc_api")}</div>
+          <div className="px-2.5 pb-1 pt-1.5 text-xs leading-snug text-subtle">{t(caps.effort_via === "prompt" ? "effort_desc_prompt" : "effort_desc_api")}{!canStop(caps) && ` ${t("effort_no_off")}`}</div>
           {["", ...levels].map((l) => (
-            <MenuItem key={l || "auto"} label={t(l ? `effort_${l}` : "effort_auto")} desc={l ? null : t("effort_auto_desc")} onClick={() => set(l)}
+            <MenuItem key={l || "auto"} label={t(l ? `effort_${l}` : "effort_auto")} desc={l ? null : caps.effort_auto ? t("effort_auto_is", { level: t(`effort_${caps.effort_auto}`) }) : t("effort_auto_desc")} onClick={() => set(l)}
               right={cur === l && <Check size={15} className="mt-0.5 shrink-0 text-accent" />} />
           ))}
         </Popover>
@@ -106,7 +107,7 @@ const ThinkToggle = memo(function ThinkToggle() {
   const model = useStore((s) => s.prefs.model || s.settings?.active_model || "");
   const caps = useStore((s) => s.modelCaps(model));
   const prof = useStore((s) => s.settings?.model_profiles?.[model]) || {};
-  if (!model || !(caps?.can_think ?? caps?.thinking)) return null;
+  if (!model || !(caps?.can_think ?? caps?.thinking) || !canStop(caps)) return null; // one that always thinks has only its levels
   const on = prof.thinking !== "off" && !(prof.effort === "off" && prof.thinking !== "on");
   const flip = async () => {
     const st = useStore.getState();
@@ -155,7 +156,7 @@ function ContextEditor({ id, max, current, onDone }) {
 // Provider id as shown before a model name: "ollama_cloud" -> "ollama-cloud".
 const prefixOf = (pid) => String(pid || "").replace(/_/g, "-");
 
-const ModelPicker = memo(function ModelPicker() {
+export const ModelPicker = memo(function ModelPicker() {
   const t = useT();
   const models = useStore((s) => s.models);
   const status = useStore((s) => s.modelStatus);
@@ -325,9 +326,10 @@ export default function Composer() {
   const [goalMode, setGoalMode] = useState(false);
   const [teamMode, setTeamMode] = useState(null); // Multi-agent mode: { members: [model ids, "codex", "claude"] }
   const [teamPick, setTeamPick] = useState(false);
-  const multiOn = useStore((s) => !!s.settings?.multi_model?.enabled);
+  const multiOn = useStore((s) => !!s.settings?.multi_model?.enabled || Object.values(s.models).some((p) => !p.local)); // any cloud model or coding agent can be a member
   useEffect(() => { if (!multiOn) setTeamMode(null); }, [multiOn]); // the pool was switched off: no team on the next message
   const [factoryMode, setFactoryMode] = useState(""); // "web" | "app" factory: eight stages, design to package
+  const [factoryPick, setFactoryPick] = useState(""); // the factory just chosen: one model or a team is asked first
   const [drawing, setDrawing] = useState(false);
   const folderInput = useRef(null);
   const [listening, setListening] = useState(false);
@@ -474,6 +476,20 @@ export default function Composer() {
   useEffect(() => { if (waits && !uploading.length) { setWaits(false); submit(); } }, [waits, uploading.length]);
   const chatWas = useRef(sessionId);
   useEffect(() => { if (chatWas.current) setWaits(false); chatWas.current = sessionId; }, [sessionId]); // another chat was opened
+  // Plan, goal, team, factory and the coloured mode belong to the chat they were chosen in: they went along to the next chat opened
+  const modesOf = useRef({}), modesNow = useRef(null), modesKey = useRef(null);
+  modesNow.current = { planMode, goalMode, teamMode, factoryMode, mode, tpl, image };
+  useEffect(() => {
+    const key = draftKey(sessionId), prev = modesKey.current;
+    modesKey.current = key;
+    if (prev == null || prev === key) return;
+    const s = useStore.getState();
+    if (prev === "new" && !s.loadingMessages && !modesOf.current[key]) { delete modesOf.current.new; return; } // the new chat got its number: the same chat; the next new chat starts clean (finding 1327)
+    modesOf.current[prev] = modesNow.current;
+    const m = modesOf.current[key] || {};
+    setPlanMode(!!m.planMode); setGoalMode(!!m.goalMode); setTeamMode(m.teamMode || null); setFactoryMode(m.factoryMode || "");
+    setMode(m.mode || null); setTpl(m.tpl || null); setImage(m.image || ""); setGallery(false); setFactoryPick(""); setTeamPick(false);
+  }, [sessionId]);
   const submit = (override) => {
     if (override == null && useStore.getState().uploading.length) return setWaits(true);
     const typed = (override ?? ta.current?.getMarkdown() ?? text).trim();
@@ -481,7 +497,7 @@ export default function Composer() {
     const prefix = modeInstruction(t, mode, tpl, image);
     const value = (prefix + typed).trim();
     const agentName = (id) => st.cliAgents?.find((c) => c.id === id)?.name || id.split(":").slice(1).join(":") || id;
-    st.send(value, { planMode, goalMode, factoryMode, teamMode,
+    st.send(value, { planMode, goalMode, factoryMode, teamMode, openFile: openFileOf(useStore.getState()),
       chips: [...modeChips(t, mode, tpl, image, prefix), ...flagChips(t, { teamMode, factoryMode, goalMode, planMode }, agentName)] });
     if (override == null) ta.current?.clear();
     clearMode();
@@ -532,15 +548,18 @@ export default function Composer() {
       if (e.key === "Escape") { e.preventDefault(); return setBefore(""); }
     }
   };
+  const hearing = useRef(null);
   const mic = () => {
+    if (hearing.current) return hearing.current.stop(); // pressed again: what was said so far is written
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) return st.notify(t("mic_unsupported"), "error");
     const r = new SR();
     r.lang = speech.speechLocale(lang);
     r.onresult = (e) => ta.current?.insertText((ta.current?.getMarkdown() ? " " : "") + e.results[0][0].transcript);
-    r.onend = () => setListening(false);
+    r.onend = () => { hearing.current = null; setListening(false); };
+    hearing.current = r;
     setListening(true);
-    r.start();
+    try { r.start(); } catch { r.onend(); }
   };
   const prefix = (p) => { setText((x) => p + x); setMenu(false); };
   const hasMessages = useStore((s) => s.messages.length > 0); // the empty chat has the same button in the middle of the page
@@ -588,7 +607,31 @@ export default function Composer() {
     if (cmd === "off") vc.current?.disable();
   };
   useEffect(() => () => vc.current?.dispose(), []);
+  // Live voice talk (lib/talk): each finished spoken turn is sent, the answer is read aloud, then it listens again.
+  const [talk, setTalk] = useState("off");
+  const [heard, setHeard] = useState("");
+  const tk = useRef(null);
+  useEffect(() => () => { tk.current?.dispose(); useStore.setState({ talk: false }); }, []);
+  const toggleTalk = async () => {
+    if (talk === "speaking") return speech.stopSpeech(); // pressed while it reads: the reading stops, it listens again
+    if (talk !== "off") { tk.current?.disable(); return speech.stopSpeech(); }
+    if (voice !== "off") vc.current?.disable(); // one listener at a time
+    if (hearing.current) hearing.current.stop();
+    const { createTalk } = await import("../lib/talk");
+    tk.current?.dispose();
+    tk.current = createTalk({ lang: lang || "tr", onHeard: setHeard,
+      onSaid: (said) => useStore.getState().send(said, { voice: true }),
+      onState: (x) => {
+        setTalk(x === "denied" ? "off" : x);
+        useStore.setState({ talk: x === "listening" || x === "speaking" });
+        if (x === "denied") st.notify(t("mic_denied"), "error");
+      } });
+    if (!tk.current) return st.notify(t("mic_unsupported"), "error");
+    tk.current.enable();
+    st.notify(t("talk_hint"), "info");
+  };
   const toggleVoice = async () => {
+    if (talk !== "off") tk.current?.disable();
     if (voice !== "off") return vc.current?.disable();
     const { createVoiceControl } = await import("../lib/voiceControl");
     vc.current?.dispose();
@@ -617,6 +660,7 @@ export default function Composer() {
         )}
 
         <QuoteChips />
+        <OpenFileChip />
 
         {mention && !picker && (
           <CatalogPicker trigger={mention.trigger} query={mention.query} typed sel={sel}
@@ -637,8 +681,8 @@ export default function Composer() {
             <MenuItem icon={Bot} color="bg-violet-500/15 text-violet-500" label={t("agents")} desc={t("agents_pick_desc")} shortcut="@" onClick={() => { setMenu(false); setPicker("@"); }} />
             <MenuItem icon={Chrome} color="bg-green-500/15 text-green-600" label={t("add_chrome")} desc={t("add_chrome_desc")} onClick={() => prefix("@tester ")} />
             <MenuItem icon={FolderGit2} color="bg-indigo-500/15 text-indigo-500" label={t("work_in_project")} onClick={() => { useStore.setState({ dialog: { type: "project" } }); setMenu(false); }} />
-            <MenuItem icon={Factory} color="bg-emerald-500/15 text-emerald-600" label={t("factory")} desc={t("factory_desc")} onClick={() => { setFactoryMode(factoryMode === "web" ? "" : "web"); setMenu(false); ta.current?.focus(); }} right={factoryMode === "web" && <Check size={14} className="mt-0.5 text-accent" />} />
-            <MenuItem icon={Smartphone} color="bg-blue-500/15 text-blue-600" label={t("app_factory")} desc={t("app_factory_desc")} onClick={() => { setFactoryMode(factoryMode === "app" ? "" : "app"); setMenu(false); ta.current?.focus(); }} right={factoryMode === "app" && <Check size={14} className="mt-0.5 text-accent" />} />
+            <MenuItem icon={Factory} color="bg-emerald-500/15 text-emerald-600" label={t("factory")} desc={t("factory_desc")} onClick={() => { setMenu(false); if (factoryMode === "web") setFactoryMode(""); else setFactoryPick("web"); }} right={factoryMode === "web" && <Check size={14} className="mt-0.5 text-accent" />} />
+            <MenuItem icon={Smartphone} color="bg-blue-500/15 text-blue-600" label={t("app_factory")} desc={t("app_factory_desc")} onClick={() => { setMenu(false); if (factoryMode === "app") setFactoryMode(""); else setFactoryPick("app"); }} right={factoryMode === "app" && <Check size={14} className="mt-0.5 text-accent" />} />
             {/* Multi-agent mode works on the multi-model pool: with the pool off the item explains that and opens its settings */}
             <MenuItem icon={Users} color="bg-orange-500/15 text-orange-500" label={t("team_mode")} desc={t(multiOn ? "team_mode_desc" : "team_mode_off")}
               onClick={() => { setMenu(false); if (multiOn) setTeamPick(true); else { useStore.getState().setView("settings"); useStore.setState({ settingsTab: "multi" }); } }}
@@ -646,6 +690,7 @@ export default function Composer() {
             <MenuItem icon={Target} color="bg-rose-500/15 text-rose-500" label={t("goal")} desc={t("goal_desc")} onClick={() => { setGoalMode(!goalMode); setMenu(false); ta.current?.focus(); }} right={goalMode && <Check size={14} className="mt-0.5 text-accent" />} />
             <MenuItem icon={ListTodo} color="bg-teal-500/15 text-teal-500" label={t("plan_mode")} desc={t("plan_mode_desc")} onClick={() => { setPlanMode(!planMode); setMenu(false); ta.current?.focus(); }} right={planMode && <Check size={14} className="mt-0.5 text-accent" />} />
             <MenuItem icon={PenTool} color="bg-fuchsia-500/15 text-fuchsia-500" label={t("drawing")} desc={t("drawing_desc")} onClick={() => { setDrawing(true); setMenu(false); }} />
+            <div className="@min-[360px]:hidden"><MenuItem icon={Headphones} color="bg-emerald-500/15 text-emerald-600" label={t(talk === "off" ? "talk_on" : "talk_off")} onClick={() => { setMenu(false); toggleTalk(); }} /></div>
             <div className="@min-[400px]:hidden"><MenuItem icon={AudioLines} color="bg-emerald-500/15 text-emerald-500" label={t(voice === "on" ? "voice_mode_off" : "voice_mode_on")} onClick={() => { setMenu(false); toggleVoice(); }} /></div>
             <MenuItem icon={Camera} color="bg-cyan-500/15 text-cyan-500" label={t("web_shot")} desc={t("web_shot_desc")} onClick={() => chooseMode("web_shot")} />
             <MenuItem icon={Plug} color="bg-violet-500/15 text-violet-500" label={t("mcp_tool")} desc={t("mcp_tool_desc")} shortcut="#" onClick={() => { setMenu(false); setPicker("#"); }} />
@@ -714,7 +759,7 @@ export default function Composer() {
 
         <div className="flex min-w-0 items-center gap-0.5 px-2 pb-2">
           <div className="relative">
-            <button ref={plusRef} onClick={() => setMenu(!menu)} className={`grid h-8 w-8 place-items-center rounded-full hover:bg-hover ${menu ? "bg-hover text-fg" : "text-muted"}`} title={t("add")}><Plus size={18} className={`transition ${menu ? "rotate-45" : ""}`} /></button>
+            <button ref={plusRef} onClick={() => setMenu(!menu)} className={`grid h-8 w-8 touch-lg place-items-center rounded-full hover:bg-hover ${menu ? "bg-hover text-fg" : "text-muted"}`} title={t("add")}><Plus size={18} className={`transition ${menu ? "rotate-45" : ""}`} /></button>
           </div>
           <input ref={fileInput} type="file" multiple hidden onChange={(e) => { addFiles([...e.target.files]); e.target.value = ""; }} />
           <input ref={imageVideoInput} type="file" accept="image/*" hidden onChange={(e) => {
@@ -735,7 +780,14 @@ export default function Composer() {
           {planMode && <button onClick={() => setPlanMode(false)} className="flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-medium text-accent"><ListTodo size={12} />{t("plan_mode")} ✕</button>}
           {factoryMode && <button onClick={() => setFactoryMode("")} title={t(factoryMode === "app" ? "app_factory_desc" : "factory_desc")} className={`flex min-w-[46px] shrink-[4] items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${factoryMode === "app" ? "bg-blue-500/12 text-blue-700 dark:text-blue-300" : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"}`}>{factoryMode === "app" ? <Smartphone size={12} className="shrink-0" /> : <Factory size={12} className="shrink-0" />}<span className="hidden truncate @md:inline">{t(factoryMode === "app" ? "app_factory" : "factory")}</span><span className="shrink-0">✕</span></button>}
           {teamMode && <button onClick={() => setTeamMode(null)} title={teamMode.members.join(", ")} className="flex min-w-[46px] shrink-[4] items-center gap-1 rounded-full bg-orange-500/12 px-2.5 py-0.5 text-xs font-medium text-orange-700 dark:text-orange-300"><Users size={12} className="shrink-0" /><span className="hidden truncate @md:inline">{t("team_mode")}</span>{teamMode.members.length > 0 && <span className="shrink-0">· {teamMode.members.length}</span>}<span className="shrink-0">✕</span></button>}
+          {factoryPick && <FactoryHow kind={factoryPick} team={multiOn} onClose={() => setFactoryPick("")}
+            onOne={() => { setFactoryMode(factoryPick); setTeamMode(null); setFactoryPick(""); ta.current?.focus(); }}
+            onTeam={() => { setFactoryMode(factoryPick); setFactoryPick(""); setTeamPick(true); }} />}
           {teamPick && <TeamPicker value={teamMode} onClose={() => setTeamPick(false)} onPick={(v) => { setTeamMode(v); setTeamPick(false); ta.current?.focus(); }} />}
+          {talk !== "off" && <button onClick={toggleTalk} title={t(talk === "speaking" ? "talk_speaking" : "talk_off")}
+            className="flex min-w-[46px] max-w-[60%] shrink-[2] items-center gap-1.5 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+            <span className={`h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 ${talk === "listening" ? "animate-pulse" : ""}`} />
+            <span className="truncate">{heard || t(talk === "speaking" ? "talk_speaking" : running ? "talk_thinking" : "talk_listening")}</span></button>}
           {goalMode && <button onClick={() => setGoalMode(false)} className="flex items-center gap-1 rounded-full bg-violet-500/12 px-2.5 py-0.5 text-xs font-medium text-violet-600 dark:text-violet-300"><Target size={12} />{t("goal")} ✕</button>}
           <div className="flex-1" />
           <ModelPicker />
@@ -743,16 +795,19 @@ export default function Composer() {
           <ThinkToggle />
           <ContextPanel />
           <button onClick={toggleVoice} title={t(voice === "on" ? "voice_mode_off" : "voice_mode_on")}
-            className={`h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-hover ${voice === "on" ? "grid bg-accent-soft text-accent" : "hidden text-muted @min-[400px]:grid"}`}>
+            className={`h-8 w-8 touch-lg shrink-0 place-items-center rounded-full hover:bg-hover ${voice === "on" ? "grid bg-accent-soft text-accent" : "hidden text-muted @min-[400px]:grid"}`}>
             <AudioLines size={17} className={voice === "on" ? "animate-pulse" : ""} /></button>
-          <button onClick={mic} title={t("dictate")} className={`grid h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-hover ${listening ? "text-danger" : "text-muted"}`}><Mic size={17} /></button>
+          <button onClick={toggleTalk} title={t(talk === "off" ? "talk_on" : "talk_off")}
+            className={`h-8 w-8 touch-lg shrink-0 place-items-center rounded-full hover:bg-hover ${talk !== "off" ? "grid bg-emerald-500/15 text-emerald-600" : "hidden text-muted @min-[360px]:grid"}`}>
+            <Headphones size={17} className={talk === "listening" ? "animate-pulse" : ""} /></button>
+          <button onClick={mic} title={t("dictate")} className={`grid h-8 w-8 touch-lg shrink-0 place-items-center rounded-full hover:bg-hover ${listening ? "text-danger" : "text-muted"}`}><Mic size={17} /></button>
           {running ? (
             <>
-              {text.trim() && <button onClick={() => submit()} title={t("steer_send")} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent text-accent-fg"><ArrowUp size={17} /></button>}
-              <button onClick={st.cancelRun} title={t("stop")} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-fg text-bg"><Square size={11} fill="currentColor" /></button>
+              {text.trim() && <button onClick={() => submit()} title={t("steer_send")} className="grid h-8 w-8 touch-lg shrink-0 place-items-center rounded-full bg-accent text-accent-fg"><ArrowUp size={17} /></button>}
+              <button onClick={st.cancelRun} title={t("stop")} className="grid h-8 w-8 touch-lg shrink-0 place-items-center rounded-full bg-fg text-bg"><Square size={11} fill="currentColor" /></button>
             </>
           ) : (
-            <button onClick={() => submit()} disabled={!text.trim() && !(mode && (tpl || image))} title={t("send")} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent text-accent-fg transition disabled:opacity-35">{waits ? <Loader2 size={16} className="animate-spin" /> : <ArrowUp size={17} />}</button>
+            <button onClick={() => submit()} disabled={!text.trim() && !(mode && (tpl || image))} title={t("send")} className="grid h-8 w-8 touch-lg shrink-0 place-items-center rounded-full bg-accent text-accent-fg transition disabled:opacity-35">{waits ? <Loader2 size={16} className="animate-spin" /> : <ArrowUp size={17} />}</button>
           )}
         </div>
       </div>
@@ -791,10 +846,36 @@ function MathPreview({ text }) {
 }
 
 // Multi-agent mode (+ menu): the members the lead hands parts to - the multi-model pool and the subscription agents
-// (Codex CLI, Claude Code, Antigravity CLI). The chat's own main model is the lead: shown on top, never a member.
+// (Codex CLI, Claude Code, Antigravity CLI). The chat's own main model is the lead, shown on top; its subscription program
+// can be a member too, but only when the user ticks it (finding 1395: "all members Haiku" under a Haiku lead could not be chosen).
 const ROLE_TAGS = ["planner", "coder", "debugger", "tester"];
 
-function TeamPicker({ value, onClose, onPick }) {
+// A factory asks first who builds: the chat's model alone, or a team led by it (2026-12-24).
+function FactoryHow({ kind, team, onClose, onOne, onTeam }) {
+  const t = useT();
+  const lead = useStore((s) => s.prefs.model || s.settings?.active_model || "");
+  const card = (Icon, tone, title, desc, onClick, off) => (
+    <button type="button" onClick={onClick} disabled={off}
+      className="flex w-full items-start gap-3.5 rounded-2xl border border-line p-4 text-start transition hover:border-accent hover:bg-accent-soft/40 focus-visible:border-accent disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-line disabled:hover:bg-transparent">
+      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${tone}`}><Icon size={18} /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[14px] font-semibold">{title}</span>
+        <span className="mt-1 block text-[12.5px] leading-relaxed text-muted">{desc}</span>
+      </span>
+      <ChevronRight size={16} className="mt-3 shrink-0 text-subtle rtl:rotate-180" />
+    </button>
+  );
+  return (
+    <Modal title={`${t(kind === "app" ? "app_factory" : "factory")} · ${t("factory_how_title")}`} onClose={onClose}>
+      <div className="space-y-3">
+        {card(Brain, "bg-accent-soft text-accent", <>{t("factory_how_single")} <span className="font-normal text-subtle">· {lead.split(":").slice(1).join(":") || lead}</span></>, t("factory_how_single_d"), onOne)}
+        {card(Users, "bg-orange-500/12 text-orange-600 dark:text-orange-400", t("factory_how_team"), t(team ? "factory_how_team_d" : "factory_how_none"), onTeam, !team)}
+      </div>
+    </Modal>
+  );
+}
+
+export function TeamPicker({ value, onClose, onPick }) {
   const t = useT();
   const settings = useStore((s) => s.settings);
   const lead = useStore((s) => s.prefs.model || s.settings?.active_model || "");
@@ -805,11 +886,28 @@ function TeamPicker({ value, onClose, onPick }) {
   const pool = (mm.pool || []).map((e) => (typeof e === "string" ? { model: e, tags: [] } : e))
     .filter((e) => e.model && e.model !== lead && settings?.providers?.[e.model.split(":")[0]]?.enabled !== false)
     .map((e) => ({ id: e.model, label: e.model.split(":").slice(1).join(":") || e.model, provider: e.model.split(":")[0], tags: e.tags || [] }));
-  const agents = cliAgents.filter((c) => ext[c.id]?.enabled && c.id !== leadCli?.id)
+  const agents = cliAgents.filter((c) => ext[c.id]?.enabled)
     .map(({ id, name }) => ({ id, label: name, provider: ext[id]?.model || t("ext_program_default"), tags: [] }));
-  const all = [...pool, ...agents];
+  const usual = [...pool, ...agents].filter((o) => o.id !== leadCli?.id); // ticked unasked: never the lead's own program
+  // Every other cloud model that is switched on can be a member too; a model of this computer leads and is never one
+  const models = useStore((s) => s.models);
+  const [q, setQ] = useState("");
+  const others = useMemo(() => {
+    const have = new Set(pool.map((o) => o.id));
+    return Object.entries(models).filter(([, p]) => !p.local && !p.subscription)
+      .flatMap(([pid, p]) => p.models.map((m) => ({ id: `${pid}:${m.id}`, label: m.id, provider: p.name || pid, tags: [] })))
+      .filter((o) => o.id !== lead && !have.has(o.id));
+  }, [models, lead, settings]); // eslint-disable-line react-hooks/exhaustive-deps
+  const all = [...pool, ...agents, ...others];
   const [stats, setStats] = useState(null); // what the app has measured of each model (Settings > Models)
-  useEffect(() => { api.get("/api/models/stats").then((r) => setStats(r.models || {})).catch(() => setStats({})); }, []);
+  const [cooling, setCooling] = useState({}); // closed for the account, out of quota...: said on the row, not chosen beforehand
+  const waits = (id, all_ = cooling) => all_[id] || all_[`${id.split(":")[0]}:*`];
+  useEffect(() => {
+    api.get("/api/models/stats").then((r) => {
+      setStats(r.models || {}); setCooling(r.cooling || {});
+      if (!value?.members) setSel((x) => new Set([...x].filter((id) => !waits(id, r.cooling || {}))));
+    }).catch(() => setStats({}));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const record = (o) => {
     const cli = cliAgents.find((c) => c.id === o.id);
     return stats?.[cli ? `${cli.pid}:${ext[o.id]?.model || ""}` : o.id];
@@ -817,13 +915,13 @@ function TeamPicker({ value, onClose, onPick }) {
   // The best member of each kind of work, four at most; one that nobody has measured yet fills a free place.
   const suggest = () => {
     const best = {};
-    all.forEach((o) => Object.entries(record(o)?.kinds || {}).forEach(([k, v]) => {
+    all.filter((o) => !waits(o.id)).forEach((o) => Object.entries(record(o)?.kinds || {}).forEach(([k, v]) => {
       if (["code", "tests", "review", "research", "analysis", "writing"].includes(k) && v.grade >= 60 && v.grade > (best[k]?.grade || 0)) best[k] = { id: o.id, grade: v.grade };
     }));
     const ids = [...new Set(Object.values(best).sort((a, b) => b.grade - a.grade).map((b) => b.id))];
-    setSel(new Set([...ids, ...all.filter((o) => !record(o)?.tasks).map((o) => o.id)].slice(0, 4)));
+    setSel(new Set([...ids, ...usual.filter((o) => !record(o)?.tasks && !waits(o.id)).map((o) => o.id)].slice(0, 4)));
   };
-  const [sel, setSel] = useState(() => new Set((value?.members || all.map((o) => o.id)).filter((id) => all.some((o) => o.id === id))));
+  const [sel, setSel] = useState(() => new Set((value?.members || usual.map((o) => o.id)).filter((id) => all.some((o) => o.id === id))));
   const toggle = (id) => setSel((x) => { const n = new Set(x); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const setGroup = (rows, on) => setSel((x) => { const n = new Set(x); rows.forEach((o) => (on ? n.add(o.id) : n.delete(o.id))); return n; });
   const leadName = leadCli ? `${leadCli.name} · ${lead.split(":").slice(1).join(":") || t("ext_program_default")}` : (lead.split(":").slice(1).join(":") || lead);
@@ -848,6 +946,7 @@ function TeamPicker({ value, onClose, onPick }) {
                 {stats && <span className="ms-auto shrink-0 text-[11px] text-subtle" title={t("ms_grade_hint")}>{record(o)?.tasks
                   ? <>{t("ms_grade")} <b className={`tabular-nums ${gradeCls(record(o).grade)}`}>{record(o).grade}</b></> : t("team_new_model")}</span>}
               </div>
+              {waits(o.id) && <div className="mt-1 text-[11.5px] font-medium text-danger">{coolText(t, waits(o.id), Date.now() / 1000)}</div>}
               {o.tags.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap gap-1">
                   {o.tags.map((x) => (
@@ -864,14 +963,14 @@ function TeamPicker({ value, onClose, onPick }) {
   return (
     <Modal title={t("team_mode")} onClose={onClose}
       footer={<>
-        <span className="me-auto text-[12px] text-muted">{t("team_mode_selected", { n: sel.size })}</span>
+        <span className="me-auto self-center text-[12px] text-muted">{t("team_mode_selected", { n: sel.size })}</span>
         {all.length > 1 && <Button onClick={suggest} disabled={!stats} title={t("team_suggest_hint")}><Sparkles size={14} /> {t("team_suggest")}</Button>}
         <Button onClick={onClose}>{t("cancel")}</Button>
         <Button variant="primary" onClick={() => onPick({ members: all.filter((o) => sel.has(o.id)).map((o) => o.id) })}><Users size={14} /> {t("team_mode_use")}</Button>
       </>}>
       <p className="mb-3 text-[13px] leading-snug text-muted">{t("team_mode_pick_desc")}</p>
       <div className="mb-3 flex items-center gap-3 rounded-xl border border-line bg-hover/60 px-3 py-2.5">
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-orange-500/15 text-orange-500">{leadCli ? <Terminal size={15} /> : <Brain size={15} />}</span>
+        <span className="grid h-8 w-8 touch-lg shrink-0 place-items-center rounded-lg bg-orange-500/15 text-orange-500">{leadCli ? <Terminal size={15} /> : <Brain size={15} />}</span>
         <div className="min-w-0 flex-1">
           <div className="text-[11px] font-semibold text-subtle">{t("team_mode_lead")}</div>
           <div className="truncate text-[13px] font-medium">{leadName}</div>
@@ -888,6 +987,12 @@ function TeamPicker({ value, onClose, onPick }) {
       <div className="space-y-4">
         {group(t("team_mode_pool"), Cloud, pool)}
         {group(t("team_mode_cli"), Terminal, agents)}
+        {others.length > 0 && (
+          <section>
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("team_mode_search", { n: others.length })} className={`${inputCls} mb-2`} />
+            {group(t("team_mode_others"), Cloud, others.filter((o) => sel.has(o.id) || (q.trim() ? q.toLowerCase().split(/\s+/).every((w) => `${o.provider} ${o.id}`.toLowerCase().includes(w)) : others.length <= 12)).slice(0, 40))}
+          </section>
+        )}
       </div>
     </Modal>
   );

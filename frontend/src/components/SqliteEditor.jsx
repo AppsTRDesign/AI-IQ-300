@@ -1,16 +1,37 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Database, Eye, KeyRound, Loader2, Play, Plus, RefreshCw, Search,
+  ArrowDown, ArrowUp, Braces, ChevronDown, ChevronLeft, ChevronRight, Database, Download, Eye, FileCode2, FileSpreadsheet, KeyRound, Loader2, Play, Plus, RefreshCw, Search,
   Table2, Trash2, X,
 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
+import { Button, Popover } from "./ui";
+import Select from "./Select";
+import SqliteStructure, { ErrorBox, StructureEditor, useStructure } from "./SqliteStructure";
 
 // SQLite editor (2026-12-17): any .db / .sqlite file of a chat or project opens here instead of the code editor.
 // Tables and views; a page of rows sorted / searched; a cell edited in place (double-click, Enter saves, Esc cancels);
-// rows added and deleted; the table's structure; an SQL console. "Live" reloads the page every few seconds while the
+// rows added and deleted; the table's structure, changed in place (SqliteStructure.jsx); an SQL console. "Live" reloads the page every few seconds while the
 // app that owns the database keeps writing to it (backend: main.py /sqlite, /sqlite/edit, /sqlite/sql).
 const PAGE = 100;
+
+// the whole database or the open table as a file: SQL, CSV, JSON or a clean copy
+const KINDS = [["sql", FileCode2, "SQL"], ["csv", FileSpreadsheet, "CSV"], ["json", Braces, "JSON"], ["sqlite", Database, "SQLite"]];
+function Export({ table, link }) {
+  const t = useT(), [open, setOpen] = useState(false), [whole, setWhole] = useState(true), one = !whole && table;
+  return (
+    <div className="relative">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-[12px] text-muted hover:bg-hover hover:text-fg"><Download size={14} /><span className="max-sm:hidden">{t("sq_export")}</span><ChevronDown size={12} /></button>
+      {open && <Popover onClose={() => setOpen(false)} className="end-0 top-full mt-1.5 w-72">
+        {table && <div className="mb-1.5 flex rounded-lg bg-hover p-0.5 text-[12px]">{[[true, t("sq_export_all")], [false, table]].map(([v, name]) => <button key={String(v)} type="button" aria-pressed={whole === v} onClick={() => setWhole(v)} title={name} className={`h-7 min-w-0 flex-1 truncate rounded-md px-2 ${whole === v ? "bg-elev font-medium shadow-sm" : "text-muted"} ${v ? "" : "font-mono"}`}>{name}</button>)}</div>}
+        {KINDS.filter(([k]) => !one || k !== "sqlite").map(([k, I, label]) => (
+          <a key={k} href={link(k, one ? table : "")} download onClick={() => setOpen(false)} className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-start hover:bg-hover">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent"><I size={15} /></span>
+            <span className="min-w-0 flex-1 leading-snug"><span className="block text-[13px] font-medium">{label}</span><span className="block text-[11.5px] text-subtle">{t(`sq_export_${k}`)}</span></span></a>))}
+      </Popover>}
+    </div>
+  );
+}
 const LIVE_MS = 3000;
 
 function Cell({ v }) {
@@ -44,7 +65,7 @@ function Grid({ columns, rows, cols, sel, setSel, sort, onSort, onEdit, editable
           {columns.map((c) => {
             const meta = cols?.find((x) => x.name === c);
             return (
-              <th key={c} onClick={() => onSort?.(c)} className="cursor-pointer select-none whitespace-nowrap border-b border-line px-2 py-1.5 text-start font-semibold hover:bg-hover">
+              <th key={c} onClick={() => onSort?.(c)} className="cursor-pointer select-none whitespace-nowrap border-b border-line px-3 py-2 text-start font-semibold hover:bg-hover">
                 <span className="inline-flex items-center gap-1">
                   {meta?.pk ? <KeyRound size={11} className="text-amber-500" /> : null}
                   {c}
@@ -71,7 +92,7 @@ function Grid({ columns, rows, cols, sel, setSel, sort, onSort, onEdit, editable
               return (
                 <td key={c} title={editable && !blob ? t("sq_edit_hint") : undefined}
                   onDoubleClick={() => editable && !blob && setEdit({ r: ri, c, value: v === null ? "" : String(v) })}
-                  className={`max-w-[320px] border-b border-line/60 px-2 py-1 align-top ${on ? "p-0" : "truncate"} ${editable && !blob ? "cursor-text" : ""}`}>
+                  className={`max-w-[320px] border-b border-line/60 px-3 py-1.5 align-top ${on ? "p-0" : "truncate"} ${editable && !blob ? "cursor-text" : ""}`}>
                   {on ? (
                     <div className="flex items-start gap-1 bg-panel p-1 shadow-lg ring-2 ring-accent">
                       <textarea ref={input} rows={Math.min(6, Math.max(1, String(edit.value).split("\n").length))} value={edit.value}
@@ -103,7 +124,7 @@ export default function SqliteEditor() {
   const [tab, setTab] = useState("data");
   const [table, setTable] = useState("");
   const [data, setData] = useState(null);
-  const [err, setErr] = useState("");
+  const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState("");
   const [qLive, setQLive] = useState("");
@@ -118,8 +139,8 @@ export default function SqliteEditor() {
   const [res, setRes] = useState(null);
   // the file belongs to the open chat; with no chat open, to the open project (as fileApi builds the address)
   const { sessionId, scope, projectId } = useStore.getState();
-  const pid = !sessionId && scope === "project" ? projectId : null;
-  const url = (p) => fileApi(p);
+  const pid = !dialog.base && !sessionId && scope === "project" ? projectId : null;
+  const url = (p) => (dialog.base ? dialog.base + p : fileApi(p)); // base: opened from the office, of a chat that is not the open one
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setBusy(true);
@@ -128,8 +149,8 @@ export default function SqliteEditor() {
       const d = await api.get(url(`/sqlite?${qs}`));
       setData(d);
       if (!table && d.table) setTable(d.table);
-      setErr("");
-    } catch (e) { setErr(e.message); }
+      setErr(null);
+    } catch (e) { setErr(e); }
     finally { if (!quiet) setBusy(false); }
   }, [path, table, offset, qLive, sort]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -142,7 +163,7 @@ export default function SqliteEditor() {
     return () => clearInterval(h);
   }, [live, tab, load, adding]);
   useEffect(() => {
-    const k = (e) => { if (e.key === "Escape" && !e.target.closest?.("textarea, input")) close(); };
+    const k = (e) => { if (e.key === "Escape" && !e.defaultPrevented && !e.target.closest?.("textarea, input") && document.querySelectorAll("[role=dialog],[role=alertdialog]").length < 2) close(); };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [close]);
@@ -150,9 +171,9 @@ export default function SqliteEditor() {
   const edit = async (body) => {
     try {
       const r = await api.post(url("/sqlite/edit"), { path, table: data.table, project_id: pid, ...body });
-      setErr("");
+      setErr(null);
       return r;
-    } catch (e) { setErr(e.message); return null; }
+    } catch (e) { setErr(e); return null; }
   };
   const onEdit = async (ri, ci, value) => {
     const row = data.rows[ri];
@@ -164,7 +185,7 @@ export default function SqliteEditor() {
     }
   };
   const del = async () => {
-    if (!sel.size || !window.confirm(t("sq_confirm_delete", { n: sel.size }))) return;
+    if (!sel.size || !(await useStore.getState().confirm({ title: t("sq_delete_rows", { n: sel.size }), message: t("sq_confirm_delete", { n: sel.size }), danger: true, confirmLabel: t("delete") }))) return;
     const r = await edit({ op: "delete", rowids: [...sel] });
     if (r) { setSel(new Set()); load(); }
   };
@@ -178,9 +199,11 @@ export default function SqliteEditor() {
     try {
       setRes(await api.post(url("/sqlite/sql"), { path, sql, project_id: pid }));
       load(true);
-    } catch (e) { setRes({ error: e.message }); }
+    } catch (e) { setRes({ error: e }); }
     finally { setBusy(false); }
   };
+  const structure = useStructure((body) => api.post(url("/sqlite/structure"), { path, project_id: pid, table: data?.table || "", ...body }),
+    async (r, body) => { if (body.op === "undo" || r.table === data?.table) await load(true); else pick(r.table); });
   const pick = (name) => { setTable(name); setOffset(0); setSort(null); setSel(new Set()); setQ(""); setQLive(""); setAdding(null); };
   const onSort = (c) => setSort((s) => (s?.col === c ? (s.desc ? null : { col: c, desc: true }) : { col: c, desc: false }));
 
@@ -193,14 +216,15 @@ export default function SqliteEditor() {
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-3 md:p-6" onClick={close}>
-      <div onClick={(e) => e.stopPropagation()} className="flex h-[90vh] w-full max-w-[1400px] flex-col overflow-hidden rounded-2xl border border-line bg-panel shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label="SQLite" onClick={(e) => e.stopPropagation()} className="fade-in flex h-[90vh] w-full max-w-[1400px] flex-col overflow-hidden rounded-3xl border border-line bg-panel shadow-2xl">
         {/* header */}
-        <div className="flex items-center gap-3 border-b border-line px-4 py-2.5">
-          <Database size={17} className="shrink-0 text-accent" />
+        <div className="flex items-center gap-3 border-b border-line px-5 py-3.5">
+          <Database size={18} className="shrink-0 text-accent" />
           <div className="min-w-0 flex-1">
             <div className="truncate text-[14px] font-semibold">SQLite · {data?.name || path.split(/[\\/]/).pop()}</div>
             <div className="truncate text-[11px] text-subtle">{data?.path}{data?.size ? ` · ${(data.size / 1024).toFixed(0)} KB` : ""}</div>
           </div>
+          {data?.tables?.length > 0 && <Export table={data.table} link={(k, one) => url(`/sqlite/export?${new URLSearchParams({ path, format: k, ...(one ? { table: one } : {}), ...(pid ? { project_id: pid } : {}) })}`)} />}
           <button onClick={() => setLive(!live)} title={t("sq_live_hint")}
             className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12px] ${live ? "border-ok/50 bg-ok/10 text-ok" : "border-line text-muted hover:bg-hover"}`}>
             <span className={`h-2 w-2 rounded-full ${live ? "animate-pulse bg-ok" : "bg-subtle"}`} /> {t("sq_live")}
@@ -213,17 +237,17 @@ export default function SqliteEditor() {
 
         <div className="flex min-h-0 flex-1">
           {/* tables */}
-          <aside className="flex w-56 shrink-0 flex-col border-e border-line">
-            <div className="p-2">
-              <div className="flex items-center gap-1.5 rounded-lg border border-line px-2 py-1">
+          <aside className="flex w-60 shrink-0 flex-col border-e border-line max-sm:hidden">
+            <div className="p-3">
+              <div className="flex h-9 items-center gap-2 rounded-xl border border-line px-3">
                 <Search size={12} className="text-subtle" />
                 <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("sq_tables")} className="min-w-0 flex-1 bg-transparent text-[12px] outline-none" />
               </div>
             </div>
-            <ul className="scroll-thin flex-1 overflow-y-auto px-2 pb-2 text-[12.5px]">
+            <ul className="scroll-thin flex-1 space-y-1 overflow-y-auto px-3 pb-3 text-[12.5px]">
               {objs.map((o) => (
                 <li key={o.name}>
-                  <button onClick={() => pick(o.name)} className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start hover:bg-hover ${data?.table === o.name ? "bg-active font-medium" : ""}`}>
+                  <button onClick={() => pick(o.name)} className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-start hover:bg-hover ${data?.table === o.name ? "bg-accent-soft font-medium text-accent" : ""}`}>
                     {o.kind === "view" ? <Eye size={13} className="shrink-0 text-violet-500" /> : <Table2 size={13} className="shrink-0 text-accent" />}
                     <span className="min-w-0 flex-1 truncate font-mono">{o.name}</span>
                     <span className="text-[11px] text-subtle">{o.rows ?? "–"}</span>
@@ -231,14 +255,21 @@ export default function SqliteEditor() {
                 </li>
               ))}
             </ul>
+            <div className="border-t border-line p-3"><Button className="w-full" onClick={() => structure.setOpen({ table: "new" })}><Plus size={14} />{t("sq_new_table")}</Button></div>
           </aside>
 
           {/* main */}
           <div className="flex min-w-0 flex-1 flex-col">
-            <div className="flex items-center gap-1 border-b border-line px-3 pt-2">
+            {/* phone: the tables as one menu, the whole width for the table itself */}
+            <div className="flex items-center gap-2 px-4 pt-3 sm:hidden">
+              <Select className="min-w-0 flex-1" mono ariaLabel={t("sq_tables")} value={data?.table || ""} onChange={pick}
+                options={objs.map((o) => ({ value: o.name, label: o.name, hint: String(o.rows ?? "") }))} />
+              <Button onClick={() => structure.setOpen({ table: "new" })} title={t("sq_new_table")} aria-label={t("sq_new_table")}><Plus size={14} /></Button>
+            </div>
+            <div role="tablist" className="flex items-center gap-1 border-b border-line px-4 pt-2">
               {["data", "structure", "sql"].map((k) => (
-                <button key={k} onClick={() => setTab(k)}
-                  className={`rounded-t-lg border-b-2 px-3 py-1.5 text-[12.5px] ${tab === k ? "border-accent font-medium text-fg" : "border-transparent text-muted hover:text-fg"}`}>
+                <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+                  className={`rounded-t-lg border-b-2 px-3.5 py-2 text-[12.5px] ${tab === k ? "border-accent font-medium text-fg" : "border-transparent text-muted hover:text-fg"}`}>
                   {t(`sq_${k}`)}
                 </button>
               ))}
@@ -246,22 +277,22 @@ export default function SqliteEditor() {
               {data && !editable && data.kind === "table" && <span className="ms-auto text-[11.5px] text-subtle">{t("sq_readonly")}</span>}
             </div>
 
-            {err && <div className="mx-3 mt-2 rounded-lg bg-red-500/10 px-3 py-2 font-mono text-[12px] text-red-600">{err}</div>}
+            <ErrorBox error={err} className="mx-4 mt-3" />
 
             {tab === "data" && (
               <>
-                <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-                  <div className="flex min-w-[200px] flex-1 items-center gap-1.5 rounded-lg border border-line px-2 py-1">
+                <div className="flex flex-wrap items-center gap-2.5 px-4 py-3">
+                  <div className="flex h-9 min-w-[200px] flex-1 items-center gap-2 rounded-xl border border-line px-3">
                     <Search size={13} className="text-subtle" />
                     <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("sq_search")} className="min-w-0 flex-1 bg-transparent text-[12.5px] outline-none" />
                   </div>
                   {editable && (
-                    <button onClick={() => setAdding(adding ? null : {})} className="flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1 text-[12.5px] font-medium text-accent-fg hover:opacity-90">
+                    <button onClick={() => setAdding(adding ? null : {})} className="flex h-9 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-[12.5px] font-medium text-accent-fg hover:opacity-90">
                       <Plus size={14} /> {t("sq_add_row")}
                     </button>
                   )}
                   {editable && sel.size > 0 && (
-                    <button onClick={del} className="flex items-center gap-1 rounded-lg border border-red-500/40 px-2.5 py-1 text-[12.5px] text-red-600 hover:bg-red-500/10">
+                    <button onClick={del} className="flex h-9 items-center gap-1.5 rounded-xl border border-danger/40 px-3.5 text-[12.5px] text-danger hover:bg-danger/10">
                       <Trash2 size={13} /> {t("sq_delete_rows", { n: sel.size })}
                     </button>
                   )}
@@ -272,19 +303,19 @@ export default function SqliteEditor() {
                   </div>
                 </div>
                 {adding && (
-                  <div className="mx-3 mb-2 rounded-xl border border-accent/40 bg-accent/5 p-3">
-                    <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2">
+                  <div className="mx-4 mb-3 rounded-2xl border border-accent/40 bg-accent/5 p-4">
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
                       {inputCols.map((c) => (
                         <label key={c.name} className="text-[11.5px]">
-                          <span className="mb-0.5 flex items-center gap-1 font-mono text-muted">{c.name}<span className="text-subtle">{c.type.toLowerCase()}</span>{c.notnull && c.default === null && <span className="text-red-500">*</span>}</span>
+                          <span className="mb-1.5 flex items-center gap-1.5 font-mono text-muted">{c.name}<span className="text-subtle">{c.type.toLowerCase()}</span>{c.notnull && c.default === null && <span className="text-red-500">*</span>}</span>
                           <input value={adding[c.name] ?? ""} onChange={(e) => setAdding({ ...adding, [c.name]: e.target.value })}
                             placeholder={c.default !== null && c.default !== undefined ? String(c.default) : ""}
                             onKeyDown={(e) => e.key === "Enter" && insert()}
-                            className="w-full rounded-md border border-line bg-panel px-2 py-1 font-mono text-[12px] outline-none focus:border-accent" />
+                            className="w-full rounded-xl border border-line bg-panel px-3 py-2 font-mono text-[12px] outline-none focus:border-accent" />
                         </label>
                       ))}
                     </div>
-                    <div className="mt-2 flex justify-end gap-2">
+                    <div className="mt-3.5 flex justify-end gap-2">
                       <button onClick={() => setAdding(null)} className="rounded-lg px-3 py-1 text-[12.5px] text-muted hover:bg-hover">{t("sq_cancel")}</button>
                       <button onClick={insert} className="rounded-lg bg-accent px-3 py-1 text-[12.5px] font-medium text-accent-fg">{t("sq_save")}</button>
                     </div>
@@ -296,41 +327,14 @@ export default function SqliteEditor() {
                       onEdit={onEdit} editable={editable} flash={flash} hideFirst />
                   ) : <p className="p-4 text-[13px] text-muted">{data ? t("factory_db_empty") : "…"}</p>}
                 </div>
-                {editable && <div className="border-t border-line px-3 py-1.5 text-[11px] text-subtle">{t("sq_edit_hint")}</div>}
+                {editable && <div className="border-t border-line px-4 py-2.5 text-[11.5px] text-subtle">{t("sq_edit_hint")}</div>}
               </>
             )}
 
-            {tab === "structure" && data?.cols && (
-              <div className="scroll-thin min-h-0 flex-1 space-y-4 overflow-auto p-3">
-                <table className="min-w-full border-separate border-spacing-0 text-[12.5px]">
-                  <thead><tr className="text-start text-muted">
-                    {["sq_column", "sq_type", "PK", "NOT NULL", "sq_default"].map((h) => <th key={h} className="border-b border-line px-2 py-1.5 text-start font-medium">{h.startsWith("sq_") ? t(h) : h}</th>)}
-                  </tr></thead>
-                  <tbody>{data.cols.map((c) => (
-                    <tr key={c.name} className="font-mono">
-                      <td className="border-b border-line/60 px-2 py-1">{c.pk ? <KeyRound size={11} className="me-1 inline text-amber-500" /> : null}{c.name}</td>
-                      <td className="border-b border-line/60 px-2 py-1 text-sky-600 dark:text-sky-400">{c.type}</td>
-                      <td className="border-b border-line/60 px-2 py-1">{c.pk ? "✓" : ""}</td>
-                      <td className="border-b border-line/60 px-2 py-1">{c.notnull ? "✓" : ""}</td>
-                      <td className="border-b border-line/60 px-2 py-1 text-muted">{c.default ?? ""}</td>
-                    </tr>
-                  ))}</tbody>
-                </table>
-                {data.indexes?.length > 0 && (
-                  <div>
-                    <div className="mb-1 text-[12px] font-semibold">{t("sq_indexes")}</div>
-                    {data.indexes.map((i) => <div key={i.name} className="font-mono text-[12px] text-muted">{i.unique ? "UNIQUE " : ""}{i.name} ({i.columns.join(", ")})</div>)}
-                  </div>
-                )}
-                {data.foreign_keys?.length > 0 && (
-                  <div className="font-mono text-[12px] text-muted">{data.foreign_keys.map((f, i) => <div key={i}>{f.column} → {f.table}.{f.to}</div>)}</div>
-                )}
-                <pre className="whitespace-pre-wrap rounded-xl bg-elev p-3 font-mono text-[12px]">{data.sql}</pre>
-              </div>
-            )}
+            {tab === "structure" && data?.cols && <SqliteStructure data={data} s={structure} />}
 
             {tab === "sql" && (
-              <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
+              <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
                 <textarea value={sql} onChange={(e) => setSql(e.target.value)} spellCheck={false}
                   onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); } }}
                   placeholder={`SELECT * FROM ${data?.table || "table"} LIMIT 50;`}
@@ -342,7 +346,7 @@ export default function SqliteEditor() {
                   <span className="text-[11px] text-subtle">Ctrl+Enter</span>
                   {res && !res.error && <span className="ms-auto text-[12px] text-muted">{res.columns ? t("sq_rows_found", { n: res.rows.length + (res.more ? "+" : "") }) : t("sq_rows_changed", { n: res.changed })} · {res.ms} ms</span>}
                 </div>
-                {res?.error && <div className="rounded-lg bg-red-500/10 px-3 py-2 font-mono text-[12px] text-red-600">{res.error}</div>}
+                <ErrorBox error={res?.error} />
                 {res?.columns && (
                   <div className="scroll-thin min-h-0 flex-1 overflow-auto rounded-xl border border-line">
                     <Grid columns={res.columns} rows={res.rows} sel={new Set()} setSel={() => {}} editable={false} onEdit={() => {}} />
@@ -353,6 +357,7 @@ export default function SqliteEditor() {
           </div>
         </div>
       </div>
+      {structure.open && data && <div onClick={(e) => e.stopPropagation()}><StructureEditor key={JSON.stringify(structure.open)} kind={structure.open} data={data} change={structure.change} onClose={() => structure.setOpen(null)} /></div>}
     </div>
   );
 }

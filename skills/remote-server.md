@@ -21,8 +21,8 @@ title_zh: 远程服务器(SSH / SFTP / FTP)
 description_zh: 连接用户提供的服务器,查找和读取文件,运行并测试命令,通过 SSH、SFTP 或 FTP 上传和下载文件。
 ---
 Work on the server the user named, with the host, port, user and key or password the user gave. Never store
-credentials in files of the project: pass them through environment variables of one `run` call
-(`env` field or os.environ in the script) and never print them.
+credentials in files of the project: the one-off script that needs them goes into the task's temp folder (`AIIQ_TASK_TEMP`),
+which is emptied when the task ends. Values the user keeps for this project in the Environment panel are there as environment variables. Never print them.
 
 This chat may already work on that server (the place for commands chosen under the message box; the system prompt then says so):
 then `run`, `read_file` and `edit_file` act there and you connect to nothing. If the user will work on it for longer, say

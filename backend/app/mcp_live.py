@@ -127,9 +127,9 @@ SIGN = {**dict.fromkeys(("web_search", "research", "fetch_url", "places", "googl
         **dict.fromkeys(("make_doc", "read_document", "doc_template"), "doc"), "send_file": "send",
         **dict.fromkeys(("run", "start", "stop", "process", "wsl_env", "mobile_env"), "run"),
         **dict.fromkeys(("ask_model", "ask_models", "team", "external_agent", "list_models", "model_performance",
-                         "team_message", "team_tasks"), "model"),
+                         "team_message", "team_return", "team_tasks"), "model"),
         **dict.fromkeys(("generate_image", "generate_video", "edit_video", "animate_image", "stock_photo", "render_diagram",
-                         "inspect_media", "text_to_speech", "speech_to_text"), "media"), "web_screenshot": "browser",
+                         "inspect_media", "text_to_speech", "speech_to_text"), "media"), **dict.fromkeys(("web_screenshot", "look_over"), "browser"),
         **dict.fromkeys(("software_info", "hardware_info", "system_info", "mobile_info", "health_check", "app_settings"), "info")}
 
 
@@ -149,6 +149,21 @@ def target(name: str, args: dict, used: str = "") -> str:
     return " ".join(v.split())[:120]
 
 
+_told: dict[str, float] = {}  # session -> when its last "working" event went out
+
+
+def tell(session: str, now: bool = False) -> None:
+    """The office hears that this conversation moved (2026-12-24, finding 466). It reads the steps itself: nothing of them
+    goes into the event."""
+    if not now and time.time() - _told.get(session, 0) < 0.25:
+        return
+    _told[session] = time.time()
+    if len(_told) > 200:
+        _told.pop(next(iter(_told)))
+    from .events import bus
+    bus.publish("mcp", "changed", {"session": session})
+
+
 def begin(tool: str, what: str, folder: str, session: str, client: str) -> dict:
     row = {"id": secrets.token_hex(6), "tool": tool, "what": what, "folder": folder, "session": session, "client": client,
            "at": time.time(), "ms": None, "ok": None, "files": [], "sub": [], "web": {}, "who": {}, "talk": [], "jobs": []}
@@ -156,6 +171,7 @@ def begin(tool: str, what: str, folder: str, session: str, client: str) -> dict:
     if "/" in folder:
         moved(session, folder)
     _keep()
+    tell(session, True)
     return row
 
 
@@ -165,6 +181,7 @@ def end(row: dict, ok: bool, what: str = "", files: list[Path] | None = None) ->
     if v and v.get("own") and not v.get("done") and row["tool"] in LAST and not working(row["session"]):
         v["done"] = time.time()  # the card that came with the call ends with it, whatever the program says or forgets
     _keep()
+    tell(row["session"], True)
 
 
 CLI_LINES = {"$": "run", "~": "edit_file", "search:": "web_search"}  # how the agents' adapters write their steps

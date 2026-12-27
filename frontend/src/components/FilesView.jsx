@@ -1,3 +1,4 @@
+import { Paged } from "./Pager";
 import { thumbProps } from "../lib/thumb";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -310,6 +311,8 @@ export default function FilesView() {
     const parts = path.split("/").filter(Boolean);
     setOpen((o) => new Set([...o, "", ...parts.map((_, i) => parts.slice(0, i + 1).join("/"))]));
   }, []);
+  const filesGo = useStore((x) => x.filesGo); // a folder link of an answer (finding 1420): after the scope's reset above
+  useEffect(() => { if (filesGo != null) { go(filesGo); useStore.setState({ filesGo: null }); } }, [filesGo, scopeKey, go]);
 
   useEffect(() => { // the tree's open folders above this one (a jump into a deep folder never listed them)
     if (cwd) open.forEach((p) => { if (!kids[p]) list(p).then((r) => setKids((k) => ({ ...k, [p]: r.items.filter((i) => i.dir) }))).catch(() => {}); });
@@ -503,7 +506,7 @@ export default function FilesView() {
                       <button key={k} onClick={() => st.setPref("filesSort", k)} className={`${c} text-start hover:text-fg ${c.includes("text-end") ? "!text-end" : ""} ${sort === k ? "font-semibold text-fg" : ""}`}>{t(k)}{sort === k && <ArrowDown size={11} className={`ms-1 inline ${k === "name" || k === "type" ? "rotate-180" : ""}`} />}</button>))}
                     <span className="w-7" />
                   </div>
-                  {items.map((it) => (
+                  <Paged items={items} size={60} reset={`${cwd}|${q}|${cat}`}>{(it) => (
                     <div key={it.path} onClick={(e) => tap(e, it)} onDoubleClick={(e) => { e.stopPropagation(); if (!marks.size) launch(it); }} onContextMenu={(e) => ctx(e, it)} {...hold(it)}
                       className={`group flex min-h-14 cursor-pointer select-none items-center gap-3 border-b border-line/60 px-4 py-1.5 [-webkit-touch-callout:none] md:min-h-0 ${marks.has(it.path) || sel?.path === it.path ? "bg-accent-soft" : "hover:bg-hover"}`}>
                       <span className={marks.size ? "block" : "hidden @md:block @md:opacity-0 @md:group-hover:opacity-100 [@media(hover:none)]:@md:opacity-100"}><Check on={marks.has(it.path)} label={t("select")} onClick={() => mark(it)} /></span>
@@ -523,13 +526,13 @@ export default function FilesView() {
                       <span className="hidden w-36 whitespace-nowrap ps-3 text-xs tabular-nums text-muted @2xl:block">{fmtDate(it.mtime)}</span>
                       <More onClick={(e) => ctx(e, it)} />
                     </div>
-                  ))}
+                  )}</Paged>
                   <div className="px-4 py-3 text-[12px] text-subtle">{t("files_summary", { d: nDirs, f: data.items.length - nDirs })}</div>
                 </div>
               )}
               {items.length > 0 && view === "grid" && (
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2 p-3 pb-20 @md:grid-cols-[repeat(auto-fill,minmax(140px,1fr))]">
-                  {items.map((it) => (
+                  <Paged items={items} size={60} reset={`${cwd}|${q}|${cat}`}>{(it) => (
                     <div key={it.path} role="button" tabIndex={0} onClick={(e) => tap(e, it)} onKeyDown={(e) => e.key === "Enter" && tap(e, it)} onDoubleClick={(e) => { e.stopPropagation(); if (!marks.size) launch(it); }} onContextMenu={(e) => ctx(e, it)} {...hold(it)}
                       className={`group relative flex cursor-pointer select-none flex-col gap-2 rounded-2xl border p-2 [-webkit-touch-callout:none] ${marks.has(it.path) || sel?.path === it.path ? "border-accent bg-accent-soft" : "border-line hover:bg-hover"}`}>
                       <div className="grid aspect-[4/3] w-full place-items-center overflow-hidden rounded-xl bg-hover">
@@ -541,7 +544,7 @@ export default function FilesView() {
                       <span className={`absolute start-3 top-3 ${marks.size ? "" : "hidden group-hover:block [@media(hover:none)]:!hidden"}`}><Check on={marks.has(it.path)} label={t("select")} onClick={() => mark(it)} /></span>
                       <span className="absolute end-2 top-2 rounded-lg bg-elev/80 backdrop-blur"><More onClick={(e) => ctx(e, it)} /></span>
                     </div>
-                  ))}
+                  )}</Paged>
                 </div>
               )}
             </>}
@@ -619,13 +622,13 @@ export default function FilesView() {
         <Modal title={t("history")} onClose={() => setHist(null)}>
           {hist.length === 0 && <div className="py-6 text-center text-[13px] text-subtle">{t("no_history")}</div>}
           <div className="space-y-1.5">
-            {hist.map((h) => (
+            <Paged items={hist} size={8}>{(h) => (
               <div key={h.sha} className="flex items-center gap-3 rounded-xl border border-line px-3 py-2 text-xs">
                 <span className="hidden font-mono text-muted sm:inline">{h.sha}</span>
                 <span className="min-w-0 flex-1"><span className="block truncate">{h.message}</span><span className="block text-subtle">{fmtDate(+h.ts)}</span></span>
                 <button onClick={() => rollback(h.sha)} className="rounded-lg px-2 py-1.5 font-medium text-accent hover:bg-hover">{t("rollback")}</button>
               </div>
-            ))}
+            )}</Paged>
           </div>
         </Modal>
       )}

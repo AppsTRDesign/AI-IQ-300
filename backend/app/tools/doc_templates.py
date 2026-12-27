@@ -6,6 +6,7 @@ A template id doubles as a make_doc theme: register() puts its colours into docs
 XLSX all use them) and its extra CSS into docs_gen.TEMPLATE_CSS (PDF / HTML type and cover)."""
 from __future__ import annotations
 
+from ..i18n import say
 import html
 import json
 import re
@@ -16,185 +17,83 @@ from ..config import DATA_DIR
 USER_DIR = DATA_DIR / "doc_templates"
 KINDS = ("pdf", "docx", "xlsx", "pptx")
 
-# id, kinds, colours (accent, dark, tint), font (sans | serif), cover (band | hero | minimal | dark), names, outline
+# id, kinds, colours (accent, dark, tint), font (sans | serif), cover (band | hero | minimal | dark); the name, description
+# and outline of each are in languages/<lang>.json (doc_tpl_<id>_name / _desc / _outline)
 BUILTIN: list[dict] = [
     {"id": "design_report", "kinds": ["pdf", "docx"], "colors": ["#2F5D50", "#1B332C", "#EEF3F0"], "font": "serif",
-     "cover": "photo", "name": {"tr": "Tasarım Raporu", "en": "Design Report"},
-     "desc": {"tr": "Fotoğraflı kapak, bulgular ve öneriler", "en": "Photo cover, findings and recommendations"},
-     "outline": {"tr": ["Özet", "Bağlam ve hedefler", "Araştırma bulguları", "Tasarım önerileri", "Sonraki adımlar"],
-                 "en": ["Summary", "Context and goals", "Research findings", "Design recommendations", "Next steps"]}},
+     "cover": "photo"},
     {"id": "experiment_analysis", "kinds": ["pdf", "docx"], "colors": ["#1E6B3A", "#0F3D21", "#EEF6F0"], "font": "serif",
-     "cover": "minimal", "name": {"tr": "Deney Analizi", "en": "Experiment Analysis"},
-     "desc": {"tr": "Hipotez, yöntem, sonuçlar ve istatistik", "en": "Hypothesis, method, results and statistics"},
-     "outline": {"tr": ["Hipotez", "Yöntem", "Sonuçlar", "İstatistiksel anlamlılık", "Karar"],
-                 "en": ["Hypothesis", "Method", "Results", "Statistical significance", "Decision"]}},
+     "cover": "minimal"},
     {"id": "investment_memo", "kinds": ["pdf", "docx"], "colors": ["#111827", "#000000", "#F3F4F6"], "font": "sans",
-     "cover": "band", "name": {"tr": "Yatırım Komitesi Notu", "en": "Investment Committee Memo"},
-     "desc": {"tr": "Kısa karar notu: tez, riskler, öneri", "en": "A short decision memo: thesis, risks, recommendation"},
-     "outline": {"tr": ["Öneri", "Yatırım tezi", "Finansal özet", "Riskler ve azaltma", "Karar"],
-                 "en": ["Recommendation", "Investment thesis", "Financial summary", "Risks and mitigation", "Decision"]}},
+     "cover": "band"},
     {"id": "project_proposal", "kinds": ["pdf", "docx"], "colors": ["#2563EB", "#1E3A8A", "#EFF4FF"], "font": "sans",
-     "cover": "hero", "name": {"tr": "Proje Teklifi", "en": "Project Proposal"},
-     "desc": {"tr": "Kapsam, takvim, bütçe ve ekip", "en": "Scope, timeline, budget and team"},
-     "outline": {"tr": ["Problem", "Önerilen çözüm", "Kapsam", "Takvim", "Bütçe", "Ekip"],
-                 "en": ["Problem", "Proposed solution", "Scope", "Timeline", "Budget", "Team"]}},
+     "cover": "hero"},
     {"id": "meeting_notes", "kinds": ["pdf", "docx"], "colors": ["#7C3AED", "#4C1D95", "#F5F3FF"], "font": "sans",
-     "cover": "minimal", "name": {"tr": "Toplantı Notları", "en": "Meeting Notes"},
-     "desc": {"tr": "Katılımcılar, kararlar, aksiyonlar", "en": "Attendees, decisions, action items"},
-     "outline": {"tr": ["Katılımcılar", "Gündem", "Kararlar", "Aksiyonlar (kim, ne, ne zaman)"],
-                 "en": ["Attendees", "Agenda", "Decisions", "Action items (who, what, when)"]}},
+     "cover": "minimal"},
     {"id": "resume", "kinds": ["pdf", "docx"], "colors": ["#0D9488", "#134E4A", "#F0FDFA"], "font": "sans",
-     "cover": "band", "name": {"tr": "Özgeçmiş", "en": "Résumé"},
-     "desc": {"tr": "Tek sayfa, net ve taranabilir", "en": "One page, clear and scannable"},
-     "outline": {"tr": ["Profil", "Deneyim", "Eğitim", "Yetenekler", "Projeler"],
-                 "en": ["Profile", "Experience", "Education", "Skills", "Projects"]}},
+     "cover": "band"},
     {"id": "analytics_dashboard", "kinds": ["xlsx"], "colors": ["#0EA5E9", "#0B1220", "#E0F2FE"], "font": "sans",
-     "cover": "dark", "name": {"tr": "Analitik Panosu", "en": "Analytics Dashboard"},
-     "desc": {"tr": "KPI satırı, aylık trend, kanal kırılımı", "en": "KPI row, monthly trend, channel breakdown"},
-     "outline": {"tr": ["Özet (KPI'lar)", "Aylık trend", "Kanallar", "Ham veri"],
-                 "en": ["Summary (KPIs)", "Monthly trend", "Channels", "Raw data"]}},
+     "cover": "dark"},
     {"id": "financial_budget", "kinds": ["xlsx"], "colors": ["#1F4E79", "#0F2A44", "#EEF3F8"], "font": "sans",
-     "cover": "band", "name": {"tr": "Finansal Bütçe", "en": "Financial Budget"},
-     "desc": {"tr": "Gelir, gider, tahmin ve sapma", "en": "Revenue, costs, forecast and variance"},
-     "outline": {"tr": ["Özet", "Aylık bütçe", "Gerçekleşen ve sapma", "Varsayımlar"],
-                 "en": ["Summary", "Monthly budget", "Actual vs variance", "Assumptions"]}},
+     "cover": "band"},
     {"id": "operating_calendar", "kinds": ["xlsx"], "colors": ["#EA580C", "#7C2D12", "#FFF7ED"], "font": "sans",
-     "cover": "band", "name": {"tr": "Çalışma Takvimi", "en": "Operating Calendar"},
-     "desc": {"tr": "Ay ay takvim, etkinlik ve sorumlular", "en": "Month-by-month calendar, events and owners"},
-     "outline": {"tr": ["Yıllık görünüm", "Ocak – Aralık", "Etkinlik listesi"],
-                 "en": ["Year view", "January – December", "Event list"]}},
+     "cover": "band"},
     {"id": "project_tracker", "kinds": ["xlsx"], "colors": ["#059669", "#064E3B", "#ECFDF5"], "font": "sans",
-     "cover": "band", "name": {"tr": "Proje Takibi", "en": "Project Tracker"},
-     "desc": {"tr": "Görevler, sorumlu, durum, tarih", "en": "Tasks, owner, status, dates"},
-     "outline": {"tr": ["Görevler", "Kilometre taşları", "Riskler"], "en": ["Tasks", "Milestones", "Risks"]}},
+     "cover": "band"},
     {"id": "business_review", "kinds": ["pptx"], "colors": ["#3B5BDB", "#1E2A5A", "#EEF2FF"], "font": "sans",
-     "cover": "minimal", "name": {"tr": "İş Değerlendirmesi", "en": "Business Review"},
-     "desc": {"tr": "Çeyrek sonuçları, öne çıkanlar, plan", "en": "Quarter results, highlights, plan"},
-     "outline": {"tr": ["Başlık", "Öne çıkanlar", "Metrikler", "Riskler", "Sonraki çeyrek"],
-                 "en": ["Title", "Highlights", "Metrics", "Risks", "Next quarter"]}},
+     "cover": "minimal"},
     {"id": "market_trends", "kinds": ["pptx"], "colors": ["#EF4444", "#0A0A0A", "#FEF2F2"], "font": "sans",
-     "cover": "dark", "name": {"tr": "Pazar Trendleri Raporu", "en": "Market Trends Report"},
-     "desc": {"tr": "Koyu tema, trendler ve fırsatlar", "en": "Dark theme, trends and opportunities"},
-     "outline": {"tr": ["Başlık", "Pazar büyüklüğü", "Ana trendler", "Rakipler", "Fırsatlar"],
-                 "en": ["Title", "Market size", "Key trends", "Competitors", "Opportunities"]}},
+     "cover": "dark"},
     {"id": "operating_review", "kinds": ["pptx"], "colors": ["#2563EB", "#0B1F4B", "#EFF4FF"], "font": "sans",
-     "cover": "dark", "name": {"tr": "Haftalık Operasyon", "en": "Weekly Operating Review"},
-     "desc": {"tr": "Haftalık metrik, olay ve aksiyon", "en": "Weekly metrics, incidents and actions"},
-     "outline": {"tr": ["Başlık", "Bu hafta", "Metrikler", "Olaylar", "Aksiyonlar"],
-                 "en": ["Title", "This week", "Metrics", "Incidents", "Actions"]}},
+     "cover": "dark"},
     {"id": "pitch_deck", "kinds": ["pptx"], "colors": ["#7C3AED", "#2E1065", "#F5F3FF"], "font": "sans",
-     "cover": "hero", "name": {"tr": "Yatırımcı Sunumu", "en": "Pitch Deck"},
-     "desc": {"tr": "Problem, çözüm, pazar, ekip, talep", "en": "Problem, solution, market, team, ask"},
-     "outline": {"tr": ["Başlık", "Problem", "Çözüm", "Pazar", "İş modeli", "Ekip", "Yatırım talebi"],
-                 "en": ["Title", "Problem", "Solution", "Market", "Business model", "Team", "The ask"]}},
+     "cover": "hero"},
     # ---- added 2026-11-21: more looks (split / editorial / corner covers, numbered / caps headings, line tables)
     {"id": "annual_report", "kinds": ["pdf", "docx"], "colors": ["#B08D57", "#14213D", "#F7F3EC"], "font": "serif",
-     "cover": "editorial", "h2": "number", "table": "lines", "name": {"tr": "Faaliyet Raporu", "en": "Annual Report"},
-     "desc": {"tr": "Yıllık sonuçlar, yönetim mesajı, hedefler", "en": "Year results, management letter, goals"},
-     "outline": {"tr": ["Yönetim mesajı", "Yılın öne çıkanları", "Finansal sonuçlar", "Operasyonlar", "Sürdürülebilirlik", "Gelecek yıl hedefleri"],
-                 "en": ["Letter from management", "Highlights of the year", "Financial results", "Operations", "Sustainability", "Goals for next year"]}},
+     "cover": "editorial", "h2": "number", "table": "lines"},
     {"id": "case_study", "kinds": ["pdf", "docx"], "colors": ["#0F766E", "#042F2E", "#E6F4F2"], "font": "sans",
-     "cover": "split", "h2": "caps", "name": {"tr": "Vaka Çalışması", "en": "Case Study"},
-     "desc": {"tr": "Müşteri, sorun, çözüm, ölçülen sonuç", "en": "Client, challenge, solution, measured result"},
-     "outline": {"tr": ["Müşteri", "Sorun", "Çözüm", "Uygulama", "Sonuçlar (rakamlarla)", "Müşteri görüşü"],
-                 "en": ["Client", "Challenge", "Solution", "Implementation", "Results (in numbers)", "Client quote"]}},
+     "cover": "split", "h2": "caps"},
     {"id": "white_paper", "kinds": ["pdf", "docx"], "colors": ["#334155", "#0F172A", "#F1F5F9"], "font": "serif",
-     "cover": "editorial", "h2": "number", "table": "lines", "name": {"tr": "Teknik Makale (White Paper)", "en": "White Paper"},
-     "desc": {"tr": "Derin konu analizi, kaynaklı ve numaralı bölümler", "en": "In-depth topic analysis with sources and numbered sections"},
-     "outline": {"tr": ["Yönetici özeti", "Giriş", "Sorunun tanımı", "Analiz", "Önerilen yaklaşım", "Sonuç", "Kaynaklar"],
-                 "en": ["Executive summary", "Introduction", "Problem statement", "Analysis", "Proposed approach", "Conclusion", "References"]}},
+     "cover": "editorial", "h2": "number", "table": "lines"},
     {"id": "price_quote", "kinds": ["pdf", "docx"], "colors": ["#2563EB", "#0F172A", "#EFF6FF"], "font": "sans",
-     "cover": "corner", "h2": "underline", "table": "soft", "name": {"tr": "Fiyat Teklifi", "en": "Price Quote"},
-     "desc": {"tr": "Kalemler, birim fiyat, toplam, koşullar", "en": "Line items, unit prices, total, terms"},
-     "outline": {"tr": ["Teklif bilgileri", "Kapsam", "Fiyat tablosu", "Ödeme ve teslim koşulları", "Geçerlilik ve onay"],
-                 "en": ["Quote details", "Scope", "Price table", "Payment and delivery terms", "Validity and approval"]}},
+     "cover": "corner", "h2": "underline", "table": "soft"},
     {"id": "product_brochure", "kinds": ["pdf", "docx"], "colors": ["#EA580C", "#431407", "#FFF4EC"], "font": "sans",
-     "cover": "photo", "h2": "caps", "name": {"tr": "Ürün Broşürü", "en": "Product Brochure"},
-     "desc": {"tr": "Görsel ağırlıklı ürün tanıtımı ve özellikler", "en": "Image-led product overview and features"},
-     "outline": {"tr": ["Ürün", "Öne çıkan özellikler", "Teknik özellikler", "Kullanım alanları", "Fiyat ve iletişim"],
-                 "en": ["Product", "Key features", "Specifications", "Use cases", "Pricing and contact"]}},
+     "cover": "photo", "h2": "caps"},
     {"id": "research_paper", "kinds": ["pdf", "docx"], "colors": ["#1D4ED8", "#111827", "#F3F4F6"], "font": "serif",
-     "cover": "minimal", "h2": "number", "table": "lines", "name": {"tr": "Akademik Makale", "en": "Research Paper"},
-     "desc": {"tr": "Öz, yöntem, bulgular, tartışma, kaynakça", "en": "Abstract, method, findings, discussion, references"},
-     "outline": {"tr": ["Öz", "Giriş", "Literatür", "Yöntem", "Bulgular", "Tartışma", "Sonuç", "Kaynakça"],
-                 "en": ["Abstract", "Introduction", "Literature", "Method", "Findings", "Discussion", "Conclusion", "References"]}},
+     "cover": "minimal", "h2": "number", "table": "lines"},
     {"id": "sop_manual", "kinds": ["pdf", "docx"], "colors": ["#16A34A", "#14532D", "#F0FDF4"], "font": "sans",
-     "cover": "band", "h2": "number", "table": "soft", "name": {"tr": "Prosedür (SOP)", "en": "Standard Procedure (SOP)"},
-     "desc": {"tr": "Amaç, kapsam, sorumlular, adım adım işlem", "en": "Purpose, scope, owners, step-by-step process"},
-     "outline": {"tr": ["Amaç", "Kapsam", "Sorumluluklar", "Gerekenler", "Adım adım işlem", "Kontrol listesi", "Revizyon geçmişi"],
-                 "en": ["Purpose", "Scope", "Responsibilities", "Prerequisites", "Step-by-step procedure", "Checklist", "Revision history"]}},
+     "cover": "band", "h2": "number", "table": "soft"},
     {"id": "newsletter", "kinds": ["pdf", "docx"], "colors": ["#DB2777", "#500724", "#FDF2F8"], "font": "sans",
-     "cover": "hero", "h2": "caps", "name": {"tr": "Bülten", "en": "Newsletter"},
-     "desc": {"tr": "Haberler, duyurular, etkinlikler", "en": "News, announcements, events"},
-     "outline": {"tr": ["Bu sayıda", "Öne çıkan haber", "Duyurular", "Etkinlik takvimi", "İletişim"],
-                 "en": ["In this issue", "Top story", "Announcements", "Upcoming events", "Contact"]}},
+     "cover": "hero", "h2": "caps"},
     {"id": "technical_spec", "kinds": ["pdf", "docx"], "colors": ["#0891B2", "#0C1E2C", "#ECFEFF"], "font": "sans",
-     "cover": "dark", "h2": "number", "table": "lines", "name": {"tr": "Teknik Şartname", "en": "Technical Specification"},
-     "desc": {"tr": "Gereksinimler, mimari, arayüzler, test", "en": "Requirements, architecture, interfaces, testing"},
-     "outline": {"tr": ["Genel bakış", "Gereksinimler", "Mimari", "Veri modeli", "API / arayüzler", "Güvenlik", "Test planı"],
-                 "en": ["Overview", "Requirements", "Architecture", "Data model", "API / interfaces", "Security", "Test plan"]}},
+     "cover": "dark", "h2": "number", "table": "lines"},
     {"id": "marketing_plan", "kinds": ["pdf", "docx", "pptx"], "colors": ["#9333EA", "#3B0764", "#FAF5FF"], "font": "sans",
-     "cover": "split", "h2": "bar", "name": {"tr": "Pazarlama Planı", "en": "Marketing Plan"},
-     "desc": {"tr": "Hedef kitle, kanallar, bütçe, takvim, KPI", "en": "Audience, channels, budget, timeline, KPIs"},
-     "outline": {"tr": ["Hedefler", "Hedef kitle", "Konumlandırma", "Kanallar ve taktikler", "Bütçe", "Takvim", "Başarı ölçütleri"],
-                 "en": ["Goals", "Target audience", "Positioning", "Channels and tactics", "Budget", "Timeline", "KPIs"]}},
+     "cover": "split", "h2": "bar"},
     {"id": "business_plan", "kinds": ["pdf", "docx"], "colors": ["#0B5CAD", "#06223F", "#EAF2FB"], "font": "serif",
-     "cover": "corner", "h2": "number", "table": "soft", "name": {"tr": "İş Planı", "en": "Business Plan"},
-     "desc": {"tr": "Fikir, pazar, rekabet, gelir modeli, finansal tahmin", "en": "Idea, market, competition, revenue model, forecast"},
-     "outline": {"tr": ["Yönetici özeti", "Şirket", "Pazar analizi", "Rekabet", "Ürün / hizmet", "Pazarlama", "Operasyon", "Finansal tahmin"],
-                 "en": ["Executive summary", "Company", "Market analysis", "Competition", "Product / service", "Marketing", "Operations", "Financial forecast"]}},
+     "cover": "corner", "h2": "number", "table": "soft"},
     {"id": "cover_letter", "kinds": ["pdf", "docx"], "colors": ["#475569", "#1E293B", "#F8FAFC"], "font": "serif",
-     "cover": "minimal", "h2": "underline", "name": {"tr": "Resmi Yazı / Ön Yazı", "en": "Formal Letter"},
-     "desc": {"tr": "Tarih, alıcı, konu, gövde, imza", "en": "Date, recipient, subject, body, signature"},
-     "outline": {"tr": ["Alıcı", "Konu", "Giriş", "Gövde", "Kapanış ve imza"],
-                 "en": ["Recipient", "Subject", "Opening", "Body", "Closing and signature"]}},
+     "cover": "minimal", "h2": "underline"},
     {"id": "sales_pipeline", "kinds": ["xlsx"], "colors": ["#4F46E5", "#1E1B4B", "#EEF2FF"], "font": "sans",
-     "cover": "band", "name": {"tr": "Satış Hunisi", "en": "Sales Pipeline"},
-     "desc": {"tr": "Fırsatlar, aşama, olasılık, beklenen gelir", "en": "Deals, stage, probability, expected revenue"},
-     "outline": {"tr": ["Özet", "Fırsatlar", "Aşamalara göre", "Satış temsilcisine göre"],
-                 "en": ["Summary", "Deals", "By stage", "By sales rep"]}},
+     "cover": "band"},
     {"id": "inventory", "kinds": ["xlsx"], "colors": ["#D97706", "#451A03", "#FFFBEB"], "font": "sans",
-     "cover": "band", "name": {"tr": "Stok Takibi", "en": "Inventory"},
-     "desc": {"tr": "Ürün, stok, kritik seviye, tedarikçi", "en": "Item, stock, reorder level, supplier"},
-     "outline": {"tr": ["Stok listesi", "Kritik seviyedekiler", "Hareketler", "Tedarikçiler"],
-                 "en": ["Stock list", "Below reorder level", "Movements", "Suppliers"]}},
+     "cover": "band"},
     {"id": "kpi_scorecard", "kinds": ["xlsx"], "colors": ["#10B981", "#022C22", "#ECFDF5"], "font": "sans",
-     "cover": "dark", "name": {"tr": "Performans Karnesi", "en": "KPI Scorecard"},
-     "desc": {"tr": "Hedef, gerçekleşen, sapma, durum", "en": "Target, actual, variance, status"},
-     "outline": {"tr": ["Karne", "Aylık değerler", "Tanımlar"], "en": ["Scorecard", "Monthly values", "Definitions"]}},
+     "cover": "dark"},
     {"id": "personal_budget", "kinds": ["xlsx"], "colors": ["#E11D48", "#4C0519", "#FFF1F2"], "font": "sans",
-     "cover": "band", "name": {"tr": "Kişisel Bütçe", "en": "Personal Budget"},
-     "desc": {"tr": "Gelir, gider kategorileri, birikim", "en": "Income, expense categories, savings"},
-     "outline": {"tr": ["Özet", "Gelirler", "Giderler", "Birikim hedefleri"], "en": ["Summary", "Income", "Expenses", "Savings goals"]}},
+     "cover": "band"},
     {"id": "product_launch", "kinds": ["pptx"], "colors": ["#F97316", "#1C1917", "#FFF7ED"], "font": "sans",
-     "cover": "corner", "name": {"tr": "Ürün Lansmanı", "en": "Product Launch"},
-     "desc": {"tr": "Ürün, fayda, hedef kitle, lansman planı", "en": "Product, benefits, audience, launch plan"},
-     "outline": {"tr": ["Başlık", "Neden şimdi", "Ürün", "Öne çıkan özellikler", "Hedef kitle", "Lansman takvimi", "Fiyat"],
-                 "en": ["Title", "Why now", "The product", "Key features", "Audience", "Launch timeline", "Pricing"]}},
+     "cover": "corner"},
     {"id": "training_workshop", "kinds": ["pptx"], "colors": ["#0EA5E9", "#082F49", "#F0F9FF"], "font": "sans",
-     "cover": "minimal", "name": {"tr": "Eğitim / Atölye", "en": "Training Workshop"},
-     "desc": {"tr": "Hedefler, modüller, alıştırma, özet", "en": "Objectives, modules, exercise, recap"},
-     "outline": {"tr": ["Başlık", "Öğrenme hedefleri", "Modül 1", "Modül 2", "Alıştırma", "Özet ve sorular"],
-                 "en": ["Title", "Learning objectives", "Module 1", "Module 2", "Exercise", "Recap and Q&A"]}},
+     "cover": "minimal"},
     {"id": "project_kickoff", "kinds": ["pptx"], "colors": ["#14B8A6", "#042F2E", "#F0FDFA"], "font": "sans",
-     "cover": "hero", "name": {"tr": "Proje Başlangıcı", "en": "Project Kickoff"},
-     "desc": {"tr": "Amaç, kapsam, ekip, takvim, riskler", "en": "Goal, scope, team, timeline, risks"},
-     "outline": {"tr": ["Başlık", "Amaç", "Kapsam", "Ekip ve roller", "Takvim", "Riskler", "Sonraki adımlar"],
-                 "en": ["Title", "Goal", "Scope", "Team and roles", "Timeline", "Risks", "Next steps"]}},
+     "cover": "hero"},
     {"id": "sales_proposal", "kinds": ["pptx", "pdf"], "colors": ["#1D4ED8", "#0B1437", "#EEF2FF"], "font": "sans",
-     "cover": "split", "h2": "caps", "name": {"tr": "Satış Teklifi Sunumu", "en": "Sales Proposal"},
-     "desc": {"tr": "Müşteri ihtiyacı, çözüm, değer, fiyat", "en": "Client need, solution, value, pricing"},
-     "outline": {"tr": ["Başlık", "İhtiyacınız", "Çözümümüz", "Neden biz", "Referanslar", "Fiyat", "Sonraki adım"],
-                 "en": ["Title", "Your need", "Our solution", "Why us", "References", "Pricing", "Next step"]}},
+     "cover": "split", "h2": "caps"},
 ]
 BUILTIN.append(
     {"id": "official_letter", "kinds": ["pdf", "docx"], "colors": ["#B91C1C", "#111111", "#F5F5F5"], "font": "serif",
      "font_family": "Times New Roman", "layout": "letter", "margins": "25 25 25 25",
-     "name": {"tr": "Resmî Yazı (Antetli)", "en": "Official Letter (Letterhead)"},
-     "desc": {"tr": "Antet, ortalı başlık, sağda tarih, iki yana yaslı metin, altbilgide adres",
-              "en": "Letterhead, centred title, date on the right, justified text, address in the footer"},
-     "sample_header": ["T.C.", "KURUM ADI", "Birim Adı"], "sample_footer": ["Kurum adresi · Telefon · web adresi"],
-     "outline": {"tr": ["Başlık", "Giriş", "Gövde", "Sonuç ve imza"], "en": ["Title", "Opening", "Body", "Closing and signature"]}})
+     "sample_header": ["T.C.", "KURUM ADI", "Birim Adı"], "sample_footer": ["Kurum adresi · Telefon · web adresi"]})
 
 # Every template has its own page layout (not only its colours): the first part, the type, the headings and tables
 LAYOUT_OF = {"experiment_analysis": "academic", "investment_memo": "memo", "meeting_notes": "memo", "resume": "resume",
@@ -249,7 +148,14 @@ def get(tid: str) -> dict | None:
 
 
 def text(t: dict, field: str, lang: str):
-    v = t.get(field) or {}
+    """A template's name, description or outline. A built-in template's text is in languages/<lang>.json
+    (doc_tpl_<id>_<field>, the outline one section a line); a user's own template keeps its own."""
+    v = t.get(field)
+    if v is None and not t.get("user"):
+        from ..i18n import text as lang_text
+        got = lang_text(lang, f"doc_tpl_{t['id']}_{field}")
+        return [x for x in got.split("\n") if x] if field == "outline" else got
+    v = v or {}
     return v.get(lang) or v.get("en") or next(iter(v.values()), "") if isinstance(v, dict) else v
 
 
@@ -286,7 +192,7 @@ def _extra_css(t: dict) -> str:
                 f" .hero h1 {{ color: {d} !important; font-family: Georgia, 'Times New Roman', serif; font-size: 30pt;"
                 f" font-weight: 700; letter-spacing: -0.4pt; }} .hero .lead {{ color: #475569 !important; font-style: italic;"
                 f" max-width: 80%; margin-left: auto !important; margin-right: auto !important; }}"
-                f" .hero .meta {{ color: {a} !important; letter-spacing: 2pt; }} .hero::after {{ display: none; }}\n")
+                f" .hero .meta {{ color: {a} !important; letter-spacing: 1pt; }} .hero::after {{ display: none; }}\n")
     elif cover == "corner":  # white cover, a dark corner triangle and an accent stripe
         css += (f".hero {{ background: #fff !important; color: {d} !important; border-radius: 0; border: 0.75pt solid #e2e8f0;"
                 f" padding: 26pt 24pt 20pt; }} .hero h1, .hero strong, .hero a {{ color: {d} !important; }}"
@@ -304,7 +210,7 @@ def _extra_css(t: dict) -> str:
         css += (f"h2 {{ border-left: 0 !important; padding: 0 0 4pt !important; border-bottom: 1.5pt solid {a}; }}\n")
     elif h2 == "caps":
         css += (f"h2 {{ border-left: 0 !important; padding: 0 0 4pt !important; font-size: 11pt; text-transform: uppercase;"
-                f" letter-spacing: 1.4pt; color: {a} !important; border-bottom: 0.75pt solid #d9e2ec; }}\n")
+                f" letter-spacing: 0.6pt; color: {a} !important; border-bottom: 0.75pt solid #d9e2ec; }}\n")
     table = t.get("table") or "solid"
     if table == "lines":  # financial-report tables: no box, a strong rule under the header
         css += (f"table {{ border: 0 !important; border-radius: 0 !important; }} th {{ background: transparent !important;"
@@ -351,7 +257,7 @@ def _layout_css(t: dict) -> str:
                 " h2 { font-size: 12pt !important; color: #111 !important; border-left: 0 !important; padding-left: 0 !important; }\n")
     if lay == "memo":
         return (f".memo {{ border-bottom: 2pt solid {d}; padding-bottom: 8pt; margin-bottom: 16pt; }}"
-                f" .memo .kicker {{ font-size: 26pt; font-weight: 800; letter-spacing: 6pt; color: {a}; }}"
+                f" .memo .kicker {{ font-size: 26pt; font-weight: 800; letter-spacing: 3pt; color: {a}; }}"
                 f" .memo h1 {{ font-size: 17pt; margin: 4pt 0 8pt; color: {d}; }}"
                 " .memo table { border: 0 !important; width: auto; margin: 0; font-size: 10pt; }"
                 " .memo th { background: transparent !important; color: #64748b !important; padding: 2pt 14pt 2pt 0;"
@@ -365,10 +271,10 @@ def _layout_css(t: dict) -> str:
                 " main.doc p { text-align: justify; } h2 { font-size: 12.5pt !important; }\n")
     if lay == "magazine":
         return (f".mag {{ border-top: 6pt solid {d}; padding-top: 8pt; margin-bottom: 14pt; }}"
-                f" .mag .mast {{ font-size: 9pt; font-weight: 800; letter-spacing: 4pt; text-transform: uppercase; color: {a}; }}"
+                f" .mag .mast {{ font-size: 9pt; font-weight: 800; letter-spacing: 0.5pt; text-transform: uppercase; color: {a}; }}"
                 f" .mag h1 {{ font-size: 34pt; line-height: 1.02; margin: 6pt 0 8pt; color: {d}; letter-spacing: -0.8pt; }}"
                 " .mag .dek { font-size: 13pt; color: #475569; font-style: italic; margin: 0 0 6pt; }"
-                f" .mag .mag-meta {{ font-size: 8pt; letter-spacing: 1.5pt; text-transform: uppercase; color: #64748b;"
+                f" .mag .mag-meta {{ font-size: 8pt; letter-spacing: 1pt; text-transform: uppercase; color: #64748b;"
                 f" border-bottom: 0.75pt solid #cbd5e1; padding-bottom: 6pt; }}"
                 " .mag-body { column-count: 2; column-gap: 18pt; } .mag-body h2, .mag-body table, .mag-body .kpis, .mag-body .bars,"
                 " .mag-body .callout, .mag-body img { column-span: all; } .mag-body p { text-align: justify; }\n")
@@ -377,18 +283,18 @@ def _layout_css(t: dict) -> str:
                 f" border-bottom: 2pt solid {d}; padding-bottom: 10pt; margin-bottom: 16pt; }}"
                 f" .inv h1 {{ margin: 0; font-size: 22pt; color: {d}; }} .inv .inv-lead {{ color: #475569; margin-top: 4pt; }}"
                 f" .inv-box {{ background: {d}; color: #fff; padding: 9pt 14pt; border-radius: 6pt; text-align: right;"
-                f" min-width: 120pt; }} .inv-box span {{ display: block; font-size: 7.5pt; letter-spacing: 1.2pt;"
+                f" min-width: 120pt; }} .inv-box span {{ display: block; font-size: 7.5pt; letter-spacing: 1pt;"
                 " text-transform: uppercase; opacity: .75; } .inv-box b { font-size: 13pt; color: #fff; }"
                 " table tr:last-child td { font-weight: 700; border-top: 1.5pt solid #1f2933 !important; }\n")
     if lay == "resume":
         return (f".cv {{ text-align: left; border-bottom: 3pt solid {a}; padding-bottom: 8pt; margin-bottom: 12pt; }}"
                 f" .cv h1 {{ font-size: 28pt; margin: 0; color: {d}; letter-spacing: -0.5pt; }}"
                 f" .cv .cv-role {{ font-size: 12pt; color: {a}; font-weight: 600; margin: 3pt 0 0; }}"
-                f" h2 {{ font-size: 10.5pt !important; text-transform: uppercase; letter-spacing: 1.6pt; color: {a} !important;"
+                f" h2 {{ font-size: 10.5pt !important; text-transform: uppercase; letter-spacing: 0.5pt; color: {a} !important;"
                 " border-left: 0 !important; padding: 0 0 3pt !important; border-bottom: 0.75pt solid #d9e2ec; margin-top: 14pt !important; }"
                 " main.doc { font-size: 10pt; }\n")
     if lay == "minimal":
-        return (".min { margin: 24pt 0 26pt; } .min .min-date { font-size: 8pt; letter-spacing: 2.5pt; text-transform: uppercase;"
+        return (".min { margin: 24pt 0 26pt; } .min .min-date { font-size: 8pt; letter-spacing: 1.2pt; text-transform: uppercase;"
                 f" color: {a}; }} .min h1 {{ font-size: 32pt; font-weight: 300; color: #0f172a; margin: 8pt 0 10pt;"
                 " letter-spacing: -0.6pt; line-height: 1.1; } .min .lead { font-size: 12.5pt; color: #64748b; max-width: 85%; }"
                 " h2 { font-weight: 400 !important; font-size: 15pt !important; border-left: 0 !important; padding-left: 0 !important; }"
@@ -396,12 +302,11 @@ def _layout_css(t: dict) -> str:
     return ""
 
 
-LABELS = {"date": {"tr": "Tarih", "en": "Date"}, "abstract": {"tr": "Özet", "en": "Abstract"},
-          "subject": {"tr": "Konu", "en": "Subject"}, "memo": {"tr": "NOT", "en": "MEMO"}}
 
 
 def _lbl(k: str, lang: str) -> str:
-    return LABELS[k].get(lang) or LABELS[k]["en"]
+    from ..i18n import text as lang_text
+    return lang_text(lang, f"ai_doc_label_{k}")
 
 
 def asset_dir() -> Path:
@@ -924,31 +829,27 @@ def instruction(t: dict, lang: str) -> str:
 
 
 # ---------------------------------------------------------------- thumbnails (real HTML in the template's look)
-SAMPLE = {"tr": ("Bu sayfa şablonun gerçek görünümüdür; belge aynı düzenle üretilir.",
-                 "Kısa bir paragraf metni, şablonun yazı tipini, satır aralığını ve hizalamasını gösterir."),
-          "en": ("This page is the template's real look; documents are made in the same layout.",
-                 "A short paragraph shows the template's type, line spacing and alignment.")}
 
 
 def _sample_html(t: dict, lang: str) -> str:
     """Sample content shaped like the document the layout is for (a memo's subject and decisions, an invoice's line
     items and total, a résumé's experience, a paper's abstract...), so every thumbnail looks like its own document."""
-    tr = lang == "tr"
-    lead, para = SAMPLE.get(lang, SAMPLE["en"])
+    L = say(lang)
+    lead, para = L("ai_tpl_sample_lead"), L("ai_tpl_sample_para")
     name = html.escape(text(t, "name", lang))
     outline = [html.escape(x) for x in (text(t, "outline", lang) or [])][:4] or ["1", "2", "3"]
     lay = t.get("layout") or "report"
     if lay == "letter":
-        sig = "Saygılarımla,<br><b>Ad Soyad</b><br>Unvan" if tr else "Sincerely,<br><b>Full Name</b><br>Title"
+        sig = L("ai_tpl_signature")
         return (f"<h1>{name}</h1><p>{para} {para}</p><p>{para}</p><p>{lead}</p>"
                 f"<p style='text-align:right;text-indent:0;margin-top:24pt'>{sig}</p>")
     if lay == "memo":
         rows = "".join(f"<tr><td>{a}</td><td>{b}</td><td>{c}</td></tr>" for a, b, c in
-                       ([("Karar 1", "Onaylandı", "Ayşe"), ("Karar 2", "Ertelendi", "Ali"), ("Karar 3", "Açık", "Ekip")] if tr else
-                        [("Decision 1", "Approved", "Ann"), ("Decision 2", "Deferred", "Al"), ("Decision 3", "Open", "Team")]))
+                       [(f"{L('ai_tpl_decision')} 1", L("ai_tpl_approved"), "A. K."), (f"{L('ai_tpl_decision')} 2", L("ai_tpl_deferred"), "M. D."),
+                        (f"{L('ai_tpl_decision')} 3", L("ai_tpl_open"), L("ai_tpl_team"))])
         return (f"<h1>{name}</h1><p>{lead}</p><h2>{outline[0]}</h2><p>{para}</p><h2>{outline[1 % len(outline)]}</h2>"
-                f"<table><thead><tr><th>{'Konu' if tr else 'Item'}</th><th>{'Durum' if tr else 'Status'}</th>"
-                f"<th>{'Sorumlu' if tr else 'Owner'}</th></tr></thead>{rows}</table><p>{para}</p>")
+                f"<table><thead><tr><th>{L('ai_tpl_topic')}</th><th>{L('ai_tpl_status')}</th>"
+                f"<th>{L('ai_tpl_owner')}</th></tr></thead>{rows}</table><p>{para}</p>")
     if lay == "academic":
         return (f"<h1>{name}</h1><p>{para} {lead}</p>" + "".join(f"<h2>{s}</h2><p>{para} {para}</p>" for s in outline[:3])
                 + "<table><thead><tr><th>N</th><th>M</th><th>SD</th><th>p</th></tr></thead>"
@@ -956,22 +857,22 @@ def _sample_html(t: dict, lang: str) -> str:
     if lay == "magazine":
         return f"<h1>{name}</h1><p>{lead}</p>" + "".join(f"<h2>{s}</h2><p>{para} {para} {para}</p>" for s in outline[:3])
     if lay == "invoice":
-        items = [("Danışmanlık" if tr else "Consulting", 10, 1500), ("Tasarım" if tr else "Design", 4, 2200),
-                 ("Lisans" if tr else "Licence", 1, 4800)]
+        items = [(L("ai_tpl_consulting"), 10, 1500), (L("ai_tpl_design"), 4, 2200),
+                 (L("ai_tpl_licence"), 1, 4800)]
         rows = "".join(f"<tr><td>{a}</td><td>{q}</td><td>{p:,}</td><td>{q * p:,}</td></tr>".replace(",", ".") for a, q, p in items)
         total = f"{sum(q * p for _, q, p in items):,}".replace(",", ".")
-        return (f"<h1>{name}</h1><p>{'Müşteri' if tr else 'Client'}: ACME A.Ş. · No 2026-041</p><h2>{outline[0]}</h2><p>{para}</p>"
-                f"<table><thead><tr><th>{'Kalem' if tr else 'Item'}</th><th>{'Adet' if tr else 'Qty'}</th>"
-                f"<th>{'Birim' if tr else 'Unit'}</th><th>{'Tutar' if tr else 'Amount'}</th></tr></thead>{rows}"
-                f"<tr><td>{'Toplam' if tr else 'Total'}</td><td></td><td></td><td>{total}</td></tr></table>"
+        return (f"<h1>{name}</h1><p>{L('ai_tpl_client')}: ACME A.Ş. · No 2026-041</p><h2>{outline[0]}</h2><p>{para}</p>"
+                f"<table><thead><tr><th>{L('ai_tpl_line_item')}</th><th>{L('ai_tpl_qty')}</th>"
+                f"<th>{L('ai_tpl_unit')}</th><th>{L('ai_tpl_amount')}</th></tr></thead>{rows}"
+                f"<tr><td>{L('ai_tpl_total')}</td><td></td><td></td><td>{total}</td></tr></table>"
                 f"<h2>{outline[-1]}</h2><p>{para}</p>")
     if lay == "resume":
         job = ("<p><b>{r}</b> · {c} · 2022–2026</p><ul><li>{p}</li><li>{p}</li></ul>")
         badges = "".join(f'<span class="badge">{x}</span> ' for x in ("Python", "SQL", "React", "Figma", "Excel"))
-        return (f"<h1>{'Ad Soyad' if tr else 'Full Name'}</h1><p>{'Kıdemli Ürün Tasarımcısı' if tr else 'Senior Product Designer'}</p>"
+        return (f"<h1>{L('ai_tpl_full_name')}</h1><p>{L('ai_tpl_senior_product_designer')}</p>"
                 f"<h2>{outline[0]}</h2><p>{para}</p><h2>{outline[1 % len(outline)]}</h2>"
-                + job.format(r="Ürün Tasarımcısı" if tr else "Product Designer", c="ACME", p=lead)
-                + job.format(r="UX Uzmanı" if tr else "UX Specialist", c="Beta", p=lead)
+                + job.format(r=L("ai_tpl_product_designer"), c="ACME", p=lead)
+                + job.format(r=L("ai_tpl_ux_specialist"), c="Beta", p=lead)
                 + f"<h2>{outline[3 % len(outline)]}</h2><p>{badges}</p>")
     if lay == "minimal":
         return f"<h1>{name}</h1><p>{lead}</p>" + "".join(f"<h2>{s}</h2><p>{para} {para}</p>" for s in outline[:3])

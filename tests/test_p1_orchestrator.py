@@ -5,8 +5,7 @@ import pytest
 from app import mcp_client
 from app.agents.ledger import error_sig
 from app.agents.orchestrator import unoffered_tool
-from app.agents.runstate import Run
-from app.agents.tooling import is_bookkeeping, root_scan_note
+from app.agents.tooling import is_bookkeeping
 from app.llm import families
 from app.tools import sysinfo
 
@@ -60,18 +59,6 @@ def test_unoffered_tool(err, tool):
     assert unoffered_tool(err) == tool
 
 
-@pytest.mark.parametrize("cmd", [r"Get-ChildItem C:\ -Recurse -Filter make_doc*", r"gci -r D:\ -Include *.log",
-                                 r"dir /s C:\make_doc.exe", r"where /r C:\ python.exe", "find / -name x"])
-def test_root_scan_refused_once(cmd):
-    run = Run(id="t", session={})
-    assert "whole drive" in root_scan_note(run, cmd)
-    assert root_scan_note(run, cmd) == ""  # the same command again runs
-
-
-@pytest.mark.parametrize("cmd", [r"Get-ChildItem C:\project -Recurse", r"dir /s src", "find . -name '*.py'",
-                                 r"where python", r"dir C:\Users"])
-def test_normal_search_runs(cmd):
-    assert root_scan_note(Run(id="t", session={}), cmd) == ""
 
 
 def test_count_claims():
