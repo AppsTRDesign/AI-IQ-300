@@ -1,5 +1,5 @@
 {
-  "client_id": "https://raw.githubusercontent.com/AppsTRDesign/AI-IQ-300/main/docs/oauth/client-metadata.json",
+  "client_id": "https://cdn.jsdelivr.net/gh/AppsTRDesign/AI-IQ-300@main/docs/oauth/client-metadata.json",
   "client_name": "AI IQ 300",
   "client_uri": "https://github.com/AppsTRDesign/AI-IQ-300",
   "logo_uri": "https://raw.githubusercontent.com/AppsTRDesign/AI-IQ-300/main/frontend/public/favicon.svg",
@@ -10,5 +10,6 @@
   ],
   "grant_types": ["authorization_code", "refresh_token"],
   "response_types": ["code"],
-  "token_endpoint_auth_method": "none"
+  "token_endpoint_auth_method": "none",
+  "application_type": "native"
 }
