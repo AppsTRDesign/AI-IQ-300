@@ -106,7 +106,7 @@ def system(lang: int):
 def message(lang: int):
     p = Pic("message", 890, ("The path of a message", "Bir mesajın yolu"), lang)
     p.card(30, 30, 460, 142, BLUE, "read", ("1  Read the request", "1  İsteği oku"), [("Your own choices count at once: @agent, /skill,", "Seçtikleriniz hemen geçerli: @ajan, /yetenek,"), ("#MCP, mode, place. No word opens a tool:", "#MCP, kip, yer. Hiçbir kelime araç açmaz:"), ("the model decides what the work needs.", "işe ne gerektiğine model karar verir.")])
-    p.card(510, 30, 460, 142, VIOLET, "team", ("2  Pick who works", "2  Çalışanı seç"), [("Local: only when the memory is enough.", "Yerel: yalnız bellek yetiyorsa."), ("Cloud: quota looked at first. Coding agent:", "Bulut: önce kotaya bakılır. Kodlama ajanı:"), ("its own program. Team: see the next picture.", "kendi programı. Ekip: sonraki şemada.")])
+    p.card(510, 30, 460, 142, VIOLET, "team", ("2  Pick who works", "2  Çalışanı seç"), [("Local: only when the memory is enough.", "Yerel: yalnız bellek yetiyorsa."), ("Cloud: quota looked at first. Coding agent:", "Bulut: önce kotaya bakılır. Kodlama ajanı:"), ("its own program. Team: a lead with members.", "kendi programı. Ekip: müdür ve üyeler.")])
     p.arrow("M491 101H506", BLUE)
     p.arrow("M740 174V212", VIOLET)
     p.panel(30, 218, 940, 384, CYAN, ("3  THE WORK LOOP, UNTIL THE WORK IS DONE", "3  ÇALIŞMA DÖNGÜSÜ, İŞ BİTENE KADAR"))
