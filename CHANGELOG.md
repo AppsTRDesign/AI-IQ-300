@@ -4,6 +4,12 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](docs/PROJECT_STATE.md).
 
+## New in v1.7.9 (social accounts open in a real browser window)
+
+- **Social accounts open in a real browser window:** robot checks and two-step codes stopped in the picture of the page inside the app. The sign-in page now opens in a normal window of the app's browser; it closes by itself when you are in. Where no window can be shown, the page still opens inside the app.
+- **Your own Chrome or Edge** can be the browser too (Settings > Web and media); that window you close yourself.
+- **WORKFLOW and the README picture redrawn** for the present version.
+
 ## New in v1.7.8 (skills with strong tools, video templates and sounds, Android Studio and Xcode, setup fixes)
 
 ### Skills and roles

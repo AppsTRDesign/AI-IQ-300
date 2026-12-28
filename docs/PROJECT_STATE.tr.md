@@ -7,10 +7,11 @@ Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsaml
 
 ## Mevcut Durum
 - **Tarih:** 2026-12-28
-- **Güncel sürüm:** v1.7.8 (2026-12-28, `VERSION` ve frontend paket dosyaları).
+- **Güncel sürüm:** v1.7.9 (2026-12-28, `VERSION` ve frontend paket dosyaları).
 - **Aktif görev:** v1.7.7'nin açık kalanları: bulgu 1233, 1360 ve 1368, gerçek telefon, ngrok adresinin kendisi, Kimi ve MiniMax (NVIDIA yanıt vermedi). F13 (iki NVIDIA anahtarının tek kotayı paylaşıp paylaşmadığı) yalnızca hesapta denetlenebilir; sunucunun bildirdiği 429 beklemesi (N2) yerinde ama henüz canlı koşulmadı.
-- **Son sürüm:** v1.7.7 (2026-12-28): iş sürerken ulaşan mesajlar, kendi tasarımı olan belgeler, sesli konuşma (bulgu 809–1442). Ayrıca yayımlanmayan v1.7.6'yı da taşır.
+- **Son sürüm:** v1.7.9 (2026-12-28): sosyal hesaplar gerçek tarayıcı penceresinde; öncesi v1.7.8.
 - **Son sürümler:**
+  - v1.7.9 (2026-12-28): sosyal hesaplar gerçek tarayıcı penceresinde
   - v1.7.8 (2026-12-28): güçlü araçlı beceriler, video şablonları ve sesler, Android Studio ve Xcode, kurulum düzeltmeleri
   - v1.7.7 (2026-12-28): iş sürerken ulaşan mesajlar, kendi tasarımı olan belgeler, sesli konuşma
   - v1.7.6 (2026-12-25, ayrıca yayımlanmadı): sanal ofis, görüntüyle denetlenen sayfalar, unutmayan modeller
@@ -37,6 +38,11 @@ Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsaml
 - **v0.10.0** ile gelenler: profesyonel belge motoru (Chromium PDF/HTML + KaTeX, tasarımlı DOCX/PPTX/XLSX), ayarlanabilir akış zaman aşımları ve parçalı yazma, run_state.json ile kesinti sonrası devam, paralel araç yürütme, canlı todos, çok dilli niyet tablosu, zengin mesaj kutusu, mesaj sayfalama/kopyala/sil/alıntı, sağ tık menüleri, gruplu değişiklik kartı, medya oynatıcılar, servis kartları, kota/bakiye ekranı.
 - **v0.6** ile gelenler: kesintisiz orkestrasyon (devam ettirme, sessiz araç yazımında heartbeat, görev içi bağlam kırpma/özetleme, canlı bağlam sayımı, takılı adım temizliği, tekrar eden çağrı koruması, asılsız dosya iddiası koruması), todo aracı + canlı yapılacaklar listesi, otomatik yetenek algılama (use_skill), bilgi sorularında salt-okuma araçlar, arama alaka filtresi + Bing URL çözümü, canlı gruplu adımlar, model seçiciden bağlam düzenleme (ayarlarla senkron), aç/kapat popover'lar, çizim ekranı, klasör yükleme, hedef modu, belge kartları ve önizleme (xlsx/docx/pdf/pptx), kökteki gereksiz docs/ kaldırıldı.
 
+## v1.7.9 (2026-12-28): sosyal hesaplar gerçek tarayıcı penceresinde
+
+- **Giriş penceresi:** `social.signin()` ayarlardaki tarayıcıyı uygulamanın profiliyle ve sürücüsüz açar; `_helper()` küçük bir eklenti yazar (`data/signin-helper`), sitenin giriş çerezi gelince pencereyi kapatır (yalnız kendi Chromium'umuzda). `finish()` kapatır, `_after()` sonuca bakar; bu sırada `BrowserAgent.ensure` geri çevirir.
+- **`--disable-field-trial-config`:** onsuz, profilin ilk penceresi boş kalıyordu.
+
 ## v1.7.8 (2026-12-28): güçlü araçlı beceriler, video şablonları ve sesler, Android Studio ve Xcode, kurulum düzeltmeleri
 
 - **Araç setleri:** `skills/<ad>/kit/`, `agents/<ad>/kit/`, `skills/_lib/`; `.link` dosyaları aracı paylaştırır; `skills/kit.py` bulur ve çalıştırır; `catalog.skill_list / skill_text` hafif listeyi ve araçlarıyla tam metni verir.
@@ -56,7 +62,7 @@ Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsaml
 - **Kaldırıcı:** `aiiq300.iss` `SweepFolder`, `RemoveSkillPacks`.
 - **Video Stüdyosu sohbeti:** stüdyoda ana yazı kutusu; `/video/live` modelin değiştirdiği projeyi gösterir. `edit_video` `render: "no"` ile video dosyası üretmeden projeyi kaydeder. `video_edit._run_ffmpeg` ilerlemeyi izler, takılanı bir kez yeniden başlatır.
 - **Ofis ekipleri:** adlı ekipler ve silme `office_team.py` / `office_api.py`; seçim `Give.jsx` ve `ComposerModes.jsx`.
-- **Sosyal hesaplar:** `social.py` (yalnız durum, çerez değeri yok), `SocialAccounts.jsx`; oturum `data/browser-profile` içinde.
+- **Sosyal hesaplar:** `social.py` (yalnız durum, çerez değeri yok), `SocialAccounts.jsx`; oturum `data/browser-profile` içinde; v1.7.9'dan beri giriş gerçek bir penceredir.
 - **Canlı çıktı:** `cli_agents/codex_live.py`, `claude.py` parça iletileri; boruda alt süreç bırakan programlar için `procs.py` (`ended`, `said`).
 - **Kanıt:** `docs/BULGULAR_2026-12-24.md` 1446–1486.
 

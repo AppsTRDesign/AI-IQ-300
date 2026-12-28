@@ -132,7 +132,7 @@ Codex, working as the lead, made **one** `ask_models` call to AI IQ 300: build a
 
 <p align="center"><sub>How a message is worked through, how a team shares a job and what happens after an error: <a href="docs/WORKFLOW.md">How AI IQ 300 works</a></sub></p>
 
-## 🆕 What's new in v1.7.8
+## 🆕 What's new in v1.7.8 and v1.7.9
 
 | | |
 |---|---|
@@ -140,7 +140,7 @@ Codex, working as the lead, made **one** `ask_models` call to AI IQ 300: build a
 | 🎬 | **19 video templates,** 54 sound effects, 26 voice effects; HyperFrames, Remotion and OpenMontage inside the video studio |
 | 🎞️ | **Video Studio with a chat beside the timeline:** choose the model and its effort there, and watch scenes, texts and music change while it works |
 | 👥 | **Several office teams:** save named teams from your people, pick one for each chat and each office job, delete people and teams |
-| 🔗 | **Social accounts in Connections:** sign in to Instagram, TikTok, YouTube, LinkedIn and X on their own pages; every model knows which are connected |
+| 🔗 | **Social accounts in Connections:** sign in to Instagram, TikTok, YouTube, LinkedIn and X in a real browser window that closes by itself (v1.7.9); every model knows which are connected |
 | ⚡ | **Codex and Claude Code write live:** thinking, steps and answer appear as they come |
 | 🎨 | **Local image models:** search, install, choose and try them in Settings |
 | 📱 | **Android Studio and Xcode:** what they installed is found and used; iPhone simulator and builds on a Mac |

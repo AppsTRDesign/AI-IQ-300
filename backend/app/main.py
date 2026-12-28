@@ -189,6 +189,8 @@ async def lifespan(app: FastAPI):
     places.release()
     from . import mcp_client
     await mcp_client.shutdown()
+    from . import social
+    await social.finish(look=False)  # a sign-in window left open would hold the browser's profile at the next start
     from .tools import langserver
     await langserver.shutdown()
     db.checkpoint()  # the write-ahead log is folded into the database file
@@ -5418,7 +5420,26 @@ async def _conn(coro):
 @app.get("/api/connections")
 async def connections_status():
     from . import connections, social
-    return {**await asyncio.to_thread(connections.status), "social": await social.refresh()}
+    return {**await asyncio.to_thread(connections.status), "social": await social.refresh(), "social_signing": social.signing()}
+
+
+@app.post("/api/connections/social/{sid}/signin")
+async def connections_social_signin(sid: str):
+    """window false: this computer cannot show one; the page is then shown inside the app."""
+    from . import social
+    from .tools.browser import BrowserError
+    if sid not in social.SITES:
+        raise fail(404, "err_not_found")
+    try:
+        return {"window": await social.signin(sid)}
+    except (BrowserError, OSError) as e:
+        raise fail(400, "err_browser", str(e)) from None
+
+
+@app.post("/api/connections/social/signin/finish")
+async def connections_social_finish():
+    from . import social
+    return await social.finish()
 
 
 @app.delete("/api/connections/social/{sid}")

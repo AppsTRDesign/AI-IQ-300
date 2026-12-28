@@ -4,6 +4,12 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](docs/PROJECT_STATE.tr.md) dosyasında.
 
+## v1.7.9 ile gelenler (sosyal hesaplar gerçek tarayıcı penceresinde)
+
+- **Sosyal hesaplar gerçek tarayıcı penceresinde açılır:** robot kontrolü ve iki aşamalı kod, uygulamanın içindeki sayfa görüntüsünde takılıyordu. Giriş sayfası artık uygulamanın tarayıcısında normal bir pencerede açılır; giriş tamamlanınca kendiliğinden kapanır. Pencere gösterilemeyen yerde sayfa yine uygulamanın içinde açılır.
+- **Kendi Chrome'unuz ya da Edge** de tarayıcı olabilir (Ayarlar > Web ve medya); o pencereyi siz kapatırsınız.
+- **WORKFLOW ve README şeması** bugünkü sürüme göre yeniden çizildi.
+
 ## v1.7.8 ile gelenler (güçlü araçlı beceriler, video şablonları ve sesler, Android Studio ve Xcode, kurulum düzeltmeleri)
 
 ### Beceriler ve roller

@@ -1,14 +1,19 @@
 """The user's social accounts, signed in with the browser (Settings > Connections, 2026-12-28).
 
-The user signs in on the site's own page in the app's browser; the site's cookies stay in that browser's profile
+The user signs in on the site's own page in an ordinary window of the app's browser, which no program drives (signin()); the site's cookies stay in that browser's profile
 (data/browser-profile) and every model works with them through the browser tools. Here only the state is kept: whether a
 site's sign-in cookie is there, until when, and the account's name where a page shows it. No password and no cookie value
 is ever read into the app's files or given to a model."""
 from __future__ import annotations
 
+import asyncio
 import json
+import os
 import re
+import subprocess
+import sys
 import time
+from pathlib import Path
 
 from .config import DATA_DIR
 
@@ -27,6 +32,9 @@ SITES = {
     "x": {"name": "X (Twitter)", "login": "https://x.com/i/flow/login", "home": "https://x.com/home", "domain": "x.com", "cookies": ("auth_token",),
           "who": """() => (document.querySelector('a[data-testid="AppTabBar_Profile_Link"]')?.getAttribute('href') || '').replace('/', '')"""},
 }
+
+
+SIGN: dict = {}  # the sign-in window that is open: {site, proc, task}
 
 
 def _load() -> dict:
@@ -94,6 +102,134 @@ async def refresh() -> dict:
         new[sid] = r
     if new != was:
         _save(new)
+    return status()
+
+
+def signing() -> str:
+    """The site whose sign-in window is open (or being looked at after it closed), else ''."""
+    return SIGN.get("site", "")
+
+
+async def _program() -> str:
+    """The browser the models work with: the same program, because another one cannot read this profile's cookies."""
+    from .config import load_settings
+    name = str((load_settings().get("browser") or {}).get("channel") or "")
+    if name in ("chrome", "msedge"):
+        if sys.platform == "win32":
+            rest = r"Google\Chrome\Application\chrome.exe" if name == "chrome" else r"Microsoft\Edge\Application\msedge.exe"
+            found = [Path(b) / rest for b in (os.environ.get(k) for k in ("LOCALAPPDATA", "PROGRAMFILES", "PROGRAMFILES(X86)")) if b]
+        elif sys.platform == "darwin":
+            app = "Google Chrome" if name == "chrome" else "Microsoft Edge"
+            found = [Path(f"/Applications/{app}.app/Contents/MacOS/{app}")]
+        else:
+            found = [Path("/opt/google/chrome/chrome" if name == "chrome" else "/opt/microsoft/msedge/msedge")]
+        if hit := next((p for p in found if p.is_file()), None):
+            return str(hit)
+    from playwright.async_api import async_playwright
+    async with async_playwright() as pw:
+        exe = pw.chromium.executable_path
+    return exe if Path(exe).is_file() else ""
+
+
+def _helper(sid: str) -> Path:
+    """A tiny extension of our own for the sign-in window: when the site's sign-in cookie appears it closes the window, so
+    the user need not. It may look at this one site only, sends nothing anywhere and is not kept in the profile. The
+    user's own Chrome or Edge does not get it: there the user closes the window."""
+    s, d = SITES[sid], DATA_DIR / "signin-helper"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "manifest.json").write_text(json.dumps({
+        "manifest_version": 3, "name": "AI IQ 300 sign-in", "version": "1.0", "permissions": ["cookies"],
+        "host_permissions": [f"*://{s['domain']}/*", f"*://*.{s['domain']}/*"], "background": {"service_worker": "main.js"}}), encoding="utf-8")
+    (d / "main.js").write_text(
+        f"const DOMAIN = {json.dumps(s['domain'])}, NAMES = {json.dumps(s['cookies'])};\n" + """let ending = false;
+const mine = (c) => { const h = c.domain.replace(/^\\./, ""); return NAMES.includes(c.name) && !!c.value && (h === DOMAIN || h.endsWith("." + DOMAIN)); };
+const signedIn = async () => (await chrome.cookies.getAll({ domain: DOMAIN })).some(mine);
+const look = () => {
+  if (ending) return;
+  ending = true;
+  setTimeout(async () => { // the page finishes its own steps first; a cookie that is taken back was no sign-in
+    if (await signedIn()) for (const w of await chrome.windows.getAll()) chrome.windows.remove(w.id);
+    ending = false;
+  }, 4000);
+};
+chrome.cookies.onChanged.addListener((e) => { if (!e.removed && mine(e.cookie)) look(); });
+signedIn().then((yes) => { if (yes) look(); });
+""", encoding="utf-8")
+    return d
+
+
+async def signin(sid: str) -> bool:
+    """Open the site's sign-in page in a normal window. A picture of the page inside the app stopped at robot checks and
+    codes, and Google refused it (2026-12-28). False: no window can be shown here (no screen, no browser)."""
+    from .tools.browser import AGENT, PROFILE_DIR, BrowserError, locale, no_password_warning
+    if SIGN:
+        await finish()
+    if os.environ.get("AIIQ_BROWSER_HEADLESS") == "1" or (
+            sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))):
+        return False
+    if AGENT.lock.locked():
+        raise BrowserError("A model is using the browser right now; try again when its step is over.")
+    exe = await _program()
+    if not exe:
+        return False
+    SIGN["site"] = sid  # from here no task opens the browser: one profile, one window
+    try:
+        await AGENT.close()
+        PROFILE_DIR.mkdir(parents=True, exist_ok=True)
+        no_password_warning(PROFILE_DIR)
+        # The two last ones are what the models' browser starts with too: without them it could not read these cookies.
+        args = [exe, f"--user-data-dir={PROFILE_DIR}", "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
+                f"--lang={locale()}", "--window-size=1100,860", "--password-store=basic", "--use-mock-keychain", "--new-window"]
+        if "ms-playwright" in exe or "chromium" in exe.lower():  # our own Chromium; the user's Chrome or Edge keeps its rules
+            args += [f"--load-extension={_helper(sid)}", "--disable-features=DisableLoadExtensionCommandLineSwitch",
+                     "--disable-field-trial-config"]  # with its test build's experiments the first window of a profile stayed blank (measured)
+        args.append(SITES[sid]["login"])
+        proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        await asyncio.sleep(1.5)
+        if proc.poll() is not None:  # it could not start on this computer
+            SIGN.clear()
+            return False
+    except BaseException:
+        SIGN.clear()
+        raise
+    SIGN.update(proc=proc, task=asyncio.create_task(_after(proc)))
+    return True
+
+
+async def _after(proc) -> None:
+    """The window was closed: look whether the site let the user in."""
+    from .tools.browser import AGENT
+    try:
+        while proc.poll() is None:
+            await asyncio.sleep(0.5)
+        SIGN["over"] = True
+        await AGENT.ensure(quiet=True)
+        await refresh()
+        await AGENT.close()
+    except Exception:  # noqa: BLE001 - what was known before stays
+        pass
+    finally:
+        SIGN.clear()
+
+
+async def finish(look: bool = True) -> dict:
+    """Close the sign-in window the way its X does (the cookies are written first) and look at the result. look False: the app ends."""
+    proc, task = SIGN.get("proc"), SIGN.get("task")
+    if task is not None and not look:
+        task.cancel()
+    if proc is not None and proc.poll() is None:
+        if sys.platform == "win32":
+            await asyncio.to_thread(subprocess.run, ["taskkill", "/PID", str(proc.pid)], capture_output=True, creationflags=0x08000000)
+        else:
+            proc.terminate()
+        for _ in range(16):
+            if proc.poll() is not None:
+                break
+            await asyncio.sleep(0.5)
+        else:
+            proc.kill()  # the window we opened ourselves; a page's own "leave?" question held it
+    if task is not None:
+        await asyncio.wait([task], timeout=40)
     return status()
 
 

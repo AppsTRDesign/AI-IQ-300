@@ -48,7 +48,7 @@ you showed. Reading (feed, comments, statistics) needs no approval.
 | TikTok | Content Posting API `/v2/post/publish/video/init/` (approved app) | tiktok.com/upload |
 The browser uses the user's own signed-in session. Your instructions name the social accounts that are signed in (app_settings
 lists them too); the user connects and disconnects them in Settings > Connections, on the site's own page. A login page all the
-same: say which account to connect there, or let the user sign in with browser_handoff; a CAPTCHA or 2FA code: browser_handoff,
+same: say which account to connect there (a normal browser window opens for it); a CAPTCHA or 2FA code: browser_handoff,
 then continue. YouTube (upload: studio.youtube.com, "Create") works the same way. Upload files with
 browser_form/browser_click on the file input (paths inside the chat folder).
 

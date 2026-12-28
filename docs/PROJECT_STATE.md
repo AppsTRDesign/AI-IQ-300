@@ -7,10 +7,11 @@ A full-scale software development and command center: autonomous, multi-agent, w
 
 ## Current State
 - **Date:** 2026-12-28
-- **Current version:** v1.7.8 (2026-12-28, `VERSION` and frontend package files).
+- **Current version:** v1.7.9 (2026-12-28, `VERSION` and frontend package files).
 - **Active task:** what v1.7.7 leaves open: findings 1233, 1360 and 1368, a real phone, the ngrok address itself, Kimi and MiniMax (NVIDIA did not answer). F13 (whether two NVIDIA keys share one quota) can only be checked in the account; the 429 wait from the server (N2) is in place but not yet run live.
-- **Last release:** v1.7.7 (2026-12-28): messages while the work goes on, documents with their own design, talking to the app (findings 809–1442). It also carries v1.7.6, which was not published on its own.
+- **Last release:** v1.7.9 (2026-12-28): social accounts open in a real browser window; before it v1.7.8.
 - **Recent releases:**
+  - v1.7.9 (2026-12-28): social accounts open in a real browser window
   - v1.7.8 (2026-12-28): skills with strong tools, video templates and sounds, Android Studio and Xcode, setup fixes
   - v1.7.7 (2026-12-28): messages while the work goes on, documents with their own design, talking to the app
   - v1.7.6 (2026-12-25, not published on its own): the virtual office, pages checked by picture, nothing forgotten
@@ -55,6 +56,11 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
 
+## v1.7.9 (2026-12-28): social accounts open in a real browser window
+
+- **Sign-in window:** `social.signin()` starts the browser of the settings with the app's profile and no driver; `_helper()` writes a small extension (`data/signin-helper`) that closes the window when the site's sign-in cookie appears (own Chromium only). `finish()` closes it, `_after()` looks at the result; meanwhile `BrowserAgent.ensure` refuses.
+- **`--disable-field-trial-config`:** without it the first window of a profile stayed blank.
+
 ## v1.7.8 (2026-12-28): skills with strong tools, video templates and sounds, Android Studio and Xcode, setup fixes
 
 - **Kits:** `skills/<name>/kit/`, `agents/<name>/kit/`, `skills/_lib/`; `.link` files share a tool; `skills/kit.py` finds and runs them; `catalog.skill_list / skill_text` give the light list and the full text with the tools.
@@ -74,7 +80,7 @@ A full-scale software development and command center: autonomous, multi-agent, w
 - **Uninstaller:** `aiiq300.iss` `SweepFolder`, `RemoveSkillPacks`.
 - **Video Studio chat:** the main composer in the studio; `/video/live` shows the project a model changes. `edit_video` with `render: "no"` saves the project without a video file. `video_edit._run_ffmpeg` watches the progress and starts a stuck run once more.
 - **Office teams:** named teams and deleting in `office_team.py` / `office_api.py`; chosen in `Give.jsx` and `ComposerModes.jsx`.
-- **Social accounts:** `social.py` (state only, no cookie value), `SocialAccounts.jsx`; the session lives in `data/browser-profile`.
+- **Social accounts:** `social.py` (state only, no cookie value), `SocialAccounts.jsx`; the session lives in `data/browser-profile`; since v1.7.9 the sign-in is a real window.
 - **Live output:** `cli_agents/codex_live.py`, `claude.py` partial messages; `procs.py` (`ended`, `said`) for programs that leave a child on the pipe.
 - **Evidence:** `docs/BULGULAR_2026-12-24.md` 1446–1486.
 

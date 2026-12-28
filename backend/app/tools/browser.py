@@ -555,6 +555,9 @@ class BrowserAgent:
     async def ensure(self, quiet: bool = False):
         """quiet: the call comes from an MCP program: its browsing never puts a window on the user's screen
         (2026-12-20). A window a chat of the app has open is used as it is."""
+        from .. import social
+        if (sid := social.signing()) and not social.SIGN.get("over"):
+            raise BrowserError(f"The user is signing in to {social.SITES[sid]['name']} in the browser's window just now. It is free again when they close it: go on with other work and try later.")
         if self.context is not None and self.quiet and not quiet and time.monotonic() - self.last > 60:
             await self.close()  # a chat of the app takes over: in the window the user chose in the settings
         if self.context is not None:
@@ -665,9 +668,10 @@ class BrowserAgent:
 
     async def reset_profile(self) -> bool:
         """Forget every sign-in: close the window and delete the profile folder."""
+        from .. import social
+        await social.finish()
         await self.close()
         self._size_at = None
-        from .. import social
         social.forget()
         await asyncio.sleep(0.3)
         if PROFILE_DIR.exists():

@@ -712,12 +712,12 @@ Yetenek adını yazmanız şart değil; model isteğe uyanı kendisi seçer. @re
 - Görüntü adım listesinin altında küçük resim olarak çıkar; tıklayınca görüntüleyicide açılır.
 ` },
       { id: "social", title: "Sosyal hesaplar", summary: "Instagram, TikTok, YouTube, LinkedIn ve X'e giriş.", md: `
-**Ayarlar > Bağlantılar > Sosyal hesaplar.** Bir siteye basınca kendi giriş sayfası uygulamanın tarayıcısında açılır; giriş tamamlanınca pencere kapanır ve hesabın adı kartta yazar.
+**Ayarlar > Bağlantılar > Sosyal hesaplar.** **Bağlan**'a basınca sitenin giriş sayfası bilgisayarda ayrı bir tarayıcı penceresinde açılır. Giriş tamamlanınca pencere kendiliğinden kapanır ve kartta **Bağlı** yazar; açık kalırsa siz kapatın.
 
 - **Modeller bilir:** hangi hesapların bağlı olduğunu görür ve aynı tarayıcıda çalışır. Paylaşmadan önce size sorar.
 - **Parola saklanmaz.** Oturum yalnız uygulamanın tarayıcısında durur; **Bağlantıyı kes** onu oradan siler, hesabınıza dokunmaz.
-- **Doğrulama kodu ya da robot kontrolü** çıkarsa siz tamamlarsınız.
-- **YouTube** Google hesabıyla açılır. Google, uygulama içindeki tarayıcıda girişi reddedebilir.
+- **Doğrulama kodu ya da robot kontrolü** çıkarsa o pencerede siz tamamlarsınız. Pencere açıkken modeller tarayıcıyı kullanmaz.
+- **YouTube** Google hesabıyla açılır. Google yine de reddederse Ayarlar > Web ve medya'da tarayıcı olarak bilgisayarınızdaki Chrome'u seçip yeniden deneyin.
 ` },
       { id: "mcp", title: "MCP sunucuları", summary: "Harici araçları bağlamak.", md: `
 - **Ayarlar > MCP**: komut (stdio) ya da HTTP adresiyle bir MCP sunucusu ekleyin.
@@ -1698,12 +1698,12 @@ You don't have to type the skill; the model picks the one that fits. The @resear
 - The image shows as a thumbnail under the step list and opens in the viewer on click.
 ` },
       { id: "social", title: "Social accounts", summary: "Sign in to Instagram, TikTok, YouTube, LinkedIn and X.", md: `
-**Settings > Connections > Social accounts.** Press a site and its own sign-in page opens in the app's browser; when you are in, the window closes and the account's name stands on the card.
+**Settings > Connections > Social accounts.** Press **Connect** and the site's sign-in page opens in its own browser window on the computer. It closes by itself when you are in and the card says **Connected**; if it stays open, close it yourself.
 
 - **The models know:** they see which accounts are connected and work in the same browser. They ask you before they post.
 - **No password is stored.** The session stays only in the app's browser; **Disconnect** removes it there and does not touch your account.
-- **A code or a robot check** is yours to complete.
-- **YouTube** opens with a Google account. Google may refuse the sign-in in an app's browser.
+- **A code or a robot check** is yours to complete in that window. While it is open the models do not use the browser.
+- **YouTube** opens with a Google account. If Google still refuses, choose your computer's Chrome as the browser in Settings > Web and media and try again.
 ` },
       { id: "mcp", title: "MCP servers", summary: "Connecting external tools.", md: `
 - **Settings > MCP**: add an MCP server by command (stdio) or HTTP address.
