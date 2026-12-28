@@ -184,6 +184,12 @@ def _who(res: dict) -> dict:
 
 
 class Codex(CliAgent):
+    hears_steps = True
+
+    async def prepare(self, path, bridge, env):
+        if bridge.news:
+            env["AIIQ_STEER"] = f"{bridge.port} {bridge.token}"  # codex_live.py asks there between two steps
+
     def forget_session(self, sid: str) -> int:
         return _remove([p for d in ("sessions", "archived_sessions") for p in (codex_home() / d).rglob(f"rollout-*{sid}.jsonl")])
 

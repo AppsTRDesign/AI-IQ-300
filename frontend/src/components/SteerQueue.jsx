@@ -34,11 +34,12 @@ export default function SteerQueue({ sid }) {
                 )}
               </div>
               <div className="flex shrink-0 items-center">
-                <button onClick={() => act(h.id, () => st.steerNow(sid, h.id))} disabled={wait} title={t("steer_now_tip")}
+                {/* auto: a coding agent gets it with its next step by itself, there is nothing to cut */}
+                {(!h.auto || sending) && <button onClick={() => act(h.id, () => st.steerNow(sid, h.id))} disabled={wait} title={t("steer_now_tip")}
                   className="me-0.5 inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-accent transition hover:bg-accent-soft disabled:opacity-60">
                   {wait ? <Loader2 size={12} className="animate-spin" /> : <Zap size={12} />}
                   <span className="hidden sm:inline">{t(sending ? "steer_sending" : h.now ? "steer_reading" : "steer_now")}</span>
-                </button>
+                </button>}
                 <button onClick={() => act(h.id, () => st.steerTake(sid, h.id, true))} disabled={wait} title={t("steer_edit")} className={btn}><Pencil size={13} /></button>
                 <button onClick={() => act(h.id, () => st.steerTake(sid, h.id, false))} disabled={wait} title={t("steer_remove")} className={btn}><X size={14} /></button>
               </div>

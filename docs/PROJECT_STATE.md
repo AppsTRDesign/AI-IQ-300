@@ -6,11 +6,12 @@
 A full-scale software development and command center: autonomous, multi-agent, working with local and cloud LLMs.
 
 ## Current State
-- **Date:** 2026-12-28
-- **Current version:** v1.7.9 (2026-12-28, `VERSION` and frontend package files).
+- **Date:** 2026-12-29
+- **Current version:** v1.8.0 (2026-12-29, `VERSION` and frontend package files).
 - **Active task:** what v1.7.7 leaves open: findings 1233, 1360 and 1368, a real phone, the ngrok address itself, Kimi and MiniMax (NVIDIA did not answer). F13 (whether two NVIDIA keys share one quota) can only be checked in the account; the 429 wait from the server (N2) is in place but not yet run live.
-- **Last release:** v1.7.9 (2026-12-28): social accounts open in a real browser window; before it v1.7.8.
+- **Last release:** v1.8.0 (2026-12-29): messages to a working coding agent; before it v1.7.9.
 - **Recent releases:**
+  - v1.8.0 (2026-12-29): messages to a working coding agent
   - v1.7.9 (2026-12-28): social accounts open in a real browser window
   - v1.7.8 (2026-12-28): skills with strong tools, video templates and sounds, Android Studio and Xcode, setup fixes
   - v1.7.7 (2026-12-28): messages while the work goes on, documents with their own design, talking to the app
@@ -55,6 +56,13 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - toggle popovers, a drawing pad, folder upload and goal mode
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
+
+## v1.8.0 (2026-12-29): messages to a working coding agent
+
+- **Messages:** `CliAgent.hears_steps` (Claude Code, Codex): `steering.news` hands over pictures as files, `steering.reach` never cuts. Codex gets them by `turn/steer` (`codex_live.heard`), Claude Code also after a failed tool (`PostToolUseFailure`). Antigravity as before.
+- **Answer:** `runstate._reply` keeps the model's words after a message in `data.said` of its step as soon as work follows; `ChatView.jsx` `unsaid` leaves them out of the text.
+- **Live thoughts:** `store.js` `saidLast` tells whether a thought or words came last.
+- **Numbers and files:** `_Turn.sent` / `answered` (speed), `team.run_alone` (tokens), `steering.not_given` (the user's own files). Findings 1488–1493.
 
 ## v1.7.9 (2026-12-28): social accounts open in a real browser window
 

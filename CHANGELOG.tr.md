@@ -4,6 +4,14 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](docs/PROJECT_STATE.tr.md) dosyasında.
 
+## v1.8.0 ile gelenler (çalışan kodlama ajanına mesaj)
+
+- **Claude Code ve Codex çalışırken onlara yazın:** mesajınız, resimleriyle birlikte, ellerindeki adım bitince aynı işin içinde okunur. Resimli mesaj eskiden iş bitene kadar bekliyordu, "Hemen oku" da işi 20 saniye sonra kesiyordu; bu ikisinde artık hiçbir şey kesilmez.
+- **Cevap mesajınızın altında durur:** model önce cevap verir, sonra işe devam eder. Cevap orada kalır; eskiden sonraki düşünce onun yerini alıyordu.
+- **Sohbette canlı düşünceler:** kodlama ajanının düşündükleri ofisteki gibi sohbette de akar. Kutu eskiden ilk cümlede kalıyordu.
+- **Doğru sayılar:** Claude Code'un hızı artık saniyede binlerce tokene fırlamaz; MCP aracı `ask_models` toplamında kodlama ajanlarının girdisi ve çıktısı ayrı görünür.
+- **Kendi resimleriniz:** iş sürerken gönderdiğiniz resimler artık işin ürettiği dosyalar arasında listelenmez.
+
 ## v1.7.9 ile gelenler (sosyal hesaplar gerçek tarayıcı penceresinde)
 
 - **Sosyal hesaplar gerçek tarayıcı penceresinde açılır:** robot kontrolü ve iki aşamalı kod, uygulamanın içindeki sayfa görüntüsünde takılıyordu. Giriş sayfası artık uygulamanın tarayıcısında normal bir pencerede açılır; giriş tamamlanınca kendiliğinden kapanır. Pencere gösterilemeyen yerde sayfa yine uygulamanın içinde açılır.

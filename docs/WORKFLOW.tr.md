@@ -259,7 +259,7 @@ flowchart TD
   class Q,O,L,C step
 ```
 
-- **"Hemen oku"** kodlama ajanına sonraki adımına ulaşması için 20 saniyeye kadar süre verir; tur ancak ondan sonra kesilir.
+- **Claude Code ve Codex** mesajı, resimleriyle birlikte, elindeki adım bitince aynı işin içinde alır: hiçbir şey kesilmez, bu yüzden "Hemen oku" düğmesi yoktur. Model önce o mesajın altına cevabını yazar, sonra işe devam eder. Antigravity'de **"Hemen oku"** sonraki uygulama aracını 20 saniyeye kadar bekler; tur ancak ondan sonra kesilir.
   Ekip çalışırken hiç kesilmez: müdür işin yanında yanıtlar.
 - Durdur'a bastığınızda okunmamış mesaj, mesaj kutusuna geri döner.
 

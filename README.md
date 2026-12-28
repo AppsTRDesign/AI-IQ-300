@@ -133,7 +133,7 @@ Codex, working as the lead, made **one** `ask_models` call to AI IQ 300: build a
 
 <p align="center"><sub>How a message is worked through, how a team shares a job and what happens after an error: <a href="docs/WORKFLOW.md">How AI IQ 300 works</a></sub></p>
 
-## 🆕 What's new in v1.7.8 and v1.7.9
+## 🆕 What's new in v1.7.8 – v1.8.0
 
 | | |
 |---|---|
@@ -142,7 +142,7 @@ Codex, working as the lead, made **one** `ask_models` call to AI IQ 300: build a
 | 🎞️ | **Video Studio with a chat beside the timeline:** choose the model and its effort there, and watch scenes, texts and music change while it works |
 | 👥 | **Several office teams:** save named teams from your people, pick one for each chat and each office job, delete people and teams |
 | 🔗 | **Social accounts in Connections:** sign in to Instagram, TikTok, YouTube, LinkedIn and X in a real browser window that closes by itself (v1.7.9); every model knows which are connected |
-| ⚡ | **Codex and Claude Code write live:** thinking, steps and answer appear as they come |
+| ⚡ | **Codex and Claude Code write live:** thinking, steps and answer appear as they come; write to them while they work, pictures too, and they answer under your message and go on (v1.8.0) |
 | 🎨 | **Local image models:** search, install, choose and try them in Settings |
 | 📱 | **Android Studio and Xcode:** what they installed is found and used; iPhone simulator and builds on a Mac |
 | 🔑 | **Codex, Claude Code and Antigravity** as image and fallback models; their account and plan are shown |

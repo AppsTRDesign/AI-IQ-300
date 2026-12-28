@@ -58,6 +58,9 @@ class CliAgent:
     # True when the program streams from the first token (Claude Code): each request's reading and writing time is
     # measured apart; otherwise the whole request is model time and Turn.fit splits it over the turn
     streams_tokens = False
+    # True when what the user writes meanwhile reaches it at its own next step (Claude Code: hooks, Codex: turn/steer);
+    # otherwise only with the result of one of the app's tools
+    hears_steps = False
     default_window = 200_000  # context window shown before the program reported one
     # True when its own command tool is refused outside Full access (print mode cannot ask): told to use the app's run
     needs_run_tool = False

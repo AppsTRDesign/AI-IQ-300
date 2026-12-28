@@ -1985,7 +1985,7 @@ async def run_alone(ctx: ToolContext, jobs: list[dict]) -> list[ToolResult]:
         secs, ok, meter = round(time.monotonic() - t0, 1), card["state"] == "done", card["meter"]
         used = card["model"] or mid
         if "agent" in m:
-            return ToolResult(ok, card["report"], {"model": used, "input": card.get("tokens", 0), "output": 0, "secs": secs})
+            return ToolResult(ok, card["report"], {"model": used, "input": int(meter.get("input") or 0), "output": int(meter.get("output") or 0), "secs": secs})
         out, wrote = int(meter.get("output") or 0), meter.get("write_s") or 0
         modelstats.record(used, "ok" if ok else "error", meter.get("first_ms"), secs * 1000, "" if ok else card["report"][:200],
                           out / wrote if out and wrote > 0.5 else None, str(j.get("kind") or "other"),

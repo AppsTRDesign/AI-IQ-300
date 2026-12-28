@@ -189,6 +189,13 @@ function Timeline({ steps, texts, live, timing, model, ...rest }) {
       : p.text ? <div key={p.id} className="msg-body my-3"><Markdown text={p.text} /></div> : null));
 }
 
+// What the model said to a message written meanwhile stands under that message: not once more in the text.
+const unsaid = (text, steps, live) => (steps || []).reduce((out, x) => {
+  const said = isSteer(x) && x.data?.said;
+  const rest = said && out?.includes(said) ? out.replace(said, () => "").replace(/\n{3,}/g, "\n\n").trim() : "";
+  return rest || (live && said && out?.includes(said) ? "" : out);
+}, text);
+
 // The answers that lead a stored message were already shown between the steps: what is left is the final one.
 const SEP = "\n\n---\n\n";
 function answerParts(m, content = m.content) {
@@ -299,7 +306,8 @@ const Message = memo(function Message({ m, last }) {
     );
   }
   const [record, rest] = recordOf(m);
-  const [texts, final] = answerParts(m, rest);
+  const [texts, whole] = answerParts(m, rest);
+  const final = unsaid(whole, m.meta?.steps);
   return (
     <div className="msg" data-mid={m.id}>
       <Timeline steps={m.meta?.steps} texts={texts} timing={m.meta?.timing} model={m.meta?.model} />
@@ -617,7 +625,9 @@ function LiveRun({ sid }) {
   // The latest note only while nothing newer happened: a model that wrote "Here is my plan:" once and then worked
   // for an hour through thinking + tool steps kept showing that first note as if it were what it was saying now.
   // the app's own notes (a handoff, the language, memory) are in the steps already: never shown as what the model says
-  const lastNoteAt = run.steps.findLastIndex((x) => x.kind === "note" && x.detail && !isAppNote(x) && !isSteer(x) && !x.data?.kept);
+  const told = new Set(run.steps.filter(isSteer).map((x) => x.data?.said).filter(Boolean)); // stands under the user's message already
+  const sinceSaid = run.steps.slice(run.steps.findLastIndex((x) => isSteer(x) && x.data?.said) + 1); // not back to words from before the answer
+  const lastNoteAt = run.steps.findLastIndex((x) => x.kind === "note" && x.detail && !told.has(x.detail.trim()) && !isAppNote(x) && !isSteer(x) && !x.data?.kept);
   const workAfter = lastNoteAt >= 0 && run.steps.slice(lastNoteAt + 1).some((x) => !["prepare", "retry", "thinking"].includes(x.kind));
   const lastNote = lastNoteAt >= 0 && !workAfter ? run.steps[lastNoteAt] : null;
   // The slot shows the streaming text, else the latest note. While the model reasons, the live reasoning box shows the
@@ -626,14 +636,19 @@ function LiveRun({ sid }) {
   const lastIdx = run.steps.findLastIndex((x) => x.kind !== "prepare");
   const thinking = lastIdx >= 0 && run.steps[lastIdx].kind === "thinking" && run.steps[lastIdx].status === "running"
     && run.steps[lastIdx].detail ? run.steps[lastIdx] : null;
-  const text = stripActionEcho(run.text);
+  // The words of a coding program that wait until its pages have been opened (runstate._emit): shown here as they come.
+  const held = run.steps.findLast((x) => x.kind === "prepare" && x.status === "running" && x.data?.words)?.data.words || "";
+  const text = unsaid(stripActionEcho(run.text), run.steps, true);
   // While no tool ran, a text longer than a sentence streams straight into the chat as the answer; a short line (the
   // sentence before a tool call) and everything written between tools stays in the slot under the steps.
   const tooled = run.steps.some((x) => !["thinking", "prepare", "retry", "fallback", "compress", "note"].includes(x.kind));
   const asAnswer = !tooled && text && (text.length > 160 || text.includes("\n"));
-  const thinkLive = !!thinking && !text && !run.error;
-  const slot = asAnswer || thinkLive ? "" : text || lastNote?.detail || "";
-  const words = asAnswer ? "" : thinkLive ? thinking.detail : slot || run.steps.findLast((x) => x.kind === "thinking" && x.detail || x.kind === "note" && x.detail && !isAppNote(x) && !isSteer(x))?.detail || "";
+  // A coding program's text is never cleared between its steps: a thought that came after it is what happens now (with only
+  // "no text yet" as the rule the box stood still at the first sentence for the whole task; finding 1488).
+  const thinkLive = !!thinking && !run.error && (!(text || held) || !run.saidLast);
+  const thoughtLast = !!text && run.saidLast === false; // and it stays there, dimmed, while the step it led to runs
+  const slot = asAnswer || thinkLive || thoughtLast ? "" : [text, held].filter(Boolean).join("\n\n") || lastNote?.detail || "";
+  const words = thinkLive ? thinking.detail : asAnswer ? held : slot || thoughtLast && run.steps.findLast((x) => x.kind === "thinking" && x.detail)?.detail || sinceSaid.findLast((x) => x.kind === "thinking" && x.detail || x.kind === "note" && x.detail && !told.has(x.detail.trim()) && !isAppNote(x) && !isSteer(x))?.detail || "";
   return (
     <div>
       <Timeline steps={run.steps} live started={run.started} tps={run.tps} tpsAt={run.tpsAt} tpsHold={run.tpsHold} budget={run.budget} />

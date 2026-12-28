@@ -132,6 +132,7 @@ class Claude(CliAgent):
     default_window = 1_000_000
     compacts_itself = True
     streams_tokens = True
+    hears_steps = True
     # `claude -p /usage` is a local command (model "<synthetic>", 0 tokens, ~2.7 s, measured 2026-12-15 on 2.1.346)
     # whose result carries usage_report.rate_limits: the plan windows are read like Codex's, with no request
     quota_costs_request = False

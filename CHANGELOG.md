@@ -4,6 +4,14 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](docs/PROJECT_STATE.md).
 
+## New in v1.8.0 (messages to a working coding agent)
+
+- **Write to Claude Code and Codex while they work:** your message, pictures too, is read after the step they are on, within the same task. A message with a picture used to wait until the task was over, and "Read now" cut the task after 20 seconds; nothing is cut for these two any more.
+- **The answer stands under your message:** the model answers first and then works on. The answer stays there; before, the next thought took its place.
+- **Live thoughts in the chat:** what a coding agent thinks flows in the chat as it does in the office. The box used to stand still at the first sentence.
+- **Right numbers:** the speed of Claude Code no longer jumps to thousands of tokens per second, and the totals of the MCP tool `ask_models` tell input and output of coding agents apart.
+- **Your own pictures** sent during a task are no longer listed as files the task made.
+
 ## New in v1.7.9 (social accounts open in a real browser window)
 
 - **Social accounts open in a real browser window:** robot checks and two-step codes stopped in the picture of the page inside the app. The sign-in page now opens in a normal window of the app's browser; it closes by itself when you are in. Where no window can be shown, the page still opens inside the app.

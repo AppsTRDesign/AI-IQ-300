@@ -259,7 +259,7 @@ flowchart TD
   class Q,O,L,C step
 ```
 
-- **"Read now"** gives a coding agent up to 20 seconds to reach its next step; only then is the turn cut. While a team works it
+- **Claude Code and Codex** get a message, pictures too, after the step they are on, within the same task: nothing is cut, so there is no "Read now" button. The model answers first, under that message, and then works on. For Antigravity **"Read now"** waits up to 20 seconds for its next app tool; only then is the turn cut. While a team works it
   is never cut: the lead answers beside it.
 - A message that was not read when you press Stop goes back to the message box.
 

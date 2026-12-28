@@ -309,18 +309,52 @@ def release(run: Run, show: bool = True) -> None:
         run.steps = [s for s in run.steps if s["id"] != sid]
         _emit(run, "step_remove", step_id=sid)
     if kept and show:
-        _emit(run, "delta", text=kept)
+        _emit(run, "delta", text=kept, kept=True)
         run.__dict__["later"] = []
     elif not show:
         run.text += kept
 
 
+# steps that are no work of the model: what it says before them is not followed by work yet
+QUIET = {"thinking", "prepare", "note", "handover", "retry", "fallback", "compress", "budget"}
+
+
+def _reply(run: Run, type_: str, payload: dict) -> None:
+    """What the model says to a message that came while it works stands under that message as soon as the work goes on. It was only in the
+    live box, where the next thought took its place: the user never saw the answer (2026-12-29, finding 1492). Words that no
+    step follows are the final answer and stay where that belongs."""
+    r = run.__dict__["reply"]
+    if type_ == "delta" and not payload.get("kept"):
+        if r.get("again") or not r["text"]:
+            r["old"] = {x["id"] for x in run.steps}
+        r["text"], r["again"] = ("" if r.get("again") else r["text"]) + payload["text"], False
+    elif type_ == "reset_text":
+        r["again"] = True  # the words so far were narration (a step follows) or are written anew
+    elif type_ == "step" and (s := payload["step"])["kind"] == "note" and s.get("title") == "agent":  # Codex: its words beside the work
+        if not r["text"] or r.get("note") == s["id"]:
+            r["old"] = r.get("old") or {x["id"] for x in run.steps}
+            r["text"], r["note"], r["writing"] = s["detail"], s["id"], s["status"] == "running"
+    # the end of a step that was under way before these words closes nothing: the answer stood there cut in the middle
+    elif type_ == "step" and s["kind"] not in QUIET and r["text"].strip() and s["id"] not in r.get("old", ()) and not r.get("writing"):
+        run.__dict__["reply"] = None
+        step = next((x for x in run.steps if x["id"] == r["step"]), None)
+        if step and not step["data"].get("said"):
+            step["data"] = {**step["data"], "said": ACTION_ECHO.sub("\n", r["text"]).strip()[:6000]}
+            bus.publish("run", "step", {"run_id": run.id, "session_id": run.session["id"], "step": step})
+
+
 def _emit(run: Run, type_: str, **payload) -> None:
+    if run.__dict__.get("reply"):
+        _reply(run, type_, payload)
     if type_ == "delta" and run.__dict__.get("later") is not None:
         run.__dict__["later"].append(payload["text"])
         if not run.__dict__.get("later_step"):
             run.__dict__["later_step"] = "writing"  # before the call: _step comes back through here
             run.__dict__["later_step"] = _step(run, "prepare", "answer", "running", "", {"phase": "writing"})
+        # kept out of the answer, not off the screen: the live box shows these words as they are written (finding 1488)
+        if run.__dict__["later_step"] != "writing" and time.monotonic() - run.__dict__.get("later_at", 0.0) >= 0.25:
+            run.__dict__["later_at"] = time.monotonic()
+            _step(run, "prepare", "answer", "running", "", {"phase": "writing", "words": "".join(run.__dict__["later"])[-8000:]}, run.__dict__["later_step"])
         return
     if type_ == "step" and run.__dict__.get("later") and payload["step"]["kind"] not in ("thinking", "prepare", "note", "handover"):
         release(run)

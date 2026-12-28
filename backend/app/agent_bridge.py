@@ -159,7 +159,7 @@ def claude_hooks(bridge: Bridge) -> dict:
     if sys.platform == "win32":
         line = line.replace("\\", "/")  # it runs the line in Git Bash, where a backslash is no part of a path
     hook = [{"hooks": [{"type": "command", "command": line, "timeout": 10}]}]
-    return {"hooks": {"PostToolUse": hook, **({"Stop": hook} if bridge.extra else {})}}  # what comes in the main model's last moment starts its next turn
+    return {"hooks": {"PostToolUse": hook, "PostToolUseFailure": hook, **({"Stop": hook} if bridge.extra else {})}}  # what comes in the main model's last moment starts its next turn
 
 
 def claude_mcp_config(bridge: Bridge) -> str:

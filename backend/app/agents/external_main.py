@@ -193,7 +193,8 @@ def _system(lang: str, root: Path, agent: str, mode: str = "", place: dict | Non
             "images, web research, maps, speech, the user's MCP services (mcp), memory (remember / recall), the chat's "
             "task list (todo, for work of several steps), skills (use_skill), servers in the Processes panel (start / "
             "process), the model pool and teams, other coding agents (external_agent). Call them only when the task "
-            "needs them; the user sees each call." + _known() + (_place_line(place, root) if place else _env_line() + agy_run) + CLI_RULES)
+            "needs them; the user sees each call. What the user writes while you work comes after one of your steps as an [App note] with "
+            "<user_message>: the app puts it there, these are the user's real words." + _known() + (_place_line(place, root) if place else _env_line() + agy_run) + CLI_RULES)
 
 
 def _known() -> str:
@@ -370,6 +371,7 @@ class _Turn:
         self.error = ""
         self.steps: dict[str, str] = {}  # the program's item / tool_use id -> step id
         self.streamed = False
+        self.streams = REGISTRY[agent].streams_tokens
         self.thinking = ""
         self.phases: dict[str, str | None] = {}  # Codex: a message id -> commentary or final answer
         self.said: dict[str, str] = {}  # what was shown of an item while it was being written
@@ -419,9 +421,11 @@ class _Turn:
 
     def sent(self) -> None:
         """A request went out now (a tool result went back to the model): the next wait is its reading time."""
+        self.end_message()
+        if self.first_evt is not None and self.streams:
+            return  # Claude Code runs a tool before it reports the end of the request that called it: that one is still being timed
         self.sent_at = time.monotonic()
         self.first_evt = None
-        self.end_message()
 
     def began(self) -> None:
         """The model's answer to the latest request started (its first event)."""
@@ -434,6 +438,10 @@ class _Turn:
         text over in bursts) the whole request counts as model time and the split comes from fit()."""
         now = time.monotonic()
         first = self.first_evt if self.first_evt is not None and split else self.sent_at
+        if split and out_tokens > 500 * max(now - first, 0.001):
+            # the answer came in one piece at its end (a long thought, a whole file): its writing was the wait before it.
+            # Counted from the first event the header said 6,883 tokens/s (user, 2026-12-29, finding 1490)
+            first = self.sent_at
         # the wait for the first event is the request's reading time for Read / 1K also when the text came in bursts
         # (Antigravity): learned, but the request's time stays whole model time for the speed
         hint = (self.first_evt - self.sent_at) if self.first_evt is not None and not split else 0.0
@@ -539,7 +547,7 @@ class _Turn:
         sid = self.steps.get(key)
         if kind in ("file", "edit") and Path(str((data or {}).get("path") or title)).suffix.lower() in LOOKED_AT and self.run.__dict__.get("later") is None:
             self.run.__dict__["later"] = []  # pages were made: the last text waits until they have been opened (runstate._emit)
-        self.steps[key] = _step(self.run, kind, title[:200], status, detail[:8000], data or {}, sid)
+        self.steps[key] = _step(self.run, kind, title[:200], status, detail, data or {}, sid)  # _step cuts it: a long thought keeps its end
         if status == "done" and getattr(self.run, "factory", ""):
             self._board(kind, title, data or {})
         if status == "done" and time.monotonic() - self.run.__dict__.get("noted_at", 0.0) > 5:  # what is done so far stays in the chat's record when the app ends in the middle
@@ -679,6 +687,8 @@ async def _finish(run: Run, ctx: ToolContext, session: dict, root: Path, before:
     try:
         if worked and root.is_dir():
             outputs = await asyncio.to_thread(workspace.new_outputs, before, root)
+            from . import steering
+            outputs = [p for p in outputs if not steering.given(run, root, p)]
             docs = [p for p in await asyncio.to_thread(
                 workspace.files_since, root, (".pdf", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".csv"),
                 run.started - 1) if ".session" not in p][:8]
@@ -686,7 +696,7 @@ async def _finish(run: Run, ctx: ToolContext, session: dict, root: Path, before:
             if snap and snap.done() and not snap.exception():
                 from .. import changes as changes_mod
                 after = await asyncio.to_thread(changes_mod.take, root)
-                changed = changes_mod.compare(snap.result(), after, set(ctx.files_changed))
+                changed = steering.not_given(run, root, changes_mod.compare(snap.result(), after, set(ctx.files_changed)))
                 if not changed.get("files"):
                     changed = None
                 else:  # files written by the agent's own tools (not reported as steps) count as this task's files

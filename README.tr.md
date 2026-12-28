@@ -133,7 +133,7 @@ Ekip lideri olarak çalışan Codex, AI IQ 300'e **tek** bir `ask_models` çağr
 
 <p align="center"><sub>Bir mesaj nasıl işlenir, ekip işi nasıl bölüşür, hatadan sonra ne olur: <a href="docs/WORKFLOW.tr.md">AI IQ 300 nasıl çalışır</a></sub></p>
 
-## 🆕 v1.7.8 ve v1.7.9'da yeni
+## 🆕 v1.7.8 – v1.8.0'da yeni
 
 | | |
 |---|---|
@@ -142,7 +142,7 @@ Ekip lideri olarak çalışan Codex, AI IQ 300'e **tek** bir `ask_models` çağr
 | 🎞️ | **Zaman çizelgesinin yanında sohbetli Video Stüdyosu:** modeli ve çabasını orada seçin, sahnelerin, yazıların ve müziğin değişmesini çalışırken izleyin |
 | 👥 | **Birden çok ofis ekibi:** kişilerinizden adlı ekipler kurun, her sohbette ve her ofis işinde birini seçin; kişiyi ve ekibi silebilirsiniz |
 | 🔗 | **Bağlantılar'da sosyal hesaplar:** Instagram, TikTok, YouTube, LinkedIn ve X'e kendiliğinden kapanan gerçek bir tarayıcı penceresinde giriş yapın (v1.7.9); bütün modeller hangilerinin bağlı olduğunu bilir |
-| ⚡ | **Codex ve Claude Code canlı yazar:** düşünme, adımlar ve yanıt geldikçe görünür |
+| ⚡ | **Codex ve Claude Code canlı yazar:** düşünme, adımlar ve yanıt geldikçe görünür; çalışırken resimli mesaj da yazın, mesajınızın altına cevap verip işe devam ederler (v1.8.0) |
 | 🎨 | **Yerel resim modelleri:** Ayarlar'da arayın, kurun, seçin, deneyin |
 | 📱 | **Android Studio ve Xcode:** kurdukları bulunur ve kullanılır; Mac'te iPhone simülatörü ve derlemesi |
 | 🔑 | **Codex, Claude Code ve Antigravity** görsel ve yedek model olabilir; hesapları ve planları yazar |

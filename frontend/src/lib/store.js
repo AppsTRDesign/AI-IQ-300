@@ -1476,7 +1476,7 @@ export const useStore = create((set, get) => ({
       const run = touchRun(sid);
       run.id = run.id || p.run_id;
       run.status = "running";
-      if (e.type === "delta") run.text += p.text;
+      if (e.type === "delta") { run.text += p.text; if (!p.kept) run.saidLast = true; } // kept: words shown before, now part of the answer
       else if (e.type === "reset_text") run.text = "";
       else if (e.type === "steer") run.queue = p.queue || [];
       else if (e.type === "agent") run.role = p.role;
@@ -1498,6 +1498,9 @@ export const useStore = create((set, get) => ({
         }
         if (p.step.kind === "thinking" && (p.step.detail || "").length > 4000) p.step.detail = "…" + p.step.detail.slice(-4000);
         const i = run.steps.findIndex((x) => x.id === p.step.id);
+        // which came last, a thought or words: a coding program's words stay in run.text for the whole task (ChatView)
+        if (p.step.status === "running" && p.step.kind === "thinking" && p.step.detail && p.step.detail !== run.steps[i]?.detail) run.saidLast = false;
+        else if (p.step.kind === "prepare" && p.step.data?.words && p.step.data.words !== run.steps[i]?.data?.words) run.saidLast = true;
         run.steps = i < 0 ? [...run.steps, p.step] : run.steps.map((x, j) => (j === i ? p.step : x));
       }
     }

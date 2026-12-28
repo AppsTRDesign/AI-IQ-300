@@ -10,10 +10,12 @@ from __future__ import annotations
 import json
 import os
 import queue
+import socket
 import subprocess
 import sys
 import threading
 
+HEAR = os.environ.pop("AIIQ_STEER", "")  # taken out: the commands Codex runs do not get it
 HIDE = 0x08000000 if os.name == "nt" else 0
 TAKES = {"-c", "-C", "-m", "-i", "-s", "-o", "--color"}  # options with a value
 
@@ -85,6 +87,21 @@ def plain(codex: str, args: list[str], prompt: str) -> int:
     return subprocess.run([codex, "exec", *args], input=prompt.encode("utf-8") if args[-1:] == ["-"] else b"", creationflags=HIDE).returncode
 
 
+def heard() -> str:
+    """What the user wrote while Codex works: the app's bridge has it (agent_bridge.py). HEAR is set for a chat's main model only."""
+    if not HEAR:
+        return ""
+    port, token = HEAR.split(" ", 1)
+    try:
+        with socket.create_connection(("127.0.0.1", int(port)), timeout=5) as s, s.makefile("rwb") as f:
+            f.write((json.dumps({"method": "call", "name": "team_news", "arguments": {}, "token": token}) + "\n").encode())
+            f.flush()
+            r = json.loads(f.readline() or b"{}")
+            return (r.get("text") or "").strip() if r.get("ok") else ""
+    except (OSError, ValueError):
+        return ""
+
+
 def live(codex: str, args: list[str], o: dict, prompt: str) -> int | None:
     """One turn over the server; None: it did not get as far as the session (exec does it then)."""
     conf = [x for c in o["-c"] for x in ("-c", c)]
@@ -119,6 +136,14 @@ def live(codex: str, args: list[str], o: dict, prompt: str) -> int | None:
         start = {"method": "thread/start", "params": {**where, **({"ephemeral": True} if "--ephemeral" in o["flags"] else {})}}
     used: dict = {}
     thread, asked, answer, why = "", False, "", ""
+    now, told, n = "", {}, 10  # the running turn; what was said into it and is not confirmed yet
+
+    def hear() -> None:
+        nonlocal n
+        if now and (text := heard()):
+            n += 1
+            told[n] = text
+            say(id=n, method="turn/steer", params={"threadId": thread, "expectedTurnId": now, "input": [{"type": "text", "text": text}]})
     try:
         say(id=0, method="initialize", params={"clientInfo": {"name": "aiiq300", "title": "AI IQ 300", "version": "1"}})
         while True:
@@ -157,6 +182,8 @@ def live(codex: str, args: list[str], o: dict, prompt: str) -> int | None:
                 elif m.get("id") == 2 and "error" in m:
                     out(type="turn.failed", error={"message": str((m["error"] or {}).get("message") or m["error"])})
                     return end(1)
+                elif m.get("id") in told and "result" in m:
+                    del told[m["id"]]
                 continue
             if "id" in m:  # a question of the server: nobody sits here to answer it
                 say(id=m["id"], error={"code": -32601, "message": "not available in this app"})
@@ -164,12 +191,15 @@ def live(codex: str, args: list[str], o: dict, prompt: str) -> int | None:
             if d.get("threadId") and d["threadId"] != thread:
                 continue  # a helper Codex started itself
             if kind == "turn/started":
+                now = (d.get("turn") or {}).get("id") or ""
                 out(type="turn.started")
             elif kind in ("item/started", "item/completed"):
                 if it := item(d.get("item") or {}):
                     if it["type"] == "agent_message" and kind == "item/completed" and it["phase"] in (None, "final_answer"):
                         answer = it["text"]
                     out(type=kind.replace("/", "."), item=it)
+                    if it["type"] != "agent_message":
+                        hear()  # between two of its steps: Codex reads it with its next request, nothing is cut
             elif kind == "item/agentMessage/delta":
                 out(type="item.delta", item={"id": d.get("itemId"), "type": "agent_message", "text": d.get("delta") or ""})
             elif kind in ("item/reasoning/summaryTextDelta", "item/reasoning/textDelta"):
@@ -190,6 +220,11 @@ def live(codex: str, args: list[str], o: dict, prompt: str) -> int | None:
                 if turn.get("status") == "failed" or turn.get("error"):
                     out(type="turn.failed", error={"message": str((turn.get("error") or {}).get("message") or why or "error")})
                     return end(1)
+                if told and turn.get("status") != "interrupted":  # it was through before it could read this: one more turn
+                    say(id=2, method="turn/start", params={"threadId": thread, "input": [{"type": "text", "text": "\n\n".join(told.values())}]})
+                    told.clear()
+                    now = ""
+                    continue
                 if o.get("-o"):
                     with open(o["-o"], "w", encoding="utf-8") as f:
                         f.write(answer)

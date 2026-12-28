@@ -3140,11 +3140,12 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 kept_parts = [len(a.encode("utf-16-le")) // 2 for a in run.kept_answers]
             # Images and web pages the task produced (also by scripts) are shown under the answer.
             outputs = await asyncio.to_thread(workspace.new_outputs, before, root) if ctx.files_changed or ctx.commands else []
+            outputs = [p for p in outputs if not steering.given(run, root, p)]
             # The error is stored with the message, so it is still explained after a reload (not an empty reply).
             if (ctx.files_changed or ctx.commands) and run.folder_snap and run.folder_snap.done() and not run.folder_snap.exception():
                 try:
                     after = await asyncio.to_thread(changes_mod.take, root)
-                    changed = changes_mod.compare(run.folder_snap.result(), after, set(ctx.files_changed))
+                    changed = steering.not_given(run, root, changes_mod.compare(run.folder_snap.result(), after, set(ctx.files_changed)))
                     if not changed["files"]:
                         changed = None
                 except Exception:

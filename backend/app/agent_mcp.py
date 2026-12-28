@@ -62,7 +62,7 @@ def news() -> None:
     if end:  # only what wants something of it comes here (team.wants): a wish of the user read in its last moment was lost (2026-12-26)
         print(json.dumps({"decision": "block", "reason": text + "\nDo or answer this, then give your report again."}, ensure_ascii=False))
         return
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}}, ensure_ascii=False))
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": event.get("hook_event_name") or "PostToolUse", "additionalContext": text}}, ensure_ascii=False))
 
 
 def main() -> None:
