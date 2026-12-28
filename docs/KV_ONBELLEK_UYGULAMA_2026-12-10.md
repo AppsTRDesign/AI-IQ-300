@@ -40,13 +40,12 @@ Uygulama gerçek haliyle çalıştırıldı, istekler her şeyi kaydeden sahte b
 - **Görev içi turlarda** iki modda da önceki istek %100 yeniden kullanılıyor, yani bölme mevcut davranışı bozmadı.
 - **1.5 teşhis kaydı** trace'lerde doğru çıkıyor: eski davranışta 9/9 görev `system`, yenide 8 görev `ok` ve 1 görev `history`.
 
-Betikler ve ham sonuç: `eval/kv-cache/` (`live_fake.py`, `fake_local.py`, `diffreq.py`, `withintask.py`, `live_kv.py`, `load_bench.py`, `fake_result_2026-12-10.json`; bulgu turu: `adhere.py` + `adhere_*_2026-12-10.json` (B4), `think_switch_probe.py` (B8, doğrudan Ollama), `wirediff.py` (ardışık istek gövdelerinin ayrıldığı yer)).
 
 ## 3. Bulgular
 
 - [x] **B1 — RAM yetmediği için canlı test yapılamadı.** *(Çözüldü: yeniden başlatma sonrası paged pool 0,6 GB, boş RAM 25,5 GB; test §5'te.)*
   **Sorun:** Windows'un paged pool alanı **5,6 GB** (normalde 1 GB'ın altında). Toplam 31,8 GB RAM'in yalnız 18–19,6 GB'ı boş. Cyber Coder ağırlıklar için 22 GB artı güvenlik payı istiyor ve uygulamanın RAM koruması modeli yüklemedi (`no_memory`). Koruma doğru çalıştı; zorla yüklemek 0xBE mavi ekran riskini geri getirir. Muhtemel neden aynı günkü 1,5 milyon dosyalık E:→D: taşıması (NTFS kayıtları). İşlemlerin toplam belleği yalnızca 6,8 GB.
-  **Çözüm:** Bilgisayarı yeniden başlatıp paged pool'un düştüğünü kontrol etmek, sonra canlı testi çalıştırmak: `eval/kv-cache/live_kv.py "ollama:cyber-coder-uncensored:latest" <çıktı.json> off,local`. Test, her görevin ilk turunda `cached_tokens` / `fresh_tokens` / `prefill_ms` değerlerini eski ve yeni davranış için yan yana verir.
+  **Çözüm:** Bilgisayarı yeniden başlatıp paged pool'un düştüğünü kontrol etmek, sonra canlı testi çalıştırmak. Test, her görevin ilk turunda `cached_tokens` / `fresh_tokens` / `prefill_ms` değerlerini eski ve yeni davranış için yan yana verir.
 
 - [x] **B2 — 2.1 (model yükleme süresi, Windows önbelleği) ölçülemedi.** *(Ölçüldü.)*
   **Sonuç:** `load_bench.py`: Ollama `load_duration` sıcak 21,4 / 20,9 sn, 56,6 GB başka dosya okunduktan sonra (soğuk) 22,6 sn. Fark %8. Yüklemeyi NVMe değil CPU tarafı (bellek kopyası) belirliyor. Windows önbelleğini yönetmek (2.1) kazanç getirmez; madde kapatıldı. llama-server'da `-lm none` ile yükleme + ilk istek 82,6 sn sürdü (§7); bunun ~20 sn'si yükleme.
@@ -107,9 +106,9 @@ Betikler ve ham sonuç: `eval/kv-cache/` (`live_fake.py`, `fake_local.py`, `diff
   **Çözüm (uygulandı):** `history.save_sent_request()`: yerel + bölme açıkken görevin 1. turunda modele giden istek, gönderildiği haliyle mesajın `meta.sent` alanına yazılıyor; yerel geçmiş (`_history(stepped=True)`) onu aynen kullanıyor. Bulut geçmişi ve arayüz değişmiyor (`/messages` cevabından çıkarılıyor). Bedeli: geçmişte görev başına ~300–500 token.
   **Canlı:** Görev başında istem artık önceki görevin 1. tur isteminin sonuna kadar bayt bayt aynı. llama.cpp'de görev başı yeniden kullanım 3.274 / 4.000 / 4.935 token, yeni okunan 730–939 token. **Ollama'da hibrit modelde fayda yok:** Ollama yalnız son durumu tutuyor; birkaç tur önceki bir noktaya geri saramıyor, görev başı yine 20–40 sn. Üstelik B4 testinde uzun istekler orada yalnız maliyet çıkardı (4. görevin istemi 4.202 yerine 5.787 token). Bu yüzden saklanan istek yalnız geri sarabilen sunucuda kullanılıyor: `router.context_info` → `rewind` (Ollama'nın `/api/show` model bilgisinde `*.ssm.*` / `*.full_attention_interval` varsa hibrit → `rewind: false`; llama.cpp, LM Studio ve hibrit olmayan Ollama modelleri `true`). Gerçek modellerde denetlendi: Cyber Coder hibrit, GLM 4.7 Flash değil. Öneri: Cyber Coder gibi hibrit modellerde çok görevli sohbetlerde llama.cpp sağlayıcısı.
 
-## 4. Cline benchmark'ı ve bulut modelleri
+## 4. Bulut modelleri
 
-- Benchmark'ın varsayılan modelleri NVIDIA bulut modelleri (550B, 120B). 1.1, 1.3, 1.6 ve 1.7 bulut modellerinde devreye girmez; 1.5 yalnızca trace'e alan ekler.
+- NVIDIA bulut modelleri (550B, 120B): 1.1, 1.3, 1.6 ve 1.7 bulut modellerinde devreye girmez; 1.5 yalnızca trace'e alan ekler.
 - Trace'e yeni alanlar eklendi, mevcut alanlar değişmedi. Puanlama betikleri etkilenmez.
 - Cline tarafına dokunulmadı.
 - 1.4 ve Katman 3 yalnız yerel modellerde devreye girer. `providers.py`'deki `timings` okuması yalnız bu alanı gönderen sunucularda (llama-server) çalışır; bulut cevaplarında bu alan yok.
@@ -117,7 +116,7 @@ Betikler ve ham sonuç: `eval/kv-cache/` (`live_fake.py`, `fake_local.py`, `diff
 
 ## 5. Canlı test: Ollama (yeniden başlatma sonrası, RAM koruması kapalı)
 
-Model `ollama:cyber-coder-uncensored:latest`, pencere 16K, aynı sohbette 4 görev. Koruma yalnız testin geçici `settings.json`'unda kapatıldı (`local_guard.enabled: false`), gerçek `data/` klasörüne dokunulmadı. Ham sonuç: `eval/kv-cache/live_kv_result_2026-12-10.json`.
+Model `ollama:cyber-coder-uncensored:latest`, pencere 16K, aynı sohbette 4 görev. Koruma yalnız testin geçici `settings.json`'unda kapatıldı (`local_guard.enabled: false`), gerçek `data/` klasörüne dokunulmadı.
 
 | Görev | Eski (`off`) süre | Eski: ilk tur prefill | Yeni (`local`) süre | Yeni: ilk tur prefill | Yeni: teşhis |
 |---|---|---|---|---|---|
@@ -142,7 +141,7 @@ Model `ollama:cyber-coder-uncensored:latest`, pencere 16K, aynı sohbette 4 gör
 
 ## 7. Canlı test: llama-server (Katman 3)
 
-Aynı 4 görev + sohbet değiştirme: 5. görev yeni bir B sohbetinde, 6. görev A sohbetine dönüş. Ham sonuçlar: `eval/kv-cache/live_llamacpp_result_2026-12-10.json` (ilk ayarlar: mmap, 6 iş parçacığı) ve `live_llamacpp2_result_2026-12-10.json` (ayarlı: `-lm none`, `-tb 12`).
+Aynı 4 görev + sohbet değiştirme: 5. görev yeni bir B sohbetinde, 6. görev A sohbetine dönüş. İlk ayarlar: mmap, 6 iş parçacığı; ayarlı: `-lm none`, `-tb 12`.
 
 | Görev | Ollama yeni mod | llama-server ilk | llama-server ayarlı | Ayarlı: ilk turda önbellekten / toplam token |
 |---|---|---|---|---|
@@ -158,4 +157,3 @@ Aynı 4 görev + sohbet değiştirme: 5. görev yeni bir B sohbetinde, 6. görev
 - **KV dosyası boyutu:** sohbet başına 413–674 MB (4K token, q8_0, kontrol noktalarıyla). 20 GB sınırı ~30–45 uzun sohbet tutar.
 - **Görevlerin hepsi doğru tamamlandı** (ayarlı test 6/6). Test sonunda llama-server PID'iyle kapatıldı, açık süreç kalmadı.
 
-Yeni betikler: `eval/kv-cache/turns.py` (trace'ten tur tur prefill), `live_kv.py` (llamacpp modeli ve `KV_SWITCH=1` ile sohbet değiştirme senaryosu).

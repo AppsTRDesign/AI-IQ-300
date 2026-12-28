@@ -54,8 +54,10 @@
   const items = () => (S ? S.groups.flatMap((g) => g.items) : []);
   const byId = (id) => items().find((x) => x.id === id);
   const installed = (id) => S && S.installed.includes(id);
-  const title = (it) => (it.id.startsWith("tts.") ? it.pack || it.id.slice(4) : t(`m.${it.id}`));
-  const desc = (it) => (it.id.startsWith("tts.") ? `${t("m.tts_d")} · ${t(`tier_${it.tier}`)}` : t(`m.${it.id}_d`));
+  // a module without a text of its own here shows the catalog's, never its id ("m.dotnet", 2026-12-28)
+  const tOr = (k, other) => { const s = t(k); return s === k ? other || "" : s; };
+  const title = (it) => (it.id.startsWith("tts.") ? it.pack || it.id.slice(4) : tOr(`m.${it.id}`, it.label || it.id));
+  const desc = (it) => (it.id.startsWith("tts.") ? `${t("m.tts_d")} · ${t(`tier_${it.tier}`)}` : tOr(`m.${it.id}_d`, it.desc));
   const pending = () => items().filter((it) => chosen.has(it.id) && !installed(it.id));
   // the module manager removes what is installed and unticked (only what the server can remove: never core / deps / wsl,
   // never an agent a desktop app carries)
@@ -75,7 +77,10 @@
     if (on) {
       chosen.add(id);
       const added = [];
+      const seen = new Set([id]); // parts may need each other (the Android SDK, JDK, Gradle)
       const want = (x) => (x.needs || []).forEach((n) => {
+        if (seen.has(n)) return;
+        seen.add(n);
         if (!chosen.has(n)) { chosen.add(n); added.push(n); } // new, or (manager) no longer marked for removal
         const dep = byId(n);
         if (dep) want(dep);
@@ -162,10 +167,11 @@
             MANAGE && have && !it.locked && !canRemove(it.id) && !app ? `<span class="badge">${esc(t("rm_fixed"))}</span>` : "",
             S.admin_needed.includes(it.id) && !have ? `<span class="badge warn">${esc(t("admin"))}</span>` : "",
             it.tier === "gpu" && !S.nvidia_gb ? `<span class="badge warn">${esc(t("gpu_only"))}</span>` : "",
-            (it.needs || []).length && !have ? `<span class="badge">${esc(t("needs", { x: names(it.needs) }))}</span>` : "",
+            (it.needs || []).length && !have ? `<span class="badge">${esc(t("needs", { x: names(it.needs.filter((n, i, a) => !a.slice(0, i).some((m) => byId(m)?.needs?.includes(n)))) }))}</span>` : "",
           ].join("");
           // why it cannot be changed here: a desktop app carries it, or (manager) it is part of the app itself
-          const why = app ? t("bundled_why", { a: app.app }) : MANAGE && fixed && have && !it.locked ? t("rm_fixed_why") : "";
+          const elsewhere = have && S.foreign && S.foreign[it.id];
+          const why = app ? t("bundled_why", { a: app.app }) : elsewhere ? t("foreign_why", { p: elsewhere }) : MANAGE && fixed && have && !it.locked ? t("rm_fixed_why") : "";
           const tip = MANAGE && canRemove(it.id) ? t("rm_tip") : "";
           return `<label class="item ${fixed ? "locked" : ""} ${have && fixed ? "have" : ""} ${gone ? "gone" : ""}" ${tip ? `title="${esc(tip)}"` : ""}><input type="checkbox" data-mod="${esc(it.id)}" ${(on || fixed) && !gone ? "checked" : ""} ${fixed ? "disabled" : ""}>
             <div class="txt"><div class="t">${esc(title(it))} ${badges}</div><div class="d">${esc(desc(it))}</div>${why ? `<div class="why">${esc(why)}</div>` : ""}</div>
@@ -205,7 +211,7 @@
       const frac = p.fraction || 0;
       const cur = p.current;
       const stepTitle = (k) => (k.startsWith("rm:") ? t("s.rm", { x: title(byId(k.slice(3)) || { id: k.slice(3) }) })
-        : k.startsWith("agent.") ? title(byId(k) || { id: k }) : t("s." + k));
+        : k.startsWith("agent.") ? title(byId(k) || { id: k }) : tOr("s." + k, ((p.steps || []).find((s) => s.key === k) || {}).title || k));
       // 2026-12-21 ("time left everywhere, make it one and beautiful"): the time left is shown once, at the top; the
       // panel below tells what is being done now and its bytes, never the tool's command line
       const chip = (cls, k, v) => `<div class="chip ${cls}"><i aria-hidden="true"></i><div><div class="k">${esc(t(k))}</div><div class="v">${v}</div></div></div>`;
@@ -218,7 +224,7 @@
         const running = cur && cur.key === s.key && p.state === "running";
         const st = running ? "run" : s.state;
         const mark = { ok: "✓", warn: "!", fail: "×", skip: "–", run: "", wait: "·" }[st] ?? "·";
-        const right = running ? `${Math.round((cur.sub || 0) * 100)}%` : s.state === "wait" ? (s.mb ? size(s.mb) : "") : s.secs ? clock(s.secs) : "";
+        const right = running ? `${Math.floor((cur.sub || 0) * 100)}%` : s.state === "wait" ? (s.mb ? size(s.mb) : "") : s.secs ? clock(s.secs) : "";
         return `<div class="row ${st === "skip" ? "skip" : ""}"><div class="ico ${st}">${running ? '<span class="spin"></span>' : mark}</div>
           <div class="txt"><div class="t">${esc(stepTitle(s.key))}</div>${s.note && st !== "run" ? `<div class="d">${esc(s.note === "resumed" || s.note === "önceki kurulum" || s.note === "verified" || s.note === "app" ? t("installed") : s.note)}</div>` : ""}</div>
           <div class="right"><span class="badge ${st === "ok" ? "ok" : st === "warn" ? "warn" : st === "fail" ? "bad" : st === "run" ? "acc" : ""}">${esc(t("state_" + st))}</span><div>${esc(right)}</div></div></div>`;
@@ -229,7 +235,7 @@
             <div class="eta"><span>${esc(t("remaining"))}</span><b class="${p.finishing ? "fin" : ""}">${p.finishing ? esc(t("finishing")) : running || p.eta ? clock(p.eta) : "0:00"}</b></div></div>
           <div class="bar big ${running ? "live" : ""}"><i style="width:${(frac * 100).toFixed(1)}%"></i></div>
           <div class="chips">${chip("dl", "downloaded", dl)}${chip("sp", "speed", p.speed_mbs ? `${nf().format(p.speed_mbs)} <small>MB/s</small>` : "—")}${chip("tm", "elapsed", clock(p.elapsed || 0))}</div>
-          ${cur ? `<div class="now"><div class="now-head"><span class="spin"></span><div class="now-title"><small>${esc(t("current"))}</small>${esc(stepTitle(cur.key))}</div><b class="now-pct">${Math.round((cur.sub || 0) * 100)}%</b></div>
+          ${cur ? `<div class="now" data-k="${esc(cur.key)}"><div class="now-head"><span class="spin"></span><div class="now-title"><small>${esc(t("current"))}</small>${esc(stepTitle(cur.key))}</div><b class="now-pct">${Math.floor((cur.sub || 0) * 100)}%</b></div>
             <div class="bar thin ${cur.sub ? "" : "indet"}"><i style="width:${((cur.sub || 0) * 100).toFixed(1)}%"></i></div>
             ${sub ? `<div class="now-sub"><span class="ltr">${esc(sub)}</span>${subBytes ? `<span>${esc(subBytes)}</span>` : ""}</div>
             ${cur.package ? `<div class="bar hair ${cur.part ? "" : "indet"}"><i style="width:${((cur.part || 0) * 100).toFixed(1)}%"></i></div>` : ""}` : ""}
@@ -263,6 +269,7 @@
       const o = a[i];
       if (!o) return from.appendChild(n);
       if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) return o.replaceWith(n);
+      if (o.nodeType === 1 && o.dataset.k !== n.dataset.k) return o.replaceWith(n); // another step: its bar starts anew, it does not run back
       if (o.nodeType !== 1) { if (o.data !== n.data) o.data = n.data; return undefined; }
       [...o.attributes].forEach((x) => { if (!n.hasAttribute(x.name)) o.removeAttribute(x.name); });
       [...n.attributes].forEach((x) => { if (o.getAttribute(x.name) !== x.value) o.setAttribute(x.name, x.value); });
@@ -370,7 +377,7 @@
       return;
     }
     render();
-    pollTimer = setTimeout(poll, 800);
+    pollTimer = setTimeout(poll, 500);
   }
 
   async function startInstall() {

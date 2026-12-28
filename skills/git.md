@@ -1,5 +1,8 @@
 ---
 name: git
+area: code
+short: history, commits, issues, pull requests, release notes
+with: code-review=look the changes over first
 title: Git and GitHub
 title_tr: Git ve GitHub
 title_en: Git and GitHub
@@ -27,10 +30,14 @@ Local work goes through `run` with shell="exec" (or argv=["git", ...]): it sees 
 push; create, merge or close a pull request; create or delete a branch on GitHub or a repository; comments or issues in the user's name. Never without a clear request: force-push, `reset --hard`, rebase of a shared branch, deleting a branch. Reading, searching and local commits need no question.
 
 ## Commit
-1. `git status` and `git diff --stat` first; name what will be committed.
+1. `git/state <folder>` first (branch, ahead / behind, what is staged, changed, new, large files, conflicts, what is under way); name what will be committed.
+   `git/leaks <folder> --staged` before a commit, `git/check_all <folder>` when code changed.
 2. Stage the files this task changed (`git add <paths>`, not `-A` over other people's work), a short message that says what and why, then `git log -1 --stat`.
 3. New branch: `git switch -c <name>`. Never commit to someone else's branch unasked.
 4. A command that waits for an editor or a password: `-m` / `--no-edit`, or tell the user what to type.
+
+## Release notes
+`git/changelog <folder> [--from v1.2.0]` groups the commits since the last tag and proposes the next version; rewrite its lines for the people who use the program.
 
 ## GitHub: the way in
 GitHub is reached through the `mcp` tool, server `github` (set up in Settings > Connections). When that server is
@@ -40,7 +47,7 @@ works, tell the user to connect GitHub in Settings > Connections or sign in with
 terminal - never ask for a token in the chat.
 
 ## GitHub: where you are
-- `git remote get-url origin` gives owner/repo; `git status`, `git branch --show-current`.
+- `git/state` gives owner/repo and the branch.
 - mcp github `get_me` (who is signed in), `list_issues` / `issue_read`, `list_pull_requests` / `pull_request_read`;
   code on GitHub: the `mcp` tool with server github and its own `search_code` (the built-in search_code tool searches
   only the local folder - never the remote repository).

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import logging
 import os
 import shutil
@@ -135,13 +136,14 @@ async def _download(url: str, label: str, sink=None) -> bytes:
 PHPSTAN = ("2.4.0", "1c11abdb3f030d51decea6c533be6d1f7145c672a06bb1213e466857c2a57b76")
 
 
-async def _phpstan() -> str:
+async def _phpstan(pick: tuple[str, str] | None = None) -> str:
+    """pick: (version, SHA-256) of a newer release (updates.py): it replaces the one that is here."""
     if not shutil.which("php"):
         return "no-php"
     phar = BIN / "phpstan.phar"
-    if phar.is_file():
+    if phar.is_file() and not pick:
         return "phpstan.phar"
-    version, want = PHPSTAN
+    version, want = pick or PHPSTAN
     data = await _download(f"https://github.com/phpstan/phpstan/releases/download/{version}/phpstan.phar",
                            f"PHPStan {version}")
     if hashlib.sha256(data).hexdigest() != want:
@@ -224,13 +226,14 @@ def _rid() -> str:
     return f"{osname}-{'arm64' if arm else 'x64'}"
 
 
-async def _dotnet() -> str:
-    if dotnet_exe():
+async def _dotnet(pick: tuple[str, dict[str, str]] | None = None) -> str:
+    """pick: (version, {rid: SHA-512}) of a newer SDK (updates.py): it replaces the app's own."""
+    if dotnet_exe() and not pick:
         return "dotnet"
     import tarfile
     import tempfile
     import zipfile
-    version, hashes = DOTNET
+    version, hashes = pick or DOTNET
     rid = _rid()
     if rid not in hashes:
         return f"no-build-for-{rid}"
@@ -272,30 +275,35 @@ SD_MODEL = ("https://huggingface.co/stabilityai/sd-turbo/resolve/main/sd_turbo.s
 SD_HOME = BIN / "sdcpp"
 
 
-def sd_program() -> tuple[str, str] | None:
-    """(program, model) of the local image engine when both are here."""
-    model = SD_HOME / "sd_turbo.safetensors"
-    if not model.is_file():
-        return None
+def sd_exe() -> str | None:
+    """The engine's program; its models: image_models.py."""
     for name in ("sd-cli", "sd"):
         exe = SD_HOME / (name + (".exe" if sys.platform == "win32" else ""))
         if exe.is_file():
-            return str(exe), str(model)
+            return str(exe)
     return None
 
 
-async def _sdcpp() -> str:
-    if sd_program():
+def sd_program() -> tuple[str, str] | None:
+    """(program, model) of the local image engine when both are here."""
+    model = SD_HOME / "sd_turbo.safetensors"
+    exe = sd_exe()
+    return (exe, str(model)) if exe and model.is_file() else None
+
+
+async def _sdcpp(pick: tuple[str, dict[str, tuple[str, str]]] | None = None) -> str:
+    """pick: (tag, {rid: (zip, SHA-256)}) of a newer program (updates.py): it replaces the program, the model stays."""
+    if sd_program() and not pick:
         return "sdcpp"
     import tempfile
     import zipfile
-    tag, builds = SDCPP
+    tag, builds = pick or SDCPP
     rid = _rid()
     if rid not in builds:
         return f"no-build-for-{rid}"
     name, want = builds[rid]
     SD_HOME.mkdir(parents=True, exist_ok=True)
-    if not any((SD_HOME / (n + (".exe" if sys.platform == "win32" else ""))).is_file() for n in ("sd-cli", "sd")):
+    if pick or not any((SD_HOME / (n + (".exe" if sys.platform == "win32" else ""))).is_file() for n in ("sd-cli", "sd")):
         with tempfile.TemporaryDirectory(dir=BIN, prefix="sdcpp-") as tmp:
             zpath, sha = Path(tmp) / name, hashlib.sha256()
             with open(zpath, "wb") as f:
@@ -315,6 +323,7 @@ async def _sdcpp() -> str:
                         if sys.platform != "win32":
                             dst.chmod(0o755)
             await asyncio.to_thread(unpack)
+        (SD_HOME / "install.json").write_text(json.dumps({"tag": tag}), encoding="utf-8")
     model = SD_HOME / "sd_turbo.safetensors"
     if not model.is_file():
         url, want = SD_MODEL

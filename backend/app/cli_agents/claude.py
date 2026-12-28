@@ -112,6 +112,13 @@ def _epoch(v):
         return None
 
 
+def _who(status: dict, auth: str) -> dict:
+    """The account of `claude auth status`; with the saved API key the plan of a sign-in is not the one that pays."""
+    if auth == "api_key":
+        return {"account": "API key", "tier": ""}
+    return {"account": status.get("email") or status.get("orgName") or "", "tier": status.get("subscriptionType") or ""}
+
+
 class Claude(CliAgent):
     def forget_session(self, sid: str) -> int:
         home = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
@@ -151,6 +158,8 @@ class Claude(CliAgent):
             a = json.loads(st[st.index("{"):])
             row["signed_in"] = bool(a.get("loggedIn"))
             row["login"] = a.get("authMethod") or ""
+            if row["signed_in"]:
+                row.update(_who(a, row["auth"]))
         except ValueError:
             row["signed_in"], row["login"] = None, st[-120:]
 
@@ -176,7 +185,7 @@ class Claude(CliAgent):
         from .. import agent_bridge
         # structured: stream-json (2026-12-17) - one event per message, so a team card counts the member's tool calls
         # while it works (json printed only the result at the end: "0 steps" on a finished member)
-        argv = [path, "-p", prompt, "--output-format", *(["stream-json", "--verbose"] if structured else ["text"]),
+        argv = [path, "-p", prompt, "--output-format", *(["stream-json", "--verbose", "--include-partial-messages"] if structured else ["text"]),
                 "--no-session-persistence",
                 *(["--settings", json.dumps({"showThinkingSummaries": True, **(agent_bridge.claude_hooks(bridge) if bridge else {})})] if structured else []),
                 "--tools", WRITE_TOOLS if write else READ_TOOLS]
@@ -194,6 +203,12 @@ class Claude(CliAgent):
         # stream-json: assistant messages (tool_use blocks, usage) and one result object at the end (result, usage,
         # total_cost_usd, modelUsage, is_error) - the same object --output-format json printed alone
         ev = self._json(line)
+        if ev is not None and ev.get("type") == "stream_event":  # its words on the card as it writes them, not message by message
+            d = (ev.get("event") or {}).get("delta") or {}
+            if piece := d.get("text") or d.get("thinking"):
+                acc["told"] = True
+                self.muse(acc, piece, "")
+            return ""
         if ev is not None and ev.get("type") == "assistant":
             msg = ev.get("message") or {}
             if u := msg.get("usage"):
@@ -201,7 +216,7 @@ class Claude(CliAgent):
                     int(u.get("cache_creation_input_tokens") or 0) + int(u.get("output_tokens") or 0)
             for b in msg.get("content") or []:
                 if isinstance(b, dict) and b.get("type") in ("thinking", "text"):
-                    self.muse(acc, b.get(b["type"]))
+                    self.muse(acc, "\n" if acc.get("told") else b.get(b["type"]), "" if acc.get("told") else "\n")
             tools = [b for b in msg.get("content") or [] if isinstance(b, dict) and b.get("type") == "tool_use"]
             return "\n".join("tool: " + _brief(b.get("name"), b.get("input")) for b in tools)
         if ev is None or ev.get("type") != "result":
@@ -400,6 +415,15 @@ class Claude(CliAgent):
 
     def logout_argv(self, path):
         return [path, "auth", "logout"]
+
+    async def account(self, path, run_short):
+        from .. import external_agents as ext
+        _, st = await run_short([path, "auth", "status"], agent="claude")
+        try:
+            a = json.loads(st[st.index("{"):])
+        except ValueError:
+            return {}
+        return _who(a, (ext._cfg().get("claude") or {}).get("auth") or "login") if a.get("loggedIn") else {}
 
     async def quota(self, run_short, find):
         """The plan windows from Claude Code's own /usage command (no model request): usage_report.rate_limits.limits,

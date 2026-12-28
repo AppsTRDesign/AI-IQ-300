@@ -381,7 +381,8 @@ async def _ask_run(agent, ad, argv, tmp, out_file, cancel, timeout) -> dict:
     proc = await asyncio.create_subprocess_exec(*argv, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
                                                 stderr=asyncio.subprocess.PIPE, cwd=str(tmp), env=child_env(agent),
                                                 limit=2 ** 24, creationflags=0x08000000 if os.name == "nt" else 0)
-    comm = asyncio.ensure_future(proc.communicate())
+    from .procs import said
+    comm = asyncio.ensure_future(said(proc))
     try:
         t_end = time.monotonic() + timeout
         while not comm.done():
@@ -535,7 +536,8 @@ async def login_start(agent: str, remote: bool, manual: bool = False) -> dict:
                 item["url"] = m.group(0).rstrip(".,)")
             if ad.login_code and not item["code"] and (m := ad.login_code.search(buf)):
                 item["code"] = m.group(0)
-        code = await proc.wait()
+        from .procs import ended
+        code = await ended(proc)
         item["state"] = "done" if code == 0 else ("cancelled" if item["state"] == "cancelling" else "failed")
         _invalidate()  # the sign-in state changed: asked again
         _FOUND.clear()
@@ -628,7 +630,7 @@ def plan_note(agent: str, **values) -> None:
             row.pop(f"reset_{name}", None)
     if values.get("window") and values.get("model"):  # per model, for the picker's window badge
         row.setdefault("windows", {})[values["model"]] = values["window"]
-    row.update({k: v for k, v in values.items() if v is not None}, at=time.time())
+    row.update({"at": time.time(), **{k: v for k, v in values.items() if v is not None}})
     try:
         _plan_file().parent.mkdir(parents=True, exist_ok=True)
         _plan_file().write_text(json.dumps(data), encoding="utf-8")
@@ -636,6 +638,17 @@ def plan_note(agent: str, **values) -> None:
         pass
 
 
+
+
+def plan_forget(agent: str) -> None:
+    """The windows of a plan that is no longer the signed-in one."""
+    data = plan_load()
+    row = data.get(agent) or {}
+    data[agent] = {k: v for k, v in row.items() if not k.startswith(("quota_", "reset_"))}
+    try:
+        _plan_file().write_text(json.dumps(data), encoding="utf-8")
+    except OSError:
+        pass
 
 
 async def agy_quota() -> dict:
@@ -674,13 +687,25 @@ async def sync_quota(claude: bool = False, now: bool = False) -> dict:
     if not claude and time.time() - _SYNCED["at"] < (3 if now else 60):
         return plan_load()
     _SYNCED["at"] = time.time()
-    # only the agents switched on in Settings (a switched-off one is not shown, so it is not asked either)
-    for a, ad in REGISTRY.items():
-        if not (claude or not ad.quota_costs_request) or not listed(a):
-            continue
-        q = await ad.quota(_run_short, find)
+
+    async def one(a: str, ad) -> None:
+        try:
+            q = await ad.quota(_run_short, find)
+        except Exception:  # noqa: BLE001 - one program that fails does not hide the others, and its failure is said on the screen
+            import logging
+            logging.getLogger("aiiq.cli").exception("quota of %s", a)
+            q = {}
         if not q and claude and hasattr(ad, "quota_probe"):  # the Sync button on a program without a free reading
             q = await ad.quota_probe(_run_short, find)
+        if q and "account" not in q and (path := find(a)):
+            q |= await ad.account(path, _run_short)
         if q:
-            plan_note(a, **q)
+            old = plan_load().get(a) or {}
+            if q.get("account") and old.get("account") not in (None, "", q["account"]):  # another account: nothing of the old plan stays
+                plan_forget(a)
+            plan_note(a, **q, failed=False)
+        elif claude:
+            plan_note(a, failed=True, at=(plan_load().get(a) or {}).get("at") or 0)
+    # only the agents switched on in Settings (a switched-off one is not shown, so it is not asked either)
+    await asyncio.gather(*(one(a, ad) for a, ad in REGISTRY.items() if (claude or not ad.quota_costs_request) and listed(a)), return_exceptions=True)
     return plan_load()

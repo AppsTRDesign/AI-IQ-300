@@ -1,5 +1,8 @@
 ---
 name: ads-manager
+area: business
+short: Meta, Google and Yandex ads: reports, campaigns
+with: marketing=offer, price and landing page;social-media=unpaid posts
 title: Ads management (Meta, Google, Yandex)
 title_tr: Reklam yönetimi (Meta, Google, Yandex)
 title_en: Ads management (Meta, Google, Yandex)
@@ -35,11 +38,12 @@ Install a client library only when needed (`pip install google-ads`). Without AP
 (login or 2FA: browser_handoff).
 
 ## Work
-1. Report: `ads.py report export.csv --out report.md` turns an exported CSV (Meta, Google Ads, Turkish or English columns) into
+1. Report: `ads-manager/ads report export.csv --out report.md` turns an exported CSV (Meta, Google Ads, Turkish or English columns) into
    spend, impressions, clicks, CTR, CPC, CPM, conversions, CPA and ROAS per campaign, with the spend that brought nothing; a chart
-   with the docs kit's `chart.py`, then a make_doc report with clear findings (wasted spend, best creatives, audiences).
+   with `docs/chart`, then a make_doc report with clear findings (wasted spend, best creatives, audiences).
+   What it means in money (what a customer may cost, when it pays, how long a test must run): `ads-manager/calc`.
 2. Optimize: concrete proposals (pause, budget shift with amounts, new keywords / negatives, audience, creative
    tests) as a table; apply only the approved ones and verify them on the platform afterwards.
-3. New campaign: objective, audience, budget, schedule, ad texts and visuals (graphics skill) as a draft first. `ads.py text ads.txt
-   --for google|meta|linkedin` measures every headline and description against the limits; `ads.py utm <url> --source ...
+3. New campaign: objective, audience, budget, schedule, ad texts and visuals (graphics skill) as a draft first. `ads-manager/ads text ads.txt
+   --for google|meta|linkedin` measures every headline and description against the limits; `ads-manager/ads utm <url> --source ...
    --medium ... --campaign ...` makes the tracked link.

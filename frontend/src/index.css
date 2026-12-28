@@ -387,3 +387,8 @@ video::-webkit-media-text-track-container { transition: transform .2s; }
 
 .scroll-none { scrollbar-width: none; }
 .scroll-none::-webkit-scrollbar { display: none; }
+
+/* Video Studio: what the chat has just changed on the timeline */
+@keyframes vs-lit { 0%, 60% { box-shadow: 0 0 0 3px var(--color-accent), 0 0 18px var(--color-accent); } 100% { box-shadow: 0 0 0 3px transparent; } }
+.vs-lit { animation: vs-lit 2.2s ease-out; z-index: 6; }
+@media (prefers-reduced-motion: reduce) { .vs-lit { animation: none; outline: 2px solid var(--color-accent); } }

@@ -26,7 +26,7 @@ from .config import DATA_DIR, ROOT
 
 WIN = sys.platform == "win32"
 OWNER = DATA_DIR.resolve() == (ROOT / "data").resolve()  # the installed app; not a copy with a data folder of its own
-NAMES = ("AIQ_HOME", "AIQ_DATA", "AIQ_PYTHON", "AIQ_ANDROID_HOME", "AIQ_ADB", "AIQ_EMULATOR", "AIQ_SDKMANAGER", "AIQ_AVDMANAGER",
+NAMES = ("AIQ_HOME", "AIQ_DATA", "AIQ_PYTHON", "AIQ_ANDROID_HOME", "AIQ_ADB", "AIQ_EMULATOR", "AIQ_CMDLINE_TOOLS", "AIQ_SDKMANAGER", "AIQ_AVDMANAGER", "AIQ_AVD_HOME",
          "AIQ_JAVA_HOME", "AIQ_GRADLE_HOME", "AIQ_FLUTTER_HOME", "AIQ_MAESTRO_HOME", "AIQ_KOTLIN_HOME", "AIQ_NODE", "AIQ_NPM", "AIQ_PHP",
          "AIQ_COMPOSER", "AIQ_GIT", "AIQ_FFMPEG", "AIQ_FFPROBE")
 _MARK = "# AI IQ 300 tools (AIQ_*)"
@@ -59,19 +59,21 @@ def homes(fresh: bool = False) -> dict[str, str]:
     """{AIQ_*: path} of what is there now (kept for half a minute: every run command asks)."""
     if not fresh and _CACHE["homes"] and time.monotonic() - _CACHE["at"] < 30:
         return dict(_CACHE["homes"])
-    from . import policy, toolchain
+    from . import find_tools, policy, toolchain
     from .tools import mobile
     path = policy.minimal_env().get("PATH", "")
     if ff := os.environ.get("PATH"):  # the app's own ffmpeg / composer folder is only on this process's PATH
         path = os.pathsep.join([path, ff])
     sdk, jdk, gradle, flutter = mobile.sdk_root(), mobile.java_home(), mobile.gradle_bin(), mobile.flutter_bin()
     kotlin = toolchain.kotlin_home()
-    tools = sdk / "cmdline-tools" / "latest" / "bin"
+    cmdline = find_tools.cmdline(sdk)
+    tools = cmdline / "bin"
     bat, exe = (".bat", ".exe") if WIN else ("", "")
     found = {
         "AIQ_HOME": ROOT, "AIQ_DATA": DATA_DIR, "AIQ_PYTHON": sys.executable,
         "AIQ_ANDROID_HOME": sdk, "AIQ_ADB": sdk / "platform-tools" / f"adb{exe}", "AIQ_EMULATOR": sdk / "emulator" / f"emulator{exe}",
-        "AIQ_SDKMANAGER": tools / f"sdkmanager{bat}", "AIQ_AVDMANAGER": tools / f"avdmanager{bat}",
+        "AIQ_CMDLINE_TOOLS": cmdline, "AIQ_SDKMANAGER": tools / f"sdkmanager{bat}", "AIQ_AVDMANAGER": tools / f"avdmanager{bat}",
+        "AIQ_AVD_HOME": chosen("AIQ_AVD_HOME") or find_tools.avd_home(),
         "AIQ_JAVA_HOME": jdk, "AIQ_GRADLE_HOME": Path(gradle).resolve().parents[1] if gradle else None,
         "AIQ_FLUTTER_HOME": Path(flutter).resolve().parents[1] if flutter else None,
         "AIQ_MAESTRO_HOME": mobile.maestro_home(), "AIQ_KOTLIN_HOME": kotlin,

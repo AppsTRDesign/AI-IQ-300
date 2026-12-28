@@ -181,7 +181,7 @@ Bir komut hata verirse **hata ayıklayıcı** rolü kendiliğinden devreye girer
 - Yazılım: **/localhost-project** (proje kurma ve çalıştırma), **/web-design** (site, yönetim paneli, üye girişi, uygulama ekranı), **/mobile-app-test**, **/site-test**, **/code-review**, **/git** (Git ve GitHub), **/packages**, **/mcp-servers**, **/remote-server**.
 - Medya ve hesaplar: **/video-studio**, **/graphics**, **/social-media**, **/ads-manager**, **/google**.
 - Eski adlar (ör. /web-report, /github, /webapp) çalışmaya devam eder.
-- **Beceri paketleri:** Ayarlar > Modüller > Kurulum yöneticisi'nden eklenir: güncel web kuralları, güvenlik testi, pazarlama, SEO, yapay zekâ aramasında görünürlük ve daha fazlası. **/seo** paketin bölümlerini, **/seo/technical** tek bölümü açar. Bütün modeller, takım üyeleri, Codex, Claude Code, Antigravity ve MCP programları aynı paketleri kullanır; paketler Modüller sayfasında güncellenir.
+- **Hazır araçlar:** Becerilerin ve ajanların kendi araçları vardır: site ve panel şablonları, uygulama ekranları, SEO denetimi, güvenlik taraması, form ve erişilebilirlik denemesi, PDF, Excel, altyazı, paylaşım takvimi. Model işe uyan beceriyi kendisi seçer; **/seo** gibi yazarak siz de seçebilirsiniz. Bütün modeller, takım üyeleri, Codex, Claude Code, Antigravity ve MCP programları aynı araçları kullanır.
 - Yetenek yazmanız şart değil: model isteğinize uyan yeteneği kendisi seçip yükler. Yetenekler yalnızca gerektiğinde yüklenir.
 ` },
       { id: "custom", title: "Kendi ajan ve yeteneğiniz", summary: "Oluşturma, içe aktarma, tools: satırı.", md: `
@@ -282,7 +282,8 @@ Listede olmayan bir araç kurulu değildir; model önce kontrol eder ya da kurul
 
 **Mobil uygulamalar (Android, iOS, Flutter, React Native, Expo, Capacitor):** **mobile-app-test** yeteneği:
 - Hızlı yol: web derlemesi tarayıcıda telefon boyutunda test edilir.
-- Tam yol: \`mobile_env\` aracı Android emülatörünü (Windows, macOS, Linux) kurar ve başlatır, APK'yı yükler, ekran görüntüsü alır, **Maestro** UI akışlarını çalıştırır. iOS simülatörü yalnızca macOS + Xcode'da.
+- Tam yol: \`mobile_env\` aracı Android emülatörünü (Windows, macOS, Linux) kurar ve başlatır, APK'yı yükler, ekran görüntüsü alır, **Maestro** UI akışlarını çalıştırır. Mac'te Xcode varsa aynı araç (\`platform=ios\`) iPhone simülatörünü açar, projeyi derler, kurar, ekran görüntüsü alır.
+- **Android Studio** kuruluysa sürümü Ayarlar > Modüller > Android sürümleri'nde yazar; SDK, JDK, Gradle, Flutter ve sanal telefonları oradan alınır. \`open_studio\` projeyi Studio'da açar.
 - Kurulum: \`install.bat\` / \`install.sh\` başta sorar (\`AIIQ_MOBILE=1\` sormadan kurar) ve bilgisayarda zaten olanı gösterir: Android Studio'nun SDK'sı, JDK'sı veya daha önce kurulmuş araçlar yeniden indirilmez, sadece eksikler eklenir ve eskiler güncellenir (JDK 21, Gradle 8.13, platform-tools, build-tools, Android 36 imajı). Ajan da gerektiğinde \`mobile_env action=setup\` ile kurabilir.
 - \`mobile_env action=status\` tüm yolları (ANDROID_HOME, JAVA_HOME, gradle, adb, emülatör, sdkmanager), kurulu platform / build-tools / imajları ve compileSdk 36 / 37 için doğrulanmış sürüm setlerini verir; \`action=gradle\` Gradle'ı, \`action=sdk\` SDK paketlerini kurar.
 
@@ -710,6 +711,14 @@ Yetenek adını yazmanız şart değil; model isteğe uyanı kendisi seçer. @re
 - Masaüstü, tablet veya telefon görünümü, tam sayfa, tek öğe, koyu tema ve PNG/JPEG/PDF desteklenir.
 - Görüntü adım listesinin altında küçük resim olarak çıkar; tıklayınca görüntüleyicide açılır.
 ` },
+      { id: "social", title: "Sosyal hesaplar", summary: "Instagram, TikTok, YouTube, LinkedIn ve X'e giriş.", md: `
+**Ayarlar > Bağlantılar > Sosyal hesaplar.** Bir siteye basınca kendi giriş sayfası uygulamanın tarayıcısında açılır; giriş tamamlanınca pencere kapanır ve hesabın adı kartta yazar.
+
+- **Modeller bilir:** hangi hesapların bağlı olduğunu görür ve aynı tarayıcıda çalışır. Paylaşmadan önce size sorar.
+- **Parola saklanmaz.** Oturum yalnız uygulamanın tarayıcısında durur; **Bağlantıyı kes** onu oradan siler, hesabınıza dokunmaz.
+- **Doğrulama kodu ya da robot kontrolü** çıkarsa siz tamamlarsınız.
+- **YouTube** Google hesabıyla açılır. Google, uygulama içindeki tarayıcıda girişi reddedebilir.
+` },
       { id: "mcp", title: "MCP sunucuları", summary: "Harici araçları bağlamak.", md: `
 - **Ayarlar > MCP**: komut (stdio) ya da HTTP adresiyle bir MCP sunucusu ekleyin.
 - Araçları her sohbette modele sunulur; salt okunur araçlar onaysız, diğerleri onayla çalışır.
@@ -772,7 +781,8 @@ Model ekran görüntüsünden tahmin etmez: sayfayı **erişilebilirlik ağacı*
 - **Müzik:** 8 stilde çevrimdışı üretilen özgün müzik (her basışta yeni varyasyon) ya da telifsiz kütüphane (Openverse / Jamendo; lisans ve kaynak \`music/CREDITS.txt\` dosyasına yazılır). Ses varken müzik otomatik kısılır.
 - **Efektler:** film greni, VHS, glitch, ışık sızıntısı, sinema bantları… sahneye ya da tüm videoya; önizlemede canlı.
 - **AI ile canlandır:** fotoğraf sahneleri render sırasında gerçek hareketli klibe dönüşür (ücretsiz Wan 2.2; foto başına ~1 dk).
-- **AI paneli:** "logoyu sağ üste koy, alt yazıyı sarı yap" yazın; seçili model düzenlemeyi anında uygular. Yeni görsel/indirme isteyen işler sohbet ajanına gider ve adımları stüdyoda canlı görünür.
+- **Sohbet:** zaman çizelgesinin yanındaki **Sohbet** sekmesine "logoyu sağ üste koy, alt yazıyı sarı yap" yazın. Modeli, çabayı ve düşünmeyi kutunun altında seçersiniz; sahneler, yazılar ve müzik model çalışırken zaman çizelgesinde değişir.
+- **Medya kutusu:** dosyaya sağ tıklayın: önizle, işaretle, sil. **Bu sohbetin video projeleri** menüsünden başka projeye geçer ya da yenisini açarsınız.
 - **Render al:** ffmpeg ile MP4; proje \`<ad>.timeline.json\` olarak otomatik kaydedilir, geri al/yinele (Ctrl+Z / Ctrl+Y) çalışır.
 ` },
       { id: "ai-video", title: "AI klip: yazıdan / resimden gerçek video", summary: "generate_video, animate_image, ücretsiz video motorları.", md: `
@@ -797,7 +807,7 @@ Model ekran görüntüsünden tahmin etmez: sayfayı **erişilebilirlik ağacı*
       { id: "image-services", title: "Görsel üretim ve stok fotoğraf servisleri", summary: "Anahtarlar, kota, otomatik geçiş, ücretsiz yedek.", md: `
 **Ayarlar > Web ve medya:**
 - **Görsel üretimi:** Google Gemini, Cloudflare (FLUX), Hugging Face, Together, OpenAI, Stability. Kartı açın, anahtarı kaydedin, **Test** edin; anahtarlı servisler sırayla denenir.
-- Bir servisin kotası / hız sınırı dolarsa sıfırlanana kadar atlanır, sıradaki kullanılır; hepsi kapalıysa ücretsiz **Pollinations (FLUX)** devreye girer (sistem servisleri yeşil görünür, test gerekmez).
+- Bir servisin kotası / hız sınırı dolarsa sıfırlanana kadar atlanır, sıradaki kullanılır; hepsi kapalıysa ücretsiz **Pollinations (FLUX)** devreye girer. Onu da kartındaki anahtardan kapatabilirsiniz; kapalıyken hiç kullanılmaz.
 - **Stok fotoğraf:** Pexels, Pixabay, Unsplash (anahtarla), sonra Openverse ve Wikimedia Commons. Adım satırında fotoğrafın hangi sağlayıcıdan geldiği yazar; sayfalara yazar/lisans satırı eklenir.
 - Hatalar (hız sınırı, kota, eksik anahtar, engel) Türkçe ve İngilizce gösterilir.
 ` },
@@ -877,6 +887,8 @@ Bugüne ya da sonraki bir güne çift tıklayınca o güne iş eklenir. Geçmiş
 - **Kişiler:** ad, yüz, rol, model ve o kişiye özel not. Genel müdür sabittir; adını, yüzünü ve modelini değiştirebilirsiniz. Müdürün modeli ana sohbetin modelidir.
 - **Roller ve görev tanımları:** her rolün ne yaptığını siz yazarsınız, yeni rol eklersiniz. Müdür işi buna göre dağıtır.
 - **İş türleri:** hangi iş için hangi rollerin gerektiği.
+- **Hazır ekipler:** kişilerinizden adlı ekipler kurun (**Ekip kur**). Ofiste iş verirken ya da sohbette **(+) > Çoklu ajan > Ofis ekibim** bölümünde istediğinizi seçin. Ekibi silmek kişileri silmez.
+- **Silmek:** kişi kartındaki silme düğmesi önce sorar; rolü, notları ve ses ayarı gider, yaptığı işler kalır.
 - **Ekibin hafızası:** kararlar, öğrenilenler ve sizin notlarınız. Ekip her işe bunları bilerek başlar. **İşe göre** ya da **Türe göre** gruplanır, içinde aranır. Ekibin projesi de buradan, aranabilen bir listeden seçilir.
 
 ## Kim üye olabilir
@@ -911,9 +923,14 @@ Her seslendirme (sesli yanıt, yazıdan ses, Video Stüdyosu seslendirmesi, \`te
 | SSML stil | **Azure Speech** | express-as stili (destekleyen seslerde) + perde/hız |
 | Paket stili | Yerel paketler: **Seda, Ahenk, Kızagan, Trendyol, Ahenk Cep, Fish S2, Pocket** | Duygu paketin kendi stiline eşlenir; cümle başındaki etiket o cümlenin duygusu olur |
 | Yoğunluk | **Chatterbox** | Abartı (exaggeration) duyguya göre artar/azalır |
-| Hız/perde | Piper, Kokoro, Google, Microsoft çevrimiçi, diğer paketler | Yalnızca küçük hız ayarı (Google'da perde de) |
+| Sonradan işleme | Piper, Kokoro, Google, Microsoft çevrimiçi, diğer paketler | Duygu, bitmiş sese perde, hız ve tınıyla verilir; fısıltı, iç çekme ve durak işaretleri de çalışır |
 
 Seçili sesin yanında yeşil rozet duyguyu tam uyguladığını, gri rozet yalnızca hız/perde kullandığını gösterir.
+
+## Efekt ve ses karakteri
+- Ses paneli ve video klibindeki **Efekt** listesi: telefon, telsiz, megafon, robot, canavar, çocuk, mağara, stadyum… 26 karakter ve gücü.
+- Video Stüdyosu'nda **Ses efektleri** düğmesi: 54 hazır ses, ücretsiz kayıtlarda arama ve ElevenLabs ile yeni ses. Modeller aynı sesleri \`sound_effect\` aracıyla kullanır.
+- **Hazır parçalar > AI IQ** sekmesinde 19 video şablonu: formu doldurun, **Proje oluştur** deyin.
 
 ## ElevenLabs tam entegrasyon
 - **Modeller:** hesabınızın kullanabildiği tüm metinden sese modeller (v4, v4 Turbo, v3, v3 Conversational, Multilingual v2, Flash/Turbo v2.5…) canlı listelenir; yeni model güncelleme beklemeden görünür.
@@ -1150,7 +1167,7 @@ When a command fails, the **debugger** role takes over by itself.
 - Software: **/localhost-project** (set up and run a project), **/web-design** (site, admin panel, member sign-in, app screens), **/mobile-app-test**, **/site-test**, **/code-review**, **/git** (Git and GitHub), **/packages**, **/mcp-servers**, **/remote-server**.
 - Media and accounts: **/video-studio**, **/graphics**, **/social-media**, **/ads-manager**, **/google**.
 - Older names (such as /web-report, /github, /webapp) keep working.
-- **Skill packs** are added in Settings > Modules > setup manager: current web rules, security testing, marketing, SEO, being found in AI search and more. **/seo** lists a pack's parts, **/seo/technical** opens one. Every model, team member, Codex, Claude Code, Antigravity and MCP program uses the same packs; they are updated on the Modules page.
+- **Ready tools:** skills and agents bring their own tools: site and panel templates, app screens, SEO audit, security scan, form and accessibility tests, PDF, Excel, subtitles, posting plans. The model picks the skill that fits; you can choose one yourself by typing **/seo** and the like. Every model, team member, Codex, Claude Code, Antigravity and MCP program uses the same tools.
 - You don't have to type one: the model picks and loads the skill that matches your request. Skills are loaded only when needed.
 ` },
       { id: "custom", title: "Your own agents and skills", summary: "Create, import, the tools: line.", md: `
@@ -1251,7 +1268,8 @@ A tool that is not listed is not installed; the model checks first or gives the 
 
 **Mobile apps (Android, iOS, Flutter, React Native, Expo, Capacitor):** the **mobile-app-test** skill:
 - Fast path: the web build is tested in the browser at phone size.
-- Full path: the \`mobile_env\` tool sets up and starts the Android emulator (Windows, macOS, Linux), installs the APK, takes screenshots and runs **Maestro** UI flows. The iOS simulator needs macOS + Xcode.
+- Full path: the \`mobile_env\` tool sets up and starts the Android emulator (Windows, macOS, Linux), installs the APK, takes screenshots and runs **Maestro** UI flows. With Xcode on a Mac the same tool (\`platform=ios\`) starts the iPhone simulator, builds, installs and takes screenshots.
+- With **Android Studio** installed its version is shown in Settings > Modules > Android versions; the SDK, JDK, Gradle, Flutter and virtual phones come from there. \`open_studio\` opens the project in Studio.
 - Setup: \`install.bat\` / \`install.sh\` ask at the start (\`AIIQ_MOBILE=1\` installs without asking) and show what the computer already has: Android Studio's SDK and JDK or tools installed earlier are not downloaded again; only missing parts are added and old ones updated (JDK 21, Gradle 8.13, platform-tools, build-tools, the Android 36 image). The agent can also run \`mobile_env action=setup\` when needed.
 - \`mobile_env action=status\` returns every path (ANDROID_HOME, JAVA_HOME, gradle, adb, emulator, sdkmanager), the installed platforms / build-tools / images and the verified version sets for compileSdk 36 / 37; \`action=gradle\` installs Gradle, \`action=sdk\` installs SDK packages.
 
@@ -1679,6 +1697,14 @@ You don't have to type the skill; the model picks the one that fits. The @resear
 - Desktop, tablet or phone view, full page, one element, dark mode and PNG/JPEG/PDF are supported.
 - The image shows as a thumbnail under the step list and opens in the viewer on click.
 ` },
+      { id: "social", title: "Social accounts", summary: "Sign in to Instagram, TikTok, YouTube, LinkedIn and X.", md: `
+**Settings > Connections > Social accounts.** Press a site and its own sign-in page opens in the app's browser; when you are in, the window closes and the account's name stands on the card.
+
+- **The models know:** they see which accounts are connected and work in the same browser. They ask you before they post.
+- **No password is stored.** The session stays only in the app's browser; **Disconnect** removes it there and does not touch your account.
+- **A code or a robot check** is yours to complete.
+- **YouTube** opens with a Google account. Google may refuse the sign-in in an app's browser.
+` },
       { id: "mcp", title: "MCP servers", summary: "Connecting external tools.", md: `
 - **Settings > MCP**: add an MCP server by command (stdio) or HTTP address.
 - Its tools are offered in every chat; read-only tools run without asking, the others ask.
@@ -1741,7 +1767,8 @@ When you say "test this", the model no longer just reads code: it starts the pro
 - **Music:** original music generated offline in 8 styles (a new variation on every press) or a royalty-free library (Openverse / Jamendo; licence and source go to \`music/CREDITS.txt\`). Music ducks under the voice automatically.
 - **Effects:** film grain, VHS, glitch, light leak, letterbox… per scene or for the whole video, previewed live.
 - **Animate with AI:** photo scenes become real moving clips when rendering (free Wan 2.2; ~1 min per photo).
-- **AI panel:** type "put the logo top right, make the caption yellow"; the selected model applies the edit at once. Work that needs new pictures or downloads goes to the chat agent, whose steps show live in the studio.
+- **Chat:** write "put the logo top right, make the subtitle yellow" in the **Chat** tab beside the timeline. The model, its effort and thinking are chosen under the box; scenes, texts and music change on the timeline while the model works.
+- **Media box:** right-click a file: preview, mark, delete. The menu **This chat's video projects** opens another project or a new one.
 - **Render:** MP4 with ffmpeg; the project saves itself as \`<name>.timeline.json\`, undo/redo (Ctrl+Z / Ctrl+Y) works.
 ` },
       { id: "ai-video", title: "AI clip: text / image to real video", summary: "generate_video, animate_image, the free video engines.", md: `
@@ -1766,7 +1793,7 @@ When you say "test this", the model no longer just reads code: it starts the pro
       { id: "image-services", title: "Image generation and stock photo services", summary: "Keys, quotas, automatic switching, free backup.", md: `
 **Settings > Web and media:**
 - **Image generation:** Google Gemini, Cloudflare (FLUX), Hugging Face, Together, OpenAI, Stability. Open a card, save the key, press **Test**; keyed services are tried in order.
-- A service out of quota or rate limited is skipped until it resets and the next one is used; when all are off the free **Pollinations (FLUX)** steps in (system services show green without a test).
+- A service out of quota or rate limited is skipped until it resets and the next one is used; when all are off the free **Pollinations (FLUX)** steps in. You can switch that off on its card too; while off it is never used.
 - **Stock photos:** Pexels, Pixabay, Unsplash (with keys), then Openverse and Wikimedia Commons. The step line names the provider a photo came from; pages get an author/licence line.
 - Errors (rate limit, quota, missing key, blocked) are shown in English and Turkish.
 ` },
@@ -1846,6 +1873,8 @@ Double-click today or a later day to add a job to it. Past days only show what w
 - **People:** name, face, role, model and a note for that person. The manager is fixed; the name, face and model can be changed. The manager's model is the main chat's model.
 - **Roles and duties:** you write what each role does and add new ones. The manager hands out the work by them.
 - **Kinds of jobs:** which roles a job needs.
+- **Saved teams:** build named teams from your people (**New team**). Choose one when you give work in the office, or in a chat under **(+) > Multi-agent > My office team**. Deleting a team does not delete its people.
+- **Deleting:** the delete button on a person's card asks first; the role, notes and voice go, the finished work stays.
 - **The team's memory:** decisions, lessons and your notes. The team starts every job knowing them. They are grouped **By task** or **By kind** and can be searched. The team's project is chosen here too, from a list you can search.
 
 ## Who may be a member
@@ -1880,9 +1909,14 @@ Every reading (spoken replies, text to speech, the Video Studio voice-over, the 
 | SSML style | **Azure Speech** | express-as style (voices that have it) + pitch/rate |
 | Pack style | Local packs: **Seda, Ahenk, Kızagan, Trendyol, Ahenk Cep, Fish S2, Pocket** | The mood maps to the pack's own style; a leading cue is that sentence's mood |
 | Intensity | **Chatterbox** | Exaggeration follows the mood |
-| Pace/pitch | Piper, Kokoro, Google, Microsoft online, other packs | A small rate nudge only (Google also pitch) |
+| Shaped afterwards | Piper, Kokoro, Google, Microsoft online, other packs | The mood is put on the finished voice with pitch, pace and tone; whisper, sigh and pause cues work too |
 
 A green badge next to the chosen voice means it really acts the emotion; a grey one means pace/pitch only.
+
+## Effects and voice characters
+- The **Effect** list in the voice panel and on an audio clip: telephone, walkie-talkie, megaphone, robot, monster, child, cave, stadium… 26 characters and their strength.
+- The **Sound effects** button in the Video Studio: 54 ready sounds, search in free recordings, and new sounds with ElevenLabs. Models use the same sounds through the \`sound_effect\` tool.
+- 19 video templates under **Ready parts > AI IQ**: fill in the form and press **Create project**.
 
 ## ElevenLabs, fully integrated
 - **Models:** every text-to-speech model your account can use (v4, v4 Turbo, v3, v3 Conversational, Multilingual v2, Flash/Turbo v2.5…) is listed live; new models appear without an update.

@@ -5,7 +5,7 @@
   data/mobile/ (no admin rights; several GB, 5-20 minutes once). Java 17+ is needed (winget / brew / apt hint).
 - start: boots the AVD headless-capable and waits until Android reports boot completed.
 - install / launch / screenshot / flow: adb install, monkey launch, screencap, `maestro test flow.yaml`.
-iOS: only on macOS with Xcode (`xcrun simctl`); Maestro drives iOS simulators too.
+iOS: only on macOS with Xcode (`xcrun simctl`); Maestro drives iOS simulators too (tools/ios.py).
 """
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ import platform
 import re
 import shutil
 import sys
+import tempfile
 import time
 import zipfile
 from pathlib import Path
@@ -175,7 +176,7 @@ def _saved(key: str) -> Path | None:
     try:
         import json
         v = json.loads(PATHS_FILE.read_text(encoding="utf-8")).get(key)
-        return Path(v) if v and Path(v).exists() else None
+        return Path(v) if isinstance(v, str) and v and Path(v).exists() else None
     except (OSError, ValueError):
         return None
 
@@ -188,19 +189,46 @@ def save_paths(**paths) -> None:
         old = {}
     old.update({k: str(v) for k, v in paths.items() if v})
     ROOT.mkdir(parents=True, exist_ok=True)
-    PATHS_FILE.write_text(json.dumps(old, indent=1), encoding="utf-8")
+    PATHS_FILE.write_text(json.dumps(old | _lists(), indent=1), encoding="utf-8")
+
+
+def gradles() -> dict[str, str]:
+    """Every Gradle on this computer, newest first: {"9.6.0": path, "8.13": path}."""
+    out = {}
+    for g in [*GRADLE_DIR.glob(f"gradle-*/bin/gradle{BAT}"), *find_tools.gradles()]:
+        if m := re.fullmatch(r"gradle-([\d.]+)", Path(g).parents[1].name):
+            out.setdefault(m[1], str(g))
+    return dict(sorted(out.items(), key=lambda x: [int(n) for n in x[0].split(".") if n], reverse=True))
+
+
+def level_facts(root: Path | None = None) -> dict[str, dict]:
+    """Every Android level in the SDK with what a project of it needs: target SDK, platforms, build tools, Gradle and its path."""
+    root = root or sdk_root()
+    on = set(enabled_levels(root))
+    out = {}
+    for api in installed_levels(root):
+        c = COMPAT.get(api) or {}
+        g = c.get("gradle") or ""
+        out[api] = {"target_sdk": int(api), "platforms": [p for p in _ls(root / "platforms") if _level_of(p) == api],
+                    "build_tools": [b for b in _ls(root / "build-tools") if _level_of(b) == api], "agp": c.get("agp"), "gradle": g or None,
+                    "gradle_path": str(cached_gradle(g) or "") or None if g else None, "jdk": c.get("jdk"), "on": api in on}
+    return out
+
+
+def _lists() -> dict:
+    return {"gradles": gradles(), "levels": level_facts()}
 
 
 def renew_paths(homes: dict[str, str]) -> None:
-    """paths.json entries whose folder is gone get what was found now, or go."""
+    """paths.json entries whose folder is gone get what was found now, or go; the lists of Gradles and levels are written anew."""
     import json
     try:
         old = json.loads(PATHS_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return
     now = {"sdk": homes.get("AIQ_ANDROID_HOME"), "jdk": homes.get("AIQ_JAVA_HOME"), "gradle": gradle_bin()}
-    new = {k: v if v and Path(v).exists() else now.get(k) for k, v in old.items()}
-    if (new := {k: v for k, v in new.items() if v}) != old:
+    new = {k: v if v and Path(v).exists() else now.get(k) for k, v in old.items() if isinstance(v, str)}
+    if (new := {k: v for k, v in new.items() if v} | _lists()) != old:
         PATHS_FILE.write_text(json.dumps(new, indent=1), encoding="utf-8")
 
 
@@ -232,6 +260,8 @@ def set_level(api: str, on: bool) -> None:
     d[str(api)] = bool(on)
     ROOT.mkdir(parents=True, exist_ok=True)
     LEVELS_FILE.write_text(json.dumps(d, indent=1), encoding="utf-8")
+    if PATHS_FILE.is_file():
+        save_paths()
 
 
 def enabled_levels(root: Path | None = None) -> list[str]:
@@ -378,7 +408,7 @@ def env() -> dict:
     jh = java_home()
     if jh:
         e["JAVA_HOME"] = str(jh)
-    extra = ([jh / "bin"] if jh else []) + [root / "platform-tools", root / "emulator", root / "cmdline-tools/latest/bin",
+    extra = ([jh / "bin"] if jh else []) + [root / "platform-tools", root / "emulator", find_tools.cmdline(root) / "bin",
                                             maestro_home() / "bin"]
     if (g := gradle_bin()):
         extra.append(Path(g).parent)
@@ -389,7 +419,15 @@ def env() -> dict:
         _home(e, "FLUTTER_ROOT", Path(fl).parents[1])
     e["PATH"] = os.pathsep.join([*(str(p) for p in extra), e.get("PATH", "")])
     e.update(tool_homes.homes())
+    _avd_env(e)
     return e
+
+
+def _avd_env(e: dict) -> None:
+    """The emulator and avdmanager look only in ~/.android/avd: devices kept elsewhere are named to them."""
+    home = find_tools.avd_home()
+    if home.is_dir() and home != Path.home() / ".android" / "avd":
+        _home(e, "ANDROID_AVD_HOME", home)
 
 
 def add_to_run_env(e: dict) -> None:
@@ -400,7 +438,7 @@ def add_to_run_env(e: dict) -> None:
     root = sdk_root()
     jh = java_home()
     _short_objects(e)
-    extra = [root / "platform-tools", root / "emulator", root / "cmdline-tools" / "latest" / "bin",
+    extra = [root / "platform-tools", root / "emulator", find_tools.cmdline(root) / "bin",
              maestro_home() / "bin", *([Path(g).parent] if (g := gradle_bin()) else []),
              # `flutter` was missing here although the app had installed it: a model wrote "no Flutter" (2026-12-25)
              *([Path(fl).parent] if (fl := flutter_bin()) else []),
@@ -427,6 +465,7 @@ def add_to_run_env(e: dict) -> None:
         _home(e, "FLUTTER_HOME", Path(fl).parents[1])
         _home(e, "FLUTTER_ROOT", Path(fl).parents[1])
     e.update(tool_homes.homes())  # the app's own names, whatever the user's ANDROID_HOME / JAVA_HOME say
+    _avd_env(e)
 
 
 def _which(name: str) -> str | None:
@@ -460,6 +499,11 @@ GRADLE_VERSION = "8.13"
 # Version sets for compileSdk 36 / 37. 36 was BUILT here (BUILD SUCCESSFUL, installed and tested on the emulator with
 # Maestro, 2026-11-20): pinning it saves the minutes models spent reading Maven metadata and second-guessing.
 COMPAT = {
+    "35": {"status": "verified on this app (BUILD SUCCESSFUL)",
+           "agp": "8.11.1", "kotlin": "2.1.21", "gradle": "8.13", "jdk": "17 or 21", "build_tools": "35.0.0 or 36.0.0",
+           "plugins": 'id("com.android.application") version "8.11.1" apply false; '
+                      'id("org.jetbrains.kotlin.android") version "2.1.21" apply false',
+           "notes": "compileSdk = 35, targetSdk = 35, minSdk 24; otherwise as 36. Prefer 36 unless the user or the project needs 35."},
     "36": {"status": "verified on this app (BUILD SUCCESSFUL, APK installed and tested)",
            "agp": "8.11.1", "kotlin": "2.1.21", "gradle": "8.13", "jdk": "17 or 21", "build_tools": "36.0.0 or 37.0.0",
            "plugins": 'id("com.android.application") version "8.11.1" apply false; '
@@ -510,7 +554,9 @@ def gradle_bin() -> str | None:
     # the Gradle of the level new projects use (primary_level: 36 -> 8.13, 37 -> 9.6.0) first: a Gradle installed for
     # another level must not replace it; else the verified one, else the newest by number (9 > 10 as text)
     found = glob.glob(str(GRADLE_DIR / "gradle-*" / "bin" / f"gradle{BAT}"))
-    if found:
+    # the user's own Gradle folders count too: a 9.6.0 fetched for level 37 stood in for their 8.13 (2026-12-28)
+    every = [*found, *(str(g) for g in find_tools.gradles())]
+    if every:
         def num(p):
             return tuple(int(x) for x in re.findall(r"\d+", Path(p).parents[1].name))
         try:
@@ -518,10 +564,11 @@ def gradle_bin() -> str | None:
         except Exception:  # noqa: BLE001 - no SDK yet
             want = GRADLE_VERSION
         for v in (want, GRADLE_VERSION):
-            pref = [p for p in found if Path(p).parents[1].name == f"gradle-{v}"]
+            pref = [p for p in every if Path(p).parents[1].name == f"gradle-{v}"]
             if pref:
                 return pref[0]
-        return max(found, key=num)
+        if found:
+            return max(found, key=num)
     gh = tool_homes.hint("AIQ_GRADLE_HOME") or os.environ.get("GRADLE_HOME")
     if gh and (Path(gh) / "bin" / f"gradle{BAT}").exists():
         return str(Path(gh) / "bin" / f"gradle{BAT}")
@@ -530,6 +577,19 @@ def gradle_bin() -> str | None:
     if (g := find_tools.first("gradle")):
         return str(g)
     return shutil.which("gradle")  # (not _which: env() asks gradle_bin for its folder)
+
+
+def gradle_dir() -> Path:
+    """Where a new Gradle goes: beside the ones the user keeps next to their Android SDK (<x>/gradle/gradle-8.13), else data/mobile."""
+    for sdk in find_tools.sdks():
+        for folder in (sdk.parent / "gradle", sdk.parent):
+            if ROOT not in sdk.parents and any(folder.glob(f"gradle-*/bin/gradle{BAT}")):
+                try:
+                    with tempfile.TemporaryFile(dir=folder):
+                        return folder
+                except OSError:  # not writable for this user
+                    continue
+    return GRADLE_DIR
 
 
 def cached_gradle(version):
@@ -548,8 +608,9 @@ def cached_gradle(version):
 
 
 async def install_gradle(version: str = GRADLE_VERSION, on=None) -> str:
-    """Gradle X into data/mobile/gradle once (shared by every project), instead of a 130 MB download per chat."""
-    target = GRADLE_DIR / f"gradle-{version}" / "bin" / f"gradle{BAT}"
+    """Gradle X into gradle_dir() once (shared by every project), instead of a 130 MB download per chat."""
+    home = gradle_dir()
+    target = home / f"gradle-{version}" / "bin" / f"gradle{BAT}"
     if not re.fullmatch(r"\d+\.\d+(?:\.\d+)?", version):
         raise ValueError("Expected a numeric Gradle version")
     if cached := cached_gradle(version):
@@ -566,10 +627,12 @@ async def install_gradle(version: str = GRADLE_VERSION, on=None) -> str:
     with zipfile.ZipFile(zpath) as z:
         if f"gradle-{version}/bin/gradle{BAT}" not in z.namelist():
             raise ValueError(f"Archive missing Gradle {version} launcher")
-    await aside.unpack(zpath, GRADLE_DIR)
+    await aside.unpack(zpath, home)
     zpath.unlink(missing_ok=True)
     if sys.platform != "win32":
         target.chmod(0o755)
+    if PATHS_FILE.is_file():
+        save_paths()
     return str(target)
 
 
@@ -638,24 +701,25 @@ async def status() -> dict:
     if adb:
         devices = [ln.split()[0] for ln in (await _run(adb, "devices", timeout=20))[1].splitlines()[1:] if "\tdevice" in ln]
     jh = java_home()
-    tools = root / "cmdline-tools" / "latest" / "bin"
+    tools = find_tools.cmdline(root) / "bin"
     inv = sdk_inventory(root)
     gradle = gradle_bin()
-    return {"os": sys.platform, "java": jv or None, "java_ok": _java_major(jv) >= 17, "sdk": str(root),
+    from . import ios
+    return {"os": sys.platform, "android_studio": [find_tools.studio_info(p) for p in find_tools.studios()], "ios": await ios.status(), "java": jv or None, "java_ok": _java_major(jv) >= 17, "sdk": str(root),
             "adb": bool(adb), "emulator": bool(emulator),
             "avds": avds, "devices": devices, "maestro": bool(_which("maestro")), "flutter": bool(_which("flutter")),
-            "node": bool(_which("node")), "xcode_simctl": sys.platform == "darwin" and bool(_which("xcrun")),
+            "node": bool(_which("node")),
             "gradle": bool(gradle),
             # Every path a build or test needs, so no model has to search the disk for them (it used to, every task)
             "paths": {"ANDROID_HOME": str(root), "JAVA_HOME": str(jh) if jh else None, "java": java, "adb": adb,
                       "emulator": emulator, "gradle": gradle,
                       "sdkmanager": str(tools / f"sdkmanager{BAT}") if (tools / f"sdkmanager{BAT}").exists() else None,
                       "avdmanager": str(tools / f"avdmanager{BAT}") if (tools / f"avdmanager{BAT}").exists() else None,
-                      "maestro": _which("maestro"), "avd_home": str(Path.home() / ".android" / "avd"),
-                      "jdk_dir": str(JDK_DIR), "gradle_dir": str(GRADLE_DIR)},
+                      "maestro": _which("maestro"), "avd_home": str(find_tools.avd_home()),
+                      "jdk_dir": str(JDK_DIR), "gradle_dir": str(gradle_dir())},
             "installed": inv,
             # only the Android levels the user left on (Settings > Modules); "gradle" per level
-            "levels_on": {a: {"gradle": str(cached_gradle(level_gradle(a)) or "") or None} for a in enabled_levels(root)},
+            "gradles": gradles(), "levels_on": {a: f for a, f in level_facts(root).items() if f["on"]},
             "for_a_new_kotlin_project": {a: v for a, v in COMPAT.items() if a in enabled_levels(root)}, "rules": RULES,
             "hint": (None if _java_major(jv) >= 17 else JAVA_HINT) or (
                 None if gradle else "No Gradle yet: mobile_env action=gradle installs Gradle 8.13 once for all projects.")}
@@ -742,8 +806,8 @@ def flutter_needs() -> list[str]:
 async def flutter_parts(on=None) -> str:
     """Those packages, installed; what went wrong, else "". Without them the first build still fetches them itself."""
     need = await asyncio.to_thread(flutter_needs)
-    sdkm = next(iter(sorted((sdk_root() / "cmdline-tools").glob(f"*/bin/sdkmanager{BAT}"), reverse=True)), None)
-    if not need or not sdkm:
+    sdkm = find_tools.cmdline(sdk_root()) / "bin" / f"sdkmanager{BAT}"
+    if not need or not sdkm.is_file():
         return ""
     code, out = await _run_live(str(sdkm), f"--sdk_root={sdk_root()}", *need, timeout=3600, stdin="y\n" * 10,
                                 on_line=sdk_progress(need, on or (lambda _f, _d: None)))
@@ -821,9 +885,7 @@ async def install_level(api: str, on=None) -> str:
     jh = java_home()
     if not jh or find_tools.java_major(jh) > max(find_tools.JDK_FITS):  # only Studio's Java 25 here: Gradle 8.13 needs an older one
         jh = Path(await install_java(21, on=lambda f, d="": on(f * 0.2, d)))
-    tools = sdk / "cmdline-tools" / "latest"
-    if not (tools / "bin" / f"sdkmanager{BAT}").exists() and (alt := sorted((sdk / "cmdline-tools").glob("*/bin/sdkmanager*"))):
-        tools = alt[-1].parent.parent
+    tools = find_tools.cmdline(sdk)
     if not (tools / "bin" / f"sdkmanager{BAT}").exists():
         await _cmdline_tools(tools, lambda f, d="": on(0.2 + f * 0.25, d))
     save_paths(sdk=sdk, jdk=jh)
@@ -867,9 +929,7 @@ async def setup(progress=None, meter=None, parts=None) -> dict:
     jdk_ok = bool(jh) and _java_major((await _run(str(jh / "bin" / f"java{EXE}"), "-version", timeout=20))[1]) in find_tools.JDK_FITS
     sdk.mkdir(parents=True, exist_ok=True)
     pre = sdk_inventory(sdk)
-    tools = sdk / "cmdline-tools" / "latest"
-    if not (tools / "bin" / f"sdkmanager{BAT}").exists() and (alt := sorted((sdk / "cmdline-tools").glob("*/bin/sdkmanager*"))):
-        tools = alt[-1].parent.parent  # an older cmdline-tools version folder of an existing SDK
+    tools = find_tools.cmdline(sdk)
     want = {"platform-tools": pre["platform_tools"],
             f"platforms;android-{API}": f"android-{API}" in pre["platforms"],
             f"build-tools;{BUILD_TOOLS}": any(b.startswith(("36.", "37.")) for b in pre["build_tools"])}
@@ -878,7 +938,7 @@ async def setup(progress=None, meter=None, parts=None) -> dict:
     if emu:
         want.update({"emulator": pre["emulator"], image: image in pre["system_images"]})
     missing = [p for p, have in want.items() if not have]
-    avd_there = (Path.home() / ".android" / "avd" / f"{AVD_NAME}.avd").is_dir()
+    avd_there = bool(find_tools.avds())  # the user's own virtual device does as well: default_avd() takes it
     # The plan with weights ~ download size in MB, so the bar moves at the real pace (the system image is ~1.6 GB)
     m = Meter(meter, {"jdk": 0 if jdk_ok else 190, "cmdline": 0 if (tools / "bin" / f"sdkmanager{BAT}").exists() else 150,
                       "licenses": 4, "packages": sum(PKG_MB.get(p.split(";")[0], 50) for p in missing),
@@ -924,7 +984,7 @@ async def setup(progress=None, meter=None, parts=None) -> dict:
         say(f"Gradle: {gradle_bin()} (found, kept)")
     save_paths(sdk=SDK_, jdk=jh, gradle=gradle_bin())
     avdm = str(tools / "bin" / f"avdmanager{BAT}")
-    if emu and AVD_NAME not in (await status())["avds"]:
+    if emu and not avd_there:
         say("creating the emulator (AVD)")
         m.start("avd", f"emulator {AVD_NAME}")
         code, out = await _run(avdm, "create", "avd", "-n", AVD_NAME, "-k", image, "-d", "pixel_6", "--force",
@@ -978,7 +1038,7 @@ async def install_maestro(on=None) -> str:
 async def sdk_install(packages: list[str]) -> tuple[int, str]:
     """sdkmanager for any package by its exact name (platforms;android-37.2, build-tools;37.0.0, system-images;...),
     or '--list' (the available names, filtered to the newer levels so the answer stays short)."""
-    tools = sdk_root() / "cmdline-tools" / "latest" / "bin"
+    tools = find_tools.cmdline(sdk_root()) / "bin"
     sdkm = tools / f"sdkmanager{BAT}"
     if not sdkm.exists():
         raise RuntimeError("no sdkmanager: call mobile_env action=setup first")
@@ -1061,7 +1121,8 @@ async def ready(serial, avd="", timeout=120):
 
 
 def _avd_file(avd: str, name: str) -> Path:
-    return Path(os.environ.get("ANDROID_AVD_HOME") or Path.home() / ".android" / "avd") / f"{avd}.avd" / name
+    place = next((a["path"] for a in find_tools.avds() if a["name"] == avd), None)
+    return (Path(place) if place else find_tools.avd_home() / f"{avd}.avd") / name
 
 
 def new_avd(avd: str = AVD_NAME) -> None:

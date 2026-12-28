@@ -69,7 +69,7 @@ def test_local_packs_get_their_own_mood_word(monkeypatch):
     t, o = emotion.local_opts("chatterbox", "Yaşasın!", {"feel": "excited", "emotion": 0.5})
     assert o["emotion"] == 0.75
     t, o = emotion.local_opts("piper", "[whispers] Yavaş.", {"feel": "sad", "emotion": 1.0, "rate": 1.0})
-    assert t == "Yavaş." and o["rate"] < 1.0
+    assert t == "Yavaş." and o["_act"][0] == "whisper" and o["rate"] == 1.0  # the mood is put on the finished voice, its pace too
     assert emotion.pack_mood(["neutral", "whisper/sad"], "whisper") == ""  # no plain whisper -> none
     assert emotion.support("pocket:default")["kind"] == "moods"
     assert emotion.support("piper:x")["kind"] == "prosody"

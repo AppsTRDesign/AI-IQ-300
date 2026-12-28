@@ -59,6 +59,9 @@ def _target(key: str = "", domain: str = "", gh: str = "", src: str = "", sid: s
             key = sid
         else:
             cfg = (load_settings().get("mcp_servers") or {}).get(sid) or {}
+            if cfg.get("managed") == "google":  # google-calendar: the product's own logo (all nine gave a 404, 2026-12-28)
+                e = entry(sid.removeprefix("google-"))
+                return ("url", e["icon"]) if e and e.get("icon") else ("site", (e or {}).get("domain") or "workspace.google.com")
             s = mcp_client._servers.get(sid)
             info = (s.cfg.get("_server_info") if s else None) or {}
             icons = [i for i in info.get("icons") or [] if isinstance(i, dict) and str(i.get("src", "")).startswith("https://")]
@@ -85,6 +88,24 @@ def _target(key: str = "", domain: str = "", gh: str = "", src: str = "", sid: s
         return ("url", src) if src.startswith("https://") and len(src) < 500 else None
     domain = domain.lower().strip()
     return ("site", domain) if _DOMAIN.match(domain) else None
+
+
+def about(sid: str, cfg: dict, tools: list, lang: str) -> str:
+    """One line on what a server is for, for the lists where the user picks one: the catalog's words, the server's own, or its tools."""
+    from . import mcp_client
+    from .mcp_catalog import CATALOG, entry
+    url = str(cfg.get("url") or "").rstrip("/")
+    e = entry(sid.removeprefix("google-") if cfg.get("managed") == "google" else sid) or (url and next((x for x in CATALOG if str(x.get("url") or "").rstrip("/") == url), None))
+    if e and (text := (e.get("desc") or {}).get(lang) or (e.get("desc") or {}).get("en")):
+        return text
+    s = mcp_client._servers.get(sid)
+    info = (s.cfg.get("_server_info") if s else None) or {}
+    said = str(cfg.get("description") or info.get("description") or (s.cfg.get("_instructions") if s else "") or "")
+    line = next((x.strip(" #*") for x in said.splitlines() if len(x.strip(" #*")) > 12), "")
+    if line:
+        return line if len(line) <= 160 else line[:159].rsplit(" ", 1)[0] + "…"
+    names = [str(x.get("name") or "").replace("_", " ") for x in tools if isinstance(x, dict)]
+    return ", ".join(names[:5]) + (f" +{len(names) - 5}" if len(names) > 5 else "") if names else str(info.get("title") or "")
 
 
 async def _get_image(c, url: str) -> tuple[bytes, str] | None:

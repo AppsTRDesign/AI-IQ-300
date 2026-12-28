@@ -43,7 +43,7 @@ const KIND = {
   hardware_info: [Cpu, "step_system"], software_info: [Cpu, "step_system"], mobile_info: [Cpu, "step_system"],
   // made, not searched: a picture or a clip the AI generates, a video cut together, a voice-over, a check of a file
   image_gen: [Wand2, "step_image_gen"], video_gen: [Clapperboard, "step_video_gen"], video_edit: [Film, "step_video_edit"],
-  inspect: [ScanEye, "step_inspect"], speech: [AudioLines, "step_speech"], transcribe: [FileAudio, "step_transcribe"],
+  inspect: [ScanEye, "step_inspect"], speech: [AudioLines, "step_speech"], sound: [AudioLines, "step_sound"], transcribe: [FileAudio, "step_transcribe"],
   // F1/F2 (audit 2026-12-09): browser actions and diagrams had no entry and showed the warning icon
   browser: [Globe, "step_browser"], diagram: [Network, "step_diagram"],
   // 2026-12-15: these three showed their raw tool name (external_agent, need_tools, todo)
@@ -124,7 +124,7 @@ const OWN_RETRY = new Set(["stalled", "looping", "offline"]);
 // While a file step runs (e.g. waiting for approval) nothing has changed yet: present tense.
 const RUNNING_KEY = { photo: "step_photo_running", file: "step_file_running", edit: "step_edit_running", delete: "step_delete_running", screenshot: "step_screenshot_running",
   image_gen: "step_image_gen_running", video_gen: "step_video_gen_running", video_edit: "step_video_edit_running", inspect: "step_inspect_running",
-  speech: "step_speech_running", transcribe: "step_transcribe_running", thinking: "thinking" };
+  speech: "step_speech_running", sound: "step_sound_running", transcribe: "step_transcribe_running", thinking: "thinking" };
 // A finished reasoning step says it is over ("Thought"), the running one "Thinking"
 const DONE_KEY = { thinking: "thought", debug: "step_debug_done" };
 

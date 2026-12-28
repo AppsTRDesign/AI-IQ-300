@@ -2,7 +2,7 @@
 
 Models and the default model come from Codex's own files (~/.codex/models_cache.json, config.toml; sign-in files are
 never read). Its turn.completed usage is the running total of the session (measured 2026-12-15). The plan windows are
-in its session logs (rollout-*.jsonl token_count), which every Codex use writes (this app, the Codex app, a terminal).
+read from its own server (codex_ask), and from its session logs (rollout-*.jsonl token_count) where that does not answer.
 """
 from __future__ import annotations
 
@@ -32,6 +32,12 @@ def plain_command(cmd: str) -> str:
     if len(inner) > 1 and inner[0] == inner[-1] and inner[0] in "'\"":
         inner = inner[1:-1].replace("''", "'") if inner[0] == "'" else inner[1:-1].replace('\\"', '"')
     return inner or cmd
+
+
+def _live(path: str) -> list[str]:
+    """`codex exec` through codex_live.py, which hands over every piece of text as it is written."""
+    from ..agent_bridge import _python
+    return [_python(), "-X", "utf8", str(Path(__file__).with_name("codex_live.py")), path]
 
 
 def _told(args) -> str:
@@ -82,6 +88,62 @@ def codex_models() -> tuple[list[dict], str, str]:
     return models, model, effort
 
 
+async def codex_ask(path: str, *methods: str, wait: float = 25) -> dict:
+    """{method: result} from Codex's own server (`codex app-server`, JSON lines over stdin): the account and the plan's windows as the
+    service has them now, without a model request. The session logs hold only the numbers of the last run: after a sign-in with another
+    account, or a plan that began anew, they went on saying 28 % however often the user pressed Sync (2026-12-28)."""
+    from .. import external_agents as ext
+    from ..process_manager import kill_tree
+    try:
+        proc = await asyncio.create_subprocess_exec(path, "app-server", stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+                                                    stderr=asyncio.subprocess.DEVNULL, env=ext.child_env("codex"), cwd=str(Path.home()),
+                                                    limit=2 ** 24, creationflags=0x08000000 if os.name == "nt" else 0)
+    except OSError:
+        return {}
+    out: dict = {}
+
+    def say(**msg) -> None:
+        proc.stdin.write((json.dumps(msg) + "\n").encode())
+
+    async def talk() -> None:
+        say(id=0, method="initialize", params={"clientInfo": {"name": "aiiq300", "title": "AI IQ 300", "version": "1"}})
+        left = dict(enumerate(methods, 1))
+        async for raw in proc.stdout:
+            try:
+                msg = json.loads(raw)
+            except ValueError:
+                continue
+            if msg.get("id") == 0 and "method" not in msg:
+                say(method="initialized")
+                for n, m in left.items():
+                    say(id=n, method=m, **({"params": {}} if m == "account/read" else {}))
+            elif "method" not in msg and (m := left.pop(msg.get("id"), None)):
+                if isinstance(msg.get("result"), dict):
+                    out[m] = msg["result"]
+                if not left:
+                    return
+    try:
+        await asyncio.wait_for(talk(), wait)
+    except (TimeoutError, OSError, ValueError):
+        pass
+    finally:
+        if proc.returncode is None:
+            await asyncio.shield(asyncio.to_thread(kill_tree, proc.pid))
+    return out
+
+
+def server_quota(res: dict) -> dict:
+    """The plan's windows of an account/rateLimits/read answer: by their length, a plan may have only one."""
+    lim = (res.get("rateLimitsByLimitId") or {}).get("codex") or res.get("rateLimits") or {}
+    out: dict = {}
+    for key, usual in (("primary", 300), ("secondary", 10080)):
+        w = lim.get(key) or {}
+        if w.get("usedPercent") is not None:
+            name = "5h" if (w.get("windowDurationMins") or usual) <= 1440 else "week"
+            out[f"quota_{name}"], out[f"reset_{name}"] = float(w["usedPercent"]), w.get("resetsAt")
+    return out
+
+
 def codex_quota() -> dict:
     """Codex's plan windows from the newest `token_count` in its own session logs: every Codex use counts there
     (this app, the Codex app, a terminal), so the quota screen follows the real plan without asking the server."""
@@ -116,6 +178,11 @@ def codex_quota() -> dict:
     return {}
 
 
+def _who(res: dict) -> dict:
+    a = res.get("account") or {}
+    return {"account": a.get("email") or ("API key" if a.get("type") == "apiKey" else ""), "tier": str(a.get("planType") or "")} if a else {}
+
+
 class Codex(CliAgent):
     def forget_session(self, sid: str) -> int:
         return _remove([p for d in ("sessions", "archived_sessions") for p in (codex_home() / d).rglob(f"rollout-*{sid}.jsonl")])
@@ -135,6 +202,8 @@ class Codex(CliAgent):
         code, st = await run_short([path, "login", "status"])
         row["login"] = st.splitlines()[-1][:120] if st else ""
         row["signed_in"] = code == 0 and "not logged" not in st.lower()
+        if row["signed_in"]:
+            row.update(await self.account(path, run_short))
         row["models"], row["default_model"], row["default_effort"] = codex_models()
         order = ["minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
         row["efforts"] = sorted({e for m in row["models"] for e in m["efforts"]},
@@ -142,7 +211,7 @@ class Codex(CliAgent):
 
     def sub_argv(self, path, prompt, cwd, write, model, effort, out_file, structured=False, bridge=None):
         from .. import agent_bridge
-        argv = [path, "exec"] + (["--json"] if structured else []) + ["--skip-git-repo-check", "--ephemeral", "--color", "never",
+        argv = [*(_live(path) if structured else [path]), "exec"] + (["--json"] if structured else []) + ["--skip-git-repo-check", "--ephemeral", "--color", "never",
                 "-s", "workspace-write" if write else "read-only", "-C", cwd]
         if out_file:
             argv += ["-o", out_file]
@@ -171,12 +240,15 @@ class Codex(CliAgent):
             return "[error] " + acc["error"]
         elif typ == "item.started" and kind == "command_execution":
             return "$ " + plain_command(str(item.get("command") or ""))[:400]
+        elif typ == "item.delta":
+            acc.setdefault("told", set()).add(item.get("id"))
+            self.muse(acc, item.get("text"), "")
         elif typ == "item.completed" and kind == "agent_message":
             acc["text"] = item.get("text") or acc.get("text", "")
-            self.muse(acc, item.get("text"))
+            self.muse(acc, "\n" if item.get("id") in acc.get("told", ()) else item.get("text"), "")
             return acc["text"]
         elif typ == "item.completed" and kind == "reasoning":
-            self.muse(acc, item.get("text"))
+            self.muse(acc, "\n" if item.get("id") in acc.get("told", ()) else item.get("text"), "")
         elif typ == "item.completed" and kind == "file_change":
             return "~ " + ", ".join(f"{c.get('kind', '')} {c.get('path', '')}".strip()
                                     for c in item.get("changes") or [] if isinstance(c, dict))[:400]
@@ -217,8 +289,8 @@ class Codex(CliAgent):
     def main_argv(self, path, model, effort, mode, cwd, bridge, resume, system):
         from .. import agent_bridge
         sandbox = "danger-full-access" if mode == "full" else "workspace-write"
-        argv = [path, "exec"] + (["resume", resume] if resume else []) + [
-            "--json", "--skip-git-repo-check", "-c", f'sandbox_mode="{sandbox}"', "-c", 'approval_policy="never"']
+        argv = [*_live(path), "exec"] + (["resume", resume] if resume else []) + [
+            "--json", "--skip-git-repo-check", "-c", 'model_reasoning_summary="auto"', "-c", f'sandbox_mode="{sandbox}"', "-c", 'approval_policy="never"']
         if mode == "auto":
             argv += ["-c", "sandbox_workspace_write.network_access=true"]
         if not resume:
@@ -235,16 +307,37 @@ class Codex(CliAgent):
         t = ev.get("type")
         if t == "thread.started":
             turn.session_id = ev.get("thread_id") or ""
+        elif t == "item.delta":  # a piece of text as the model writes it (codex_live.py)
+            it = ev.get("item") or {}
+            key, piece = str(it.get("id")), it.get("text") or ""
+            turn.began()
+            turn.wrote(len(piece))
+            if it.get("type") == "agent_message" and turn.phases.get(key) in (None, "final_answer"):
+                if key not in turn.said:
+                    turn.text(piece)  # its own paragraph
+                else:
+                    _emit(turn.run, "delta", text=piece)
+                turn.said[key] = piece
+                return
+            whole = turn.said[key] = turn.said.get(key, "") + piece
+            now = time.monotonic()
+            if whole.strip() and now - turn.shown_at >= 0.25:  # four times a second is live enough
+                turn.shown_at = now
+                turn.step(key, *(("note", "agent") if it.get("type") == "agent_message" else ("thinking", "thinking")), "running", whole)
         elif t in ("item.started", "item.updated", "item.completed"):
             it = ev.get("item") or {}
             done = t == "item.completed"
             kind, key = it.get("type"), str(it.get("id") or uuid.uuid4().hex)
-            if kind == "agent_message" and done:
+            if kind == "agent_message" and not done:
+                turn.phases[key] = it.get("phase")
+            elif kind == "agent_message":
+                turn.end_message()
                 if it.get("phase") in (None, "final_answer"):
                     turn.answer = (turn.answer + "\n\n" if turn.answer else "") + (it.get("text") or "")
-                    turn.text(it.get("text") or "")
+                    if key not in turn.said:
+                        turn.text(it.get("text") or "")
                 else:
-                    _step(turn.run, "note", "agent", "done", it.get("text") or "")
+                    turn.step(key, "note", "agent", "done", it.get("text") or "")
             elif kind == "reasoning" and (it.get("text") or "").strip():
                 turn.step(key, "thinking", "thinking", "done" if done else "running", it.get("text") or "")
             elif kind == "command_execution":
@@ -423,7 +516,14 @@ class Codex(CliAgent):
         return [path, "logout"]
 
     async def quota(self, run_short, find):
-        return await asyncio.to_thread(codex_quota)
+        path = find("codex")
+        got = await codex_ask(path, "account/rateLimits/read", "account/read") if path else {}
+        if out := server_quota(got.get("account/rateLimits/read") or {}):
+            return {**out, **_who(got.get("account/read") or {})}
+        return await asyncio.to_thread(codex_quota)  # an older Codex, or no connection: its last run's numbers
+
+    async def account(self, path, run_short):
+        return _who((await codex_ask(path, "account/read", wait=12)).get("account/read") or {})
 
 
 _ = uuid  # used by the parser (item ids)

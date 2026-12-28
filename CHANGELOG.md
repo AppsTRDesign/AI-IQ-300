@@ -4,6 +4,65 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](docs/PROJECT_STATE.md).
 
+## New in v1.7.8 (skills with strong tools, video templates and sounds, Android Studio and Xcode, setup fixes)
+
+### Skills and roles
+
+- **All 27 skills and 10 roles are rewritten and bring 101 tools of their own:** one command (`python skills/kit.py`) runs every one of them. Single models, teams, the office, Codex / Claude Code / Antigravity, cloud and local models and connected MCP programs get the same tools.
+- **web-design:** 22 ready sites (bakery, restaurant, shop, florist, clinic, hotel, estate agent, law office, software, wedding ...), 6 admin panels, 9 looks and 21 single parts (dialog, upload, date range, carousel ...), with checks for access, forms and speed.
+- **New: app-design** (app screens you can tap through) and **sound**. seo, security, code-review, docs, git, marketing and the others have real checks and makers in place of advice.
+- **The skill packs of others are gone from the setup:** what was worth learning was written anew for this app; sources in [SKILLS.md](docs/SKILLS.md).
+- **A lighter list:** a model sees one short line per skill, picks by itself, and gets the full text and the tool list only then; skills name the ones they work with.
+
+### Video, sound and pictures
+
+- **19 video templates** (upright and wide): app promo, product launch, sale, travel, news, testimonial, before / after, top list, numbers, how-to, chat story, YouTube intro and end, a stick-figure story. Fill in a short form and the studio makes a project you can edit.
+- **HyperFrames, Remotion and OpenMontage** work inside the video studio when they are installed.
+- **54 sound effects** made on your computer, search for free recordings with the maker's name kept, and ElevenLabs sound effects with your key.
+- **26 voice effects** (telephone, robot, monster, stadium ...) and **13 moods** for voices that cannot act themselves. Cues like `[sighs]` and `[whispers]` now also work with Piper, Kokoro and the other local voices.
+- **Local image models:** Settings > Web and media > Images and video shows the installed models, searches Hugging Face for others that fit, installs and removes them, and tries them with picture, time and details.
+
+- **A chat inside the Video Studio:** beside the timeline, with the model, its effort and thinking as in the main chat. What the model changes shows on the timeline while it works.
+- **The media box** has a right-click menu: preview, mark several, delete (it says where a file is in use). A chat can hold several video projects.
+- **HyperFrames effects** have a right preview picture; building pieces that show nothing alone say so.
+- **Several sounds under an answer are one list** with play, seek, download and voice change, instead of a tall player for each; several videos stand side by side.
+- **Pollinations can be switched off;** while it is off nothing is sent there.
+- **A video that stands still is started again:** when ffmpeg makes no progress for 150 seconds it is ended and run once more. HyperFrames films with several videos no longer stop with a missing frame.
+
+### Teams and connections
+
+- **Several office teams:** save named teams from your people and choose one in every chat and every office job. People and teams can be deleted; a deleted person no longer comes back.
+- **Social accounts (Settings > Connections):** sign in to Instagram, TikTok, YouTube, LinkedIn and X on the site's own page in the app's browser. The models know the connected accounts and ask before they post. No password is stored. Google may refuse the sign-in inside an app's browser.
+- **MCP servers** show the name and text of what is already installed when you add tools to a person.
+
+### Phones
+
+- **Android Studio works along:** its SDK, JDK, Gradle, Flutter and virtual phones are taken over, Settings > Modules names the version it found, and a project opens in Studio.
+- **iPhone apps with Xcode (on a Mac):** simulator, build, tests, install, start and screenshot through the same tool. Not tried on a real Mac yet.
+
+### Coding agents
+
+- **Codex, Claude Code and Antigravity can be image and fallback models,** and their cards show the signed-in account and the plan.
+- **The quota is read fresh** when you press Sync.
+- **They write live:** thinking, steps and the answer of Codex and Claude Code appear as they come, in the chat, in teams and in the office.
+- **Codex goes on when its own app holds the session:** the work continues in a copy of the conversation.
+- **A task you stopped no longer lowers a model's grade** on the Model performance page.
+
+### Setup and modules
+
+- **PHPStan is installed on a first setup:** the PHP step ran before the Python environment it uses. When it is missing, running the setup again now installs it too.
+- **The .NET SDK and the local image engine have their name and text** in the setup wizard in 8 languages (it showed `m.dotnet` and `m.imagegen`). .NET joined the Developer and Everything presets.
+- **Settings > Modules** also shows and installs updates of PHPStan, the .NET SDK and stable-diffusion.cpp.
+- **SearXNG** set up over an old container refused every search with 403; its settings file is now repaired by itself.
+- **Fetch, ElevenLabs and the other `uvx` MCP servers** also start when the app was opened from the setup program (`os error 448`).
+- **Seda TTS** installs again (it did not work with `tokenizers` 1.0).
+- **One calculation for the setup's progress:** the percentage, the step's bar, the bytes and the time left move together. SD-Turbo no longer downloads under a step at 100 % and a total at 77 %. A short dip in speed does not lengthen the time left; when the speed stays low, the time is corrected once.
+- **The Android parts have their own rows:** SDK, JDK, Gradle, Kotlin, cmdline-tools, emulator and virtual phone (AVD) are each found and ticked; the ones that depend on each other are chosen and removed together. What was on the computer before shows its path, and the app does not delete it.
+- **cmdline-tools are found in any version folder** (only `latest` was looked at). New variables: `AIQ_CMDLINE_TOOLS`, `AIQ_AVD_HOME`.
+- **No Gradle nobody needs:** because of an `android-37` in the SDK the automatic update fetched Gradle 9.6.0 and used it in place of your 8.13. Now only the Gradle of the level new projects use, or of one you switched on, is fetched; it goes into your own Gradle folder when you have one, else into `data/mobile/gradle`.
+- **The models see every Android level:** `paths.json` lists every installed Gradle and every level in the SDK (35, 36, 37) with its target SDK, build tools and Gradle. A tried version set for Android 35 was added.
+- **The Windows uninstaller leaves nothing of its own:** `backend`, `setup_kit`, cache folders and the skill packs it installed are removed, and programs the app left running are closed. Files you added stay; chats and settings go only when you say yes.
+
 ## New in v1.7.7 (messages while the work goes on, documents with their own design, talking to the app)
 
 v1.7.6 was not published on its own: this release brings both, the section below included. Findings 809–1442 of the check: three are left, one needs an emulator and two a signed-in ElevenLabs account. 1,060 tests pass. Factories and the office were tried with real models; the last changes to messages and to Stop were tried end to end with a stand-in for the Claude Code program.
@@ -455,7 +514,7 @@ The first code scan on GitHub (CodeQL and Dependabot) and a review of the app's 
 - **SearXNG with Docker:** when Docker is installed SearXNG is installed in Docker, the wizard waits for the Docker engine to start, and a missing WSL 2 kernel ("The WSL 2 kernel file is not found") is updated first with `wsl --update` (admin prompt) instead of ending in an error; distributions and their data stay.
 - **Eight app languages:** the app ships with German, French, Portuguese, Arabic, Japanese and Chinese besides Turkish and English: every interface text (3,030 each, placeholders checked) and the titles and descriptions of all 41 agents and skills; the setup wizard adds German to its seven languages.
 - **Arabic right to left:** in Arabic (and any right-to-left language added later) the whole app mirrors: sidebar on the right, text, menus, cards and arrows the other way round. Code, terminals, editors, paths, the video timeline, the workflow canvas and the drawing area stay left to right, and an English answer or a file name inside Arabic text keeps its own direction. The language's direction is set before the first paint, so the page never flashes the wrong way.
-- **Clean zip:** the uninstaller of an installed copy (`unins000.exe`, `unins000.dat`) is never included. The `eval/` benchmark and test harness is no longer in the repository, the zip or the installers: it stays on the developer's computer.
+- **Clean zip:** the uninstaller of an installed copy (`unins000.exe`, `unins000.dat`) is never included.
 
 ## New in v1.4.2 (installers, setup wizard, module manager, coding agents measured live)
 
@@ -479,7 +538,6 @@ The first code scan on GitHub (CodeQL and Dependabot) and a review of the app's 
 - **Sign-in result page:** the sign-in tab the app opens for a coding agent ends on the app's own page in its language.
 - **SearXNG on this computer:** installed in Docker when it runs, else as a WSL2 Ubuntu service, with its own resolver list (WSL's DNS proxy returned 0 results); Settings > Web research > SearXNG controls status, install, safe search, language, timeouts, DNS and each of its 258 sources. SearXNG and the keyed APIs are the main search group; DDGS, the DuckDuckGo / Bing pages and Wikipedia step in on an error, a timeout or fewer than 5 results.
 - **Claude Code quota without Sync**, coding agents with the app's Python and toolchain, Antigravity read-only runs that no longer end empty, a remote-control tunnel shown as ready only when it answers, and dialogs no longer spread over the whole window.
-- **Benchmark harness:** a `cli` suite with four tasks for terminal agents (a git regression, a SQL report, a CI that treats deprecation warnings as errors, a PDF report with a chart), the `native` agent (a subscription agent alone), `--effort` for every agent, and report titles that name the agents really in the run. Runs are used to find problems and are not published.
 - 1149 tests pass.
 
 ## New in v1.4.1 (subscription agents in full sync: picker, effort, pictures, compression)
@@ -546,7 +604,7 @@ Fixes from using the Connections and Remote control pages; each was tried live o
 
 ## New in v1.3.2 (background jobs that run next to the task; research answers checked against their sources; prompt cache from the first request on every provider)
 
-A real task (compare AI IQ 300's own benchmark on GitHub with Cline and write a PDF) and live checks in the app with Nemotron 3.5 Super 120B showed the gaps; every item was measured with the new `f4` eval suite and in the app. Details: `FINDINGS4.md`.
+A real task (research on GitHub and a PDF report) and live checks in the app with Nemotron 3.5 Super 120B showed the gaps; every item was measured in the app.
 
 - **Background jobs:** a long download, install or build no longer holds the task. A command that passes the app's time limit, or one the model starts with `notify`, keeps running as a background job (up to 6 hours). The task goes on with other work meanwhile, and a message you send is handled at once. A task does not end while its job runs: it waits and then goes on with the result in the same task. The new `process` tool shows a job's state and progress and waits for it.
 - **Stop and Continue:** Stop halts the model, not its background jobs (stop them in the Processes panel). "Continue" or a new message in the chat is told which job still runs, so the model waits for it instead of starting the download again. A job that ends after its task ended with an error wakes the chat, which goes on by itself.
@@ -561,16 +619,15 @@ A real task (compare AI IQ 300's own benchmark on GitHub with Cline and write a 
 
 ## New in v1.3.1 (no false "last command failed" over a delivered result; long commands are not cut while they work)
 
-Two fixes from a real task: research AI IQ 300 on the web and GitHub and write a PDF report with a competitor analysis. Details: `FINDINGS3.md §20`.
+Two fixes from a real task: research AI IQ 300 on the web and GitHub and write a PDF report with a competitor analysis.
 
 - **No false "last command failed":** the model tried `git clone` for more context; it failed, the model went on with what it had read and wrote a verified PDF. The app still asked it to "fix" the clone, said its output file was broken, and put "the last command still fails" over the correct answer. A failed command that only fetched material to read (git clone / fetch / pull, curl, wget, Invoke-WebRequest, pip download and the like) no longer counts as open once the work is delivered another way, unless the request asked for that clone or download. The note no longer claims a broken output file without looking.
 - **Long commands are not cut while they work:** a time limit the model sets on a command (`timeout="60"`) is soft now. A command still writing into its folder or printing gets more time, 15 s at a time, up to the app's command limit (300 s by default); a command that does nothing still ends at the model's limit. A shallow `git clone` of a 41 MB repository was killed at 60 s; it now finishes in about 100 s. On Windows the size of a file being written is read from the file itself, because the folder listing keeps its old size.
 
-## New in v1.3.0 (benchmarked against four agents: Cline, OpenCode, Roo Code and Continue; every finding of rounds 2 and 3 fixed; 429 waits follow the server)
+## New in v1.3.0 (reliability fixes; 429 waits follow the server)
 
-This version measures AI IQ 300 against four coding agents and fixes everything the rounds found. In round 3 (20 tasks no fix was tuned on, 200 runs) AI IQ 300 had the highest mean score with both Nemotron models: 95.2 with 120B (next Cline 88.7) and 89.3 with 550B (next Roo Code 87.6). Results: [README benchmark section](README.md#-benchmark-ai-iq-300-vs-cline-opencode-roo-code-and-continue); every fix: `FINDINGS2.md` and `FINDINGS3.md`. It also brings everything of v1.2.0 (below), which was not published on its own.
+This version brings reliability fixes, and everything of v1.2.0 (below), which was not published on its own.
 
-- **Benchmark with five agents:** `eval/agents-benchmark` now runs OpenCode, Roo Code and Continue next to AI IQ 300 and Cline, one after another on each task. New task sets: `r3` (12 new tasks and 8 hidden ones), `simple`, `web`, `full`. Reports show the start and end of a run, and a step that could not be measured no longer hides a whole column.
 - **No more lost tool calls:** a call written in a mixed form, wrapped in a bare `<tool>` tag or sent next to working calls is run instead of dropped, and a dropped call is reported instead of turning into the answer. `shell="python"` with a command of several lines runs as a command.
 - **A run at the step limit ends with an answer:** it reports what is done and what is left, instead of stopping silently. Provider retries (429, 503, a dropped stream) no longer use up steps.
 - **Error tests are not failures:** a command that exits with an error on purpose (a CLI tested with bad input) no longer counts as a failed command or starts a debug round. When a later block of a multi-block edit rewrites an earlier block's text, the edit counts as done. When the app's own checker cannot look (no Pillow / ffprobe, a file too large), the work does not count as "not done" either.
@@ -601,11 +658,10 @@ On a CPU, most of a local model's wait is reading the prompt again. This version
 - **Each request kept as the model read it:** a local chat's history repeats every earlier request exactly as it was sent, so a server can go back to where that request ended. With llama.cpp a new task now reuses the previous task's prompt (3-5K tokens) and reads only the new part. Ollama cannot do this for hybrid models such as Cyber Coder; for those, use llama.cpp in long chats.
 - **Same reply over and over stops:** three identical replies in a row close the tools, and a sixth ends the task. A model had once written the same 23 tokens 60 times with nothing happening.
 
-## New in v1.1.0 (agent benchmark against Cline, every benchmark finding fixed, successful tasks no longer reported unfinished)
+## New in v1.1.0 (reliability fixes, successful tasks no longer reported unfinished)
 
-This version adds a benchmark of AI IQ 300 against Cline and fixes everything the benchmark and the 9 December review found. The fixes are listed in `eval/agents-benchmark/FINDINGS.md`, items 1-35.
+This version fixes everything the 9 December review found.
 
-- **Agent benchmark:** `eval/agents-benchmark` gives AI IQ 300 and Cline the same 12 tasks (levels L1-L6) at the same moment, with the same model and through the same measuring proxy. The first attempt counts, and nothing is retried or corrected. Each run kept its results and report in its own folder under `runs/`, with `runs/INDEX.md` listing every run (local only: the run folders were deleted after the fixes). In the newest run AI IQ 300 scored 97.1 against 87.9 with Nemotron 3 Ultra 550B and 99.8 against 91.4 with Nemotron 3.5 Super 120B. It won 11 of 12 tasks with each model and used 44-67% fewer tokens.
 - **A successful task is not "unfinished" any more:** a single wrong open record (a to-do item, a check or a status line) no longer turns a finished task into "budget" with a resume button and an undo card. Forgotten ticks close when no real gap is left. A command named in backticks in the answer is not taken for a missing file.
 - **Safer file edits:** the model's own call format no longer leaks into file content. A half SEARCH/REPLACE block is not turned into a deletion, and a block split over two calls is joined. An edit that breaks a Python or JSON file that parsed before is not saved, and the file content of failed edits no longer stays in the history.
 - **Model families:** one family profile is used for every call (single chat, teams, multi-model, skills and MCP). The profiles are new or updated for Qwen 3.5-4, Gemma 4, GLM, MiMo, GPT-6, Claude, Gemini 3, Kimi, MiniMax, DeepSeek and Devstral. Native tools are switched on for NVIDIA models, and reasoning is passed back where the family needs it.
@@ -643,7 +699,7 @@ v1.0.0 brings together the stabilization rounds since v0.26.0 (below) and the fi
 
 ### Stabilization rounds after v0.26.0 (file integrity, truthful completion, loops, context budgets, every provider)
 
-No new features: reliability fixes found by the agent benchmark, for local and cloud models alike.
+No new features: reliability fixes for local and cloud models alike.
 
 - **Files:** a write cut off mid-way goes to a staging file (`.aiiq/partial`) with a hash and is joined to the working file in one atomic write only when the continuation arrives; the working file is never overwritten by a partial. Re-reads are allowed again after the history was trimmed; read ranges accept `a:b`, `a..b`, `L40-L120`; appends are syntax-checked on the joined file.
 - **Truthful completion:** test results are kept per command and scope (PENDING / PASSED / FAILED / STALE / BLOCKED); a failure is cleared only by a passing run that covers it, and files changed after a pass make it STALE. Nothing is ticked in bulk (the to-do labels of this round were removed again in v1.0.0, see above). An answer that ends with failing checks, syntax errors, missing files or a half-written file gets the app's own "not finished" status block.
@@ -798,9 +854,9 @@ No new features: reliability fixes found by the agent benchmark, for local and c
 - **Faster first voice list:** the last cloud voice lists are saved; after a restart the pickers open with them at once while fresh lists load in the background.
 - **Video Studio on phones:** the stage measured itself before it existed, so on a phone the preview overflowed the screen. It now measures when it appears and stays inside the screen.
 
-## New in v0.21.0 (18 local Turkish voice packs, cloud voices, a voice clone studio, a translator that finishes, a measured voice benchmark)
+## New in v0.21.0 (18 local Turkish voice packs, cloud voices, a voice clone studio, a translator that finishes)
 
-- **Voice packs (`eval/TTS_BENCHMARK.md`, removed in v1.1.0):** 18 open-source Turkish TTS engines can be installed from Settings > Voices or the installer:
+- **Voice packs:** 18 open-source Turkish TTS engines can be installed from Settings > Voices or the installer:
   - light (CPU): Seda, Clarvia Tiny, Supertonic 3, EMA Lightning, Ahenk Cep, Pocket-TTS Türkçe
   - medium: MMS-TTS (Meta), Turkish VITS, VITS-OpenBible, XTTS v2, Anka-TTS, Freya-TTS, Drifting-TTS
   - GPU: Kızagan, Trendyol-TTS, Ahenk (VoxCPM), Nefes 0.5, Fish S2 Pro
@@ -827,12 +883,11 @@ No new features: reliability fixes found by the agent benchmark, for local and c
 - **Memory guard for voice models:** at most three models stay loaded. Before a new one loads, the least recently used idle model is closed, and a model that still does not fit is refused with a clear message. Several big models at once had used up a 32 GB computer's memory and ended in a blue screen. Idle models are also closed in the background after 10 minutes.
 - **Language translator finishes:** adding a language translated all ~2,000 texts inside one request, which timed out. Now it runs on the server part by part, three parts at a time. Settings > Languages shows a progress bar and the parts one below the other (waiting / translating / done / failed), then "Translation complete". A part that keeps failing stays in English instead of failing the whole language (German: 44 parts, 2,000 texts, 35 s).
 - **One worker per pack:** a pack's model stays loaded between sentences. A voice-over or `text_to_speech` call uses it like any other voice (`seda:v03`, `pocket:female_1`, `supertonic:M1`, `xtts:ref-<name>`).
-- **TTS benchmark:** `eval/tts_bench.py` reads the same five sentences with every installed voice. It measures accuracy (faster-whisper CER), speed (RTF), the first sentence and pitch, and `eval/tts_report.py` writes the tables.
 - **Release notes moved:** the READMEs link to CHANGELOG.md / CHANGELOG.tr.md instead of carrying every version.
 
-## New in v0.20.1 (models follow the app: no runaway turns, no guessed paths, nine-task benchmark)
+## New in v0.20.1 (models follow the app: no runaway turns, no guessed paths)
 
-Four benchmark rounds on two NVIDIA models found these. Each is fixed, and the last round passed 9/9 tasks on both models.
+Work with two NVIDIA models found these. Each is fixed.
 - **No runaway turns:** in one turn a model wrote 131,072 tokens of blank output inside a tool call (995 s), and the next request carried all of it (a 141K-token prompt) - the task looked "forgetful". The blank-stream check now also covers tool-call arguments. The repeat check looks at every big argument. A model that keeps writing long after its calls is stopped and its calls run. Blank runs are not sent back. The same five-file task went from 17 minutes to 36 s.
 - **Real paths, not guesses:** a plain chat now gets its working folder's file list in the prompt (it had none, and models invented `models/product.py` for `shop/models.py`). The rules say paths come from the list or a tool result, and to wait for results after calling.
 - **Never edit from memory:** the record given after a break said "do not read these files again", even when their content was no longer in the conversation. Models then edited from memory. Now a file is read again in that case, and the chat ledger says it is a record, not the files.
@@ -840,20 +895,13 @@ Four benchmark rounds on two NVIDIA models found these. Each is fixed, and the l
 - **Nemotron 3.5's own call format** (`argument key=… type=…`, brackets lost on the way) is parsed. Before, nothing ran and the task ended "ok" with that text as its answer.
 - **Rate limits that learn:** a 429 while paced lowers the provider's per-minute rate for 10 minutes, for when something else uses the same key. Two runs on one key had waited 1,171 s of backoff in one task.
 - **Git with no commit yet:** `git branch` prints nothing and `git checkout main` fails before the first commit. The app now says so, instead of leaving the model to run git branch/log 60 times.
-- **Benchmark:** nine tasks (new: web research with every cited page opened, code review, Mermaid flowchart, git). There are three separate scores and a split of where the time went (provider wait, generation, tools, waits after errors, app). An assessment line per model is added, along with charts and an interactive HTML report. `--merge` joins runs and `--rescore` scores a kept run again after a checker fix.
 
-## New in v0.20.0 (agent evaluation, task traces, clean document headings)
+## New in v0.20.0 (task traces, clean document headings)
 
-- **Agent Evaluation (`eval/README.md`, removed in v1.1.0):**
-  - Five tasks run the same way for every model: a web app, broken Python to fix, a change across five files, a Word + PDF report, and a connection drop mid-task.
-  - Each task is scored only from real output: files on disk, tests that run, a real browser clicking the page, the documents opened with their own readers, and the task's trace. What the model says is never counted.
-  - For the connection-drop task the runner really cuts the model's connection for 8 seconds, then checks that the task went on without writing finished files again.
-  - `python eval/run_eval.py --models "a:x,b:y"` runs in an isolated app next to yours (your data is only read) and writes `report.md`, `report.json` and the traces. A scripted solver model (`--models mock`) checks the harness itself in CI.
-  - First results (`eval/BENCHMARK.md`, removed in v1.1.0): `evren:auto` passes all five tasks, 31/31 checks. The runs also found the two app fixes below.
 - **Task traces:** every task writes `chat/<id>/.session/traces/<run>.jsonl`, with its model turns (wait, time, output tokens, speed) and steps in order (tool, arguments, time, error). It is written by the app, never by the model, and `GET /api/sessions/<id>/traces/<run>` returns it with its counts.
 - **Clean document headings:** a heading written without a space (`###Screens`, as weak models do) became a line of text with the `###` printed in the PDF. It is now a real heading in PDF, Word, PowerPoint and HTML; `#hashtags`, `#1` and code stay as they are. `<p>### Title</p>` inside HTML content becomes a heading too.
-- **Found by the first real evaluation:** `browser_key` takes the key from `key` or `ref` too. A weak model's `{"key": "F5", "keys": ""}` was refused three times in a row.
-- **Files go in the folder you named:** "in the `todo/` folder: index.html, style.css and app.js" means `todo/index.html`. A model that wrote them into the chat's root is told so at the end of the task and moves them (it happened twice in the evaluation).
+- **Browser keys:** `browser_key` takes the key from `key` or `ref` too. A weak model's `{"key": "F5", "keys": ""}` was refused three times in a row.
+- **Files go in the folder you named:** "in the `todo/` folder: index.html, style.css and app.js" means `todo/index.html`. A model that wrote them into the chat's root is told so at the end of the task and moves them.
 
 ## New in v0.19.0 (no lost work: safe parallel writes, undo, documented edge cases, CI)
 

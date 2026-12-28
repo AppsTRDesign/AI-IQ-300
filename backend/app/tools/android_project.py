@@ -172,6 +172,12 @@ def _older(have: str, than: str) -> bool:
     return n(have) < n(than)
 
 
+def _taken(root: Path) -> bool:
+    """Something of the user's is in the folder. The app's own .aiiq, .session and .tmp stand in every chat folder: a fresh one was
+    never "empty" and the starter refused it (2026-12-28)."""
+    return any(x.name not in (".aiiq", ".session", ".tmp") for x in root.iterdir())
+
+
 async def prepare(ctx, args, action):
     root = _path(ctx, args.get("project") or args.get("path") or ".")
     if action == "preflight":
@@ -180,7 +186,7 @@ async def prepare(ctx, args, action):
         report = await asyncio.to_thread(inspect_project, root)
         report["environment"] = await mobile.build_status()
         return ToolResult(bool(report["files"]), json.dumps(report, ensure_ascii=False), report)
-    if root.exists() and (not root.is_dir() or any(root.iterdir())):
+    if root.exists() and (not root.is_dir() or _taken(root)):
         return ToolResult(False, "Starter needs an empty folder. Preserve existing version locks and use action=preflight.")
     if sys.platform == "win32" and not str(root).isascii():
         return ToolResult(False, "Android Gradle Plugin rejects non-ASCII project paths on Windows. "
@@ -209,6 +215,6 @@ async def prepare(ctx, args, action):
         code, out = await mobile._run(st["gradle_path"], "--console=plain", "help", timeout=180, cwd=tmp)
         if code or "BUILD SUCCESSFUL" not in out:
             return ToolResult(False, "Gradle configuration failed. No sources published.\n" + out[-1800:])
-    if root.exists() and any(root.iterdir()):
+    if root.exists() and _taken(root):
         return ToolResult(False, "Destination changed during configuration")
     return await android_assets.publish(ctx, root, {k: v.encode() for k, v in (configs | sources).items()})

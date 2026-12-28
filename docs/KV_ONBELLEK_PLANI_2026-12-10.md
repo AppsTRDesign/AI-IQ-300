@@ -58,7 +58,7 @@ Mevcut durum iyi düşünülmüş: Sabit kısım önde, araç sırası korunuyor
 
 - [ ] **Sorun 1.5: Önbellek isabetinin görünmemesi.**
   `cached_tokens` / `fresh_tokens` turn kaydına zaten yazılıyor (streaming.py:442). Ancak hangi değişikliğin önbelleği bozduğu görünmüyor.
-  **Çözüm:** Trace'e her görevin ilk turunda "önbellek oranı" ve "önbellek neden kırıldı" bilgisi eklenir. Neden, sabit sistem mesajının hash'i ve geçmişin hash'i önceki görevle karşılaştırılarak bulunur. Eval'e "3 görevlik sohbet, 2. ve 3. görevde önbellek oranı ≥ %80" kabul testi eklenir.
+  **Çözüm:** Trace'e her görevin ilk turunda "önbellek oranı" ve "önbellek neden kırıldı" bilgisi eklenir. Neden, sabit sistem mesajının hash'i ve geçmişin hash'i önceki görevle karşılaştırılarak bulunur. "3 görevlik sohbet, 2. ve 3. görevde önbellek oranı ≥ %80" kabul testi eklenir.
 
 **Kabul ölçütü:** Aynı sohbette 2. ve sonraki görevlerin ilk turunda `fresh_tokens`, (b) bloğu + yeni mesaj kadar olmalı, yani tüm geçmiş kadar olmamalı. İlk token gecikmesi en az yarıya inmeli. Mağaza ve çeviri testlerinde puan düşmemeli.
 

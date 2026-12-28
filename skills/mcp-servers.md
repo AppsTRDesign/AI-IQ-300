@@ -1,5 +1,8 @@
 ---
 name: mcp-servers
+area: system
+short: find, connect and use MCP servers
+with: google=Gmail, Drive and Calendar are already built in
 title: Add MCP servers
 title_tr: MCP sunucusu ekleme
 title_en: Add MCP servers
@@ -40,8 +43,8 @@ MCP (Model Context Protocol) servers add tools. Connect one only when the built-
 | GitHub repo | clone it first: `run` argv `["git","clone","--depth","1","<url>","mcp/<name>"]`, install (`npm install && npm run build` or `pip install -e .`), then command `node` / `python` with the built entry file |
 | Remote server | url `https://...` (token in env as `Authorization=Bearer ...`) |
 Tokens the user gave go in the body as JSON (`{"GITHUB_PERSONAL_ACCESS_TOKEN": "..."}`); they are stored in the
-secret store, never in files. If the server does not start, mcp_add returns its error: run the same command once
-with `run` (timeout 30) to see the output, fix (missing token, Node/Python version, wrong entry file), call
+secret store, never in files. Before connecting an unknown one, or when it does not start: `mcp-servers/probe <command ...>` or `mcp-servers/probe https://...`
+starts it alone, lists its tools with what they weigh in every request, calls one (`--call tool '{...}'`) and shows its real error; fix (missing token, Node/Python version, wrong entry file), call
 mcp_add again with the same id.
 
 A hosted server that answers "needs sign-in" (OAuth: Krea, Poko, Notion, Linear...) cannot be signed in by you: tell
@@ -49,6 +52,11 @@ the user to click **Sign in** next to it in Settings > MCP (the service's own pa
 Commands run without a keyboard: never use an installer that asks questions (`npx skills add`, `npm init`); an
 installer or login command is not an MCP server.
 
-## 3. Use
+## 3. One of your own
+No server does it and the task needs it again and again: `mcp-servers/new_server <folder> --name x --tools "find:query,limit?|save:text"` writes a server
+that runs at once; write the bodies and the texts (when to use it, what comes back, errors that say what would work), try it with probe, then mcp_add.
+A thing needed once is a script, not a server.
+
+## 4. Use
 mcp_add returns the tool names; call them with `mcp` (server = the id). The server stays connected for later chats
 and is visible in Settings > MCP. Remove one with mcp_add remove=true.

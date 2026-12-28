@@ -115,6 +115,7 @@ class Agy(CliAgent):
         row["login"] = "" if row["signed_in"] else st.splitlines()[-1][:160] if st else ""
         row["models"] = agy_models(st) if row["signed_in"] else []
         if row["signed_in"]:
+            row.update(await self.account(path, run_short))
             row["usage"] = us[-1500:] if ucode == 0 else ""
 
     def sub_argv(self, path, prompt, cwd, write, model, effort, out_file, structured=False, bridge=None):
@@ -304,6 +305,25 @@ class Agy(CliAgent):
 
     def logout_argv(self, path):
         return [path, "logout"]
+
+    async def account(self, path, run_short):
+        """agy has no command that names the account; each start writes it into its log ("applyAuthResult: email=...")."""
+        home = Path.home() / ".gemini" / "antigravity-cli"
+
+        def read() -> str:
+            logs = sorted((home / "log").glob("cli-*.log"), key=lambda f: f.stat().st_mtime, reverse=True)[:6]
+            for f in [home / "cli.log", *logs]:
+                try:
+                    if hits := re.findall(r"applyAuthResult: email=([^,\s]+@[^,\s]+)", f.read_text(encoding="utf-8", errors="replace")[-400_000:]):
+                        return hits[-1]
+                except OSError:
+                    continue
+            return ""
+        try:
+            who = await asyncio.to_thread(read)
+        except OSError:
+            who = ""
+        return {"account": who, "tier": ""} if who else {}
 
     async def quota(self, run_short, find):
         """The Google plan's weekly use from `agy usage` ("Gemini Models<TAB>Weekly Limit Remaining<TAB>97%<TAB>...")."""

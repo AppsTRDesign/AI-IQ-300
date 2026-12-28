@@ -75,7 +75,7 @@ async def lifespan(app: FastAPI):
     if bool(_a) != bool(_b) and "cloudflare" in _s.get("providers", {}):
         save_settings({"providers": {"cloudflare": {"account_id": _a or _b}}, "media": {"cloudflare_account": _a or _b}})
     from . import skillpacks
-    _bg(asyncio.to_thread(skillpacks.place_all))  # installed packs stand in the skill folder
+    _bg(asyncio.to_thread(skillpacks.place_all))  # the guide of the video programs; skill packs of earlier versions go
     await asyncio.to_thread(_stop_orphans)
     from .llm import llamacpp as _llamacpp
     await asyncio.to_thread(_llamacpp.stop_orphan)  # a llama-server left by a hard exit gives its RAM back
@@ -158,16 +158,16 @@ async def lifespan(app: FastAPI):
     from . import remote
     if remote.conf().get("enabled"):  # remote control (phone) - off by default
         _bg(remote.start(app))
-    from . import duet
-    if duet.conf()["enabled"]:  # the Claude Duet connection - off by default
-        _bg(duet.start())
+    from . import aiiq_connect
+    if aiiq_connect.conf()["enabled"]:  # the Claude Duet connection - off by default
+        _bg(aiiq_connect.start())
     from . import background
     _bg(asyncio.to_thread(background.refresh))
     from . import leftovers
     _bg(leftovers.watch())  # folders of deleted chats that could not be removed yet are tried again
     yield
     await remote.stop()
-    await duet.stop()
+    await aiiq_connect.stop()
     net.cancel()
     sites.cancel()
     searx_local.stop()  # this app's WSL SearXNG ends with it (Docker's container is left to Docker)
@@ -441,7 +441,9 @@ class SessionIn(BaseModel):
 
 @app.get("/api/projects")
 def list_projects():
-    return db.query("SELECT * FROM projects ORDER BY pinned DESC, created DESC")
+    from . import office_team
+    ours = office_team.public()["project"]
+    return [{**p, "office": p["id"] == ours} for p in db.query("SELECT * FROM projects ORDER BY pinned DESC, created DESC")]
 
 
 @app.post("/api/projects")
@@ -1925,6 +1927,7 @@ class ChatIn(BaseModel):
     team_mode: bool = False  # Multi-agent mode (+ menu): the work is split over the chosen members
     team_members: list[str] = []  # pool model ids, "codex", "claude"
     team_people: list[str] = []  # the office's people by id (office_team.py): their names, jobs and ways of working go along
+    team_as: dict[str, str] = {}  # person -> another role in this chat only
     attachments: list[dict] = []
     images: list[str] = []
     ui_lang: str | None = None
@@ -1976,7 +1979,10 @@ async def chat(sid: str, body: ChatIn, request: Request):
     text = await asyncio.to_thread(_with_attachments, body.text, body.attachments, root, saved)
     if orchestrator.active_run(sid):  # another window sent a message while the attachments were copied
         return _guide(sid, body, text, root)
-    run = orchestrator.start_run(session, text, body.model_dump() | {"text": text, "display_text": body.text, "saved_attachments": saved})
+    from . import office_team
+    crew = await asyncio.to_thread(office_team.for_chat, body.team_people, body.team_as, body.model or "") if body.team_mode and body.team_people else {}
+    run = orchestrator.start_run(session, text, body.model_dump() | {"text": text, "display_text": body.text, "saved_attachments": saved,
+                                                                      **crew})
     return {"run_id": run.id, "cwd": str(root)}
 
 
@@ -2050,11 +2056,22 @@ def _save_attachment(source: Path, folder: Path) -> Path:
         return dest
 
 
+def _studio_note(path: str, x: dict) -> str:
+    at = "; ".join(str(v)[:300] for v in (x.get("about"), x.get("selected") and f"selected: {x['selected']}", x.get("time") and f"playhead at {x['time']} s") if v)
+    return (f"\n\n[Open in the user's Video Studio, beside this chat: {path}" + (f" ({at})" if at else "") + ". The studio plays the project file "
+            f'itself. For each change call edit_video {{"base": "{path}", <only the changes>, "render": "no"}}: it is saved in a moment and the user '
+            "sees it on the timeline at once, so work in small steps (first the scenes, then texts, then music). Render only when the user "
+            "asks for the finished file; the studio has a button for it too.]")
+
+
 def _with_attachments(text: str, attachments: list, root: Path, saved: list[str] | None = None) -> str:
     saved = [] if saved is None else saved
     seen: dict[str, str] = {}
     inline_left = 32000
-    shown = [str(a.get("path") or "") for a in attachments if a.get("kind") == "ref" and a.get("path")]
+    for a in attachments:  # sent from the Video Studio: what is open there, and that every saved change shows at once
+        if a.get("kind") == "ref" and isinstance(a.get("studio"), dict):
+            text += _studio_note(str(a.get("path") or ""), a["studio"])
+    shown = [str(a.get("path") or "") for a in attachments if a.get("kind") == "ref" and a.get("path") and not a.get("studio")]
     if shown:  # the file the user has open in the editor beside the chat (a path in the working folder, not copied)
         text += "\n\n[Open in the user's editor: " + ", ".join(shown) + "]"
     for a in attachments:  # inline small text attachments as context
@@ -2525,14 +2542,23 @@ async def video_media(sid: str, project_id: str | None = None):
 
 
 @app.get("/api/sessions/{sid}/video/project")
-async def video_project(sid: str, path: str = "", project_id: str | None = None):
-    """Opens a studio project: a .timeline.json, the project of a rendered video, or a new one around a video."""
+async def video_project(sid: str, path: str = "", project_id: str | None = None, fresh: bool = False):
+    """Opens a studio project: a .timeline.json, the project of a rendered video, or a new one around a video. Without a path the
+    one worked on last (an empty timeline over a chat's finished project looked like lost work, 2026-12-28); fresh: a new one."""
     import json as _json
 
     from .tools import video_edit
     root = _root(sid, project_id).resolve()
     data: dict = {"aspect": "16:9", "look": "none", "scenes": [], "clips": [], "output": "videos/studio.mp4"}
     proj = None
+    projects = await asyncio.to_thread(_studio_projects, root)
+    if fresh:
+        n = 1
+        while (root / data["output"]).exists() or video_edit.project_path(root / data["output"]).exists():
+            n += 1
+            data["output"] = f"videos/studio-{n}.mp4"
+    elif not path and projects:
+        path = projects[0]
     if path:
         p = _resolve(sid, path, project_id)
         cand = p if p.name.endswith(".timeline.json") else video_edit.project_path(p)
@@ -2559,12 +2585,77 @@ async def video_project(sid: str, path: str = "", project_id: str | None = None)
             data["output"] = (Path(rel).parent / f"{Path(rel).stem}_edit.mp4").as_posix()
     data.setdefault("scenes", [])
     data.setdefault("clips", [])
-    return {"timeline": data, "project": proj}
+    return {"timeline": data, "project": proj, "rev": _rev(root / proj) if proj else "", "projects": projects}
+
+
+def _studio_projects(root: Path) -> list[str]:
+    """The studio projects of a folder, the newest first."""
+    found = [x for d in (root, root / "videos", root / "media") if d.is_dir() for x in d.glob("*.timeline.json")]
+    return [x.relative_to(root).as_posix() for x in sorted(found, key=lambda x: x.stat().st_mtime, reverse=True)[:40]]
+
+
+def _rev(p: Path) -> str:
+    try:
+        return str(p.stat().st_mtime_ns)
+    except OSError:
+        return ""
+
+
+@app.get("/api/sessions/{sid}/video/live")
+async def video_live(sid: str, path: str = "", rev: str = "", since: float = 0, project_id: str | None = None):
+    """What a model changed while the studio is open: the project when its file is another than the studio knows (rev), and the
+    newest other project written since the studio opened."""
+    root = _root(sid, project_id).resolve()
+    p = _resolve(sid, path, project_id) if path else None
+
+    def newest() -> str:
+        found = [(x.stat().st_mtime, x) for d in {root, root / "videos", *([p.parent] if p else [])} if d.is_dir()
+                 for x in d.glob("*.timeline.json") if x != p]
+        at, x = max(found, default=(0, None))
+        if not x or at <= since:
+            return ""
+
+        def shown(f: Path):  # what is on it, without the name of its video
+            d = json.loads(f.read_text(encoding="utf-8"))
+            return {k: d.get(k) for k in ("scenes", "clips")}
+        try:  # the open project rendered under another name is no new project (2026-12-28)
+            if p and p.is_file() and shown(p) == shown(x):
+                return ""
+        except (OSError, ValueError, AttributeError):
+            pass
+        return x.relative_to(root).as_posix()
+    out: dict = {"rev": _rev(p) if p else "", "other": await asyncio.to_thread(newest) if since else "", "now": time.time()}
+    if p and out["rev"] and out["rev"] != rev:
+        out.update(await video_project(sid, path, project_id))
+    return out
+
+
+@app.post("/api/sessions/{sid}/video/adopt")
+def video_adopt(sid: str):
+    """The studio was opened before its chat existed (folder chat/_new) and the first message made the chat: its files go along."""
+    session = _session(sid)
+    old, root = workspace.session_root(None), workspace.session_root(session)
+    if session.get("project_id") or not old.is_dir():
+        return {"moved": 0}
+    moved = 0
+    for f in [x for x in old.rglob("*") if x.is_file()]:
+        to = root / f.relative_to(old)
+        if not to.exists():
+            to.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(f), str(to))
+            moved += 1
+    for d in sorted((x for x in old.rglob("*") if x.is_dir()), reverse=True):
+        try:
+            d.rmdir()  # only an empty one goes
+        except OSError:
+            pass
+    return {"moved": moved}
 
 
 class StudioIn(BaseModel):
     timeline: dict
     project_id: str | None = None
+    rev: str | None = None  # the file's state the change was made on; another one on the disk: nothing is written over it
 
 
 def _studio_target(sid: str, tl: dict, project_id: str | None) -> Path:
@@ -2580,8 +2671,12 @@ async def video_project_save(sid: str, body: StudioIn):
     from .tools import video_edit
     root = _root(sid, body.project_id).resolve()
     target = _studio_target(sid, body.timeline, body.project_id)
+    there = video_edit.project_path(target)
+    if body.rev and (now := _rev(there)) and now != body.rev:  # a model saved meanwhile: the studio joins the two
+        rel = there.relative_to(root).as_posix()
+        return {"conflict": True, **await video_project(sid, rel, body.project_id)}
     p = video_edit.save_project(body.timeline, root, target)
-    return {"project": p.relative_to(root).as_posix() if p else None}
+    return {"project": p.relative_to(root).as_posix() if p else None, "rev": _rev(p) if p else ""}
 
 
 @app.post("/api/sessions/{sid}/video/render")
@@ -2608,37 +2703,6 @@ async def video_render(sid: str, body: StudioIn):
             "voice_swaps": res.get("voice_swaps") or [], "ms": int((time.monotonic() - t0) * 1000)}
 
 
-STUDIO_AI = """You are the live editor inside a video studio. You get the video's project (JSON), the media files the
-user has and a request. Reply with ONE JSON object and nothing else:
-{"message": "<one short sentence in LANG saying what you changed>", "patch": {...}}
-The patch changes ONLY what was asked; everything else stays. Patch format:
-- "scenes": {"2": {"caption": "new text"}}  (use each scene's "#" number from the project; null removes a field or
-  a scene)
-- scene text fields: title, subtitle, caption, lower_third, text. A plain string uses the house style; an object
-  places and styles it: {"text", "x": "6%", "y": "74%" (top-left in % of the frame, or "center"), "size_pct": 2-30
-  (% of the short side), "color": "#ffffff", "box": "#C0392B@0.9" or null, "outline": "black", "bold": true,
-  "font": "sans|serif|display|mono|script|condensed", "align": "center", "animation": "fade|slide_up|slide_left|pop|none"}
-  To restyle only, send just the style fields: {"caption": {"color": "#ffd34d"}} keeps the text.
-- other scene fields: dur, motion (zoom_in|zoom_out|pan_left|pan_right|pan_up|pan_down|none|auto), transition (fade,
-  dissolve, slideleft, slideright, slideup, circleopen, wipeleft, smoothleft, zoomin, radial, fadeblack, cut, auto),
-  fit (cover|blur|contain), say (a voice-over line), effects [..], animate (true: the photo really moves, AI, slow)
-- "clips": {"1": {...}} change a layer by its "#" number (text styles only on a "type": "text" clip); "add_clips": [{"type": "text", "text", "start", "dur", ...style fields},
-  {"type": "image", "src": "<a media path>", "start", "dur", "x", "y", "scale": 0.05-1, "opacity"}]; "remove_clips": [n]
-- "logo": {"src": "<image path>", "position": "top_right|top_left|bottom_right|bottom_left", "size": 0.15}
-- "add_scenes": [{"src": "<media path>", "dur": 4}], "remove_scenes": [n]
-- whole video: "aspect" (16:9|9:16|1:1|4:5), "look" (none|warm|cinematic|vivid|bw|vintage|cool), "music"
-  (generated original music: "corporate"|"upbeat"|"lofi"|"cinematic"|"acoustic"|"electronic"|"ambient"|"calm", or an
-  <audio path>, or null; or {"src", "volume", "in", "start", "seed"}), "effects" (grain, old_film, vhs,
-  glitch, shake, letterbox, glow, light_leak, sepia, bw, dreamy, vignette, sharpen, flash_in), "transition",
-  "voice" ({"voice": "" (the user's default) | VOICE_IDS, "gender": female|male, "rate": 1, "pitch": 0,
-  "emotion": 0.5, "mood": ""|happy|excited|calm|sad|angry|surprised|whisper|curious|mysterious|sarcastic|fearful|
-  tender|serious, "studio": "video"}; inline cues like [laughs] [whispers] in the text are acted out where the voice
-  can), "subtitles" (true: the voice-over's sentences burned in with real timings),
-  "animate" (true: every photo really moves)
-Use only media paths from the list. If the request needs pictures or clips that are not in the list (find, download,
-generate), or information from the web, reply {"need_agent": true, "message": "<short sentence in LANG>"} instead."""
-
-
 def _first_json(text: str) -> dict:
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", (text or "").strip())
     start = text.find("{")
@@ -2662,59 +2726,6 @@ def _first_json(text: str) -> dict:
             if depth == 0:
                 return json.loads(text[start:i + 1])
     raise ValueError("unfinished JSON in the answer")
-
-
-class StudioAIIn(BaseModel):
-    timeline: dict
-    request: str
-    model: str
-    project_id: str | None = None
-    lang: str | None = None
-
-
-@app.post("/api/sessions/{sid}/video/ai")
-async def video_ai(sid: str, body: StudioAIIn):
-    """Live AI edit in the studio: the model answers with a patch, applied at once (no render). Requests that need
-    new media or the web come back as need_agent, and the studio hands them to the chat agent."""
-    from .tools import video_edit
-    if not body.request.strip():
-        raise fail(400, "empty", "Say what to change")
-    media = (await video_media(sid, body.project_id)).get("media", [])[:80]
-    lang = (body.lang or ui_lang() or "tr").lower()
-    from .agents.checks import LANG_NAMES
-    lang_name = LANG_NAMES.get(lang, lang)
-    tl = video_edit.numbered_view({k: v for k, v in body.timeline.items() if k != "output"})
-    user = json.dumps({"project": tl, "media": [{"path": m["path"], "kind": m["kind"], "seconds": m["duration"]}
-                                                for m in media], "request": body.request.strip()}, ensure_ascii=False)
-    from .tools.speech import voice_examples
-    system = STUDIO_AI.replace("LANG", lang_name).replace("VOICE_IDS", await voice_examples(lang) or '"<voice id>"')
-    messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
-    t0 = time.monotonic()
-    for attempt in range(2):  # one retry: a bad answer goes back to the model with the error
-        try:
-            reply = await asyncio.wait_for(router.complete(body.model, messages, {"temperature": 0.2}), 150)
-        except Exception as e:  # noqa: BLE001  the model is busy / out of quota / offline
-            raise fail(502, "studio_ai", f"{type(e).__name__}: {str(e)[:300]}") from None
-        try:
-            data = _first_json(reply)
-            if data.get("need_agent"):
-                return {"need_agent": True, "message": str(data.get("message") or ""),
-                        "ms": int((time.monotonic() - t0) * 1000)}
-            patch = data.get("patch") if isinstance(data.get("patch"), dict) else \
-                {k: v for k, v in data.items() if k != "message"}
-            new = video_edit.merge_patch(body.timeline, patch)
-            if new.get("logo") or new.get("watermark"):
-                new = video_edit.normalize(new, _root(sid, body.project_id).resolve())
-            break
-        except (ValueError, video_edit.TimelineError) as e:
-            if attempt:
-                code = "timeline" if isinstance(e, video_edit.TimelineError) else "studio_ai_format"
-                raise fail(400 if code == "timeline" else 502, code, f"{e}: {reply[:300]}") from None
-            messages += [{"role": "assistant", "content": reply[:4000]},
-                         {"role": "user", "content": f"That patch failed: {e}. Use the \"#\" numbers shown in the "
-                                                     "project. Reply with the corrected JSON object only."}]
-    return {"timeline": new, "patch": patch, "message": str(data.get("message") or ""),
-            "ignored": video_edit.ignored_keys(new), "ms": int((time.monotonic() - t0) * 1000)}
 
 
 @app.get("/api/video/music")
@@ -2758,6 +2769,142 @@ async def video_engines():
     async with httpx.AsyncClient(timeout=10) as c:
         rows = await asyncio.gather(*(state(c, s, k) for s, k in animate.SPACES))
     return {"engines": [r for r in rows if r], "token": bool(get_secret("huggingface_api_key"))}
+
+
+# ---------- the video programs in the studio (HyperFrames, Remotion, OpenMontage: backend/app/video_studio.py)
+def _program_fail(e: Exception):
+    return fail(502, "video_program", str(e)[-700:])
+
+
+@app.get("/api/video/programs")
+async def video_programs():
+    from . import video_studio
+    return video_studio.programs()
+
+
+@app.get("/api/video/programs/{pid}")
+async def video_program(pid: str, q: str = "", name: str = ""):
+    """What a program offers: hyperframes parts (q) or one part (name), remotion projects or one's compositions, openmontage tools."""
+    from . import video_studio as vs
+    if not vs.programs().get(pid, {}).get("installed"):
+        raise fail(404, "video_program", f"{pid} is not installed")
+    try:
+        if pid == "ready":  # the app's own templates and moving parts, there without any program
+            whole, parts = await asyncio.gather(vs.data("templates", "list"), vs.data("motion", "list"))
+            return {**whole, "parts": parts["parts"]}
+        if pid == "hyperframes":
+            if name:
+                return await vs.data("hf", "part", name)
+            rows = await vs.data("hf", "parts", *[w for w in q.split()[:6] if not w.startswith("-")])
+            own = {p.stem for p in (FRONTEND_DIST / "video-parts" / "hf").glob("*.webp")}
+            return {"total": len(rows), "items": [{**r, "own": r["name"] in own} for r in rows]}
+        if pid == "remotion":
+            return {"items": await vs.data("rm", "list", *([name] if re.fullmatch(r"[A-Za-z0-9][\w-]{0,60}", name) else []))}
+        return {"items": await vs.data("om", "tools", timeout=400), "pipelines": await vs.data("om", "pipelines")}
+    except (vs.ProgramError, ValueError, OSError) as e:
+        raise _program_fail(e) from None
+
+
+class ProgramIn(BaseModel):
+    name: str
+    comp: str = "Main"
+    values: dict = {}
+    texts: dict = {}
+    files: dict = {}
+    seconds: float = 0
+    size: str = ""
+    project_id: str | None = None
+
+
+@app.post("/api/sessions/{sid}/video/programs/{pid}")
+async def video_program_make(sid: str, pid: str, body: ProgramIn):
+    """Makes a part, a composition or a tool's result as a file of the working folder, ready to be a clip or a scene."""
+    from . import video_studio as vs
+    if not vs.programs().get(pid, {}).get("installed"):
+        raise fail(404, "video_program", f"{pid} is not installed")
+    if not re.fullmatch(r"[A-Za-z0-9][\w-]{0,80}", body.name) or not re.fullmatch(r"[A-Za-z0-9][\w-]{0,80}", body.comp):
+        raise fail(400, "video_program", "bad name")
+    root, t0 = _root(sid, body.project_id).resolve(), time.monotonic()
+    try:
+        if pid == "ready" and body.comp == "template":
+            return {"files": [], **await vs.template(root, body.name, body.values), "ms": int((time.monotonic() - t0) * 1000)}
+        if pid == "ready":
+            res = {"files": [(await vs.moving(root, body.name, body.values, body.comp == "solid")).relative_to(root).as_posix()]}
+        elif pid == "hyperframes":
+            res = {"files": [(await vs.part(root, body.name, body.values, body.texts, body.seconds, body.size, body.files)).relative_to(root).as_posix()]}
+        elif pid == "remotion":
+            res = {"files": [(await vs.composition(root, body.name, body.comp, body.values)).relative_to(root).as_posix()]}
+        else:
+            res = await vs.tool(root, body.name, body.values)
+    except (vs.ProgramError, ValueError, OSError) as e:
+        raise _program_fail(e) from None
+    info = await _probe_cached(root / res["files"][0]) if res["files"] else {}
+    return {**res, "duration": round(info.get("duration") or 0, 2), "ms": int((time.monotonic() - t0) * 1000)}
+
+
+# ---------- sound effects: drawn here, made by ElevenLabs, or free recordings (tools/sound.py, tools/sfx.py) ----------
+@app.get("/api/sounds")
+def sounds_list():
+    from .tools import sfx, sound
+    from .voice import voicefx
+    return {"sounds": [{"id": k, "group": g, "seconds": s, "endless": e} for k, (g, s, e, _) in sfx.SOUNDS.items()], "elevenlabs": sound.eleven_ready(), "effects": list(voicefx.FX)}
+
+
+@app.get("/api/sounds/search")
+async def sounds_search(q: str):
+    from .tools import sound
+    try:
+        return {"items": await sound.search(q)}
+    except sound.SoundError as e:
+        raise fail(502, "music_library", str(e)) from None
+
+
+@app.get("/api/sounds/{name}.wav")
+def sounds_play(name: str):
+    import io
+    import wave
+
+    import numpy as np
+
+    from .tools import sfx
+    if name not in sfx.SOUNDS:
+        raise fail(404, "not_found", name)
+    b = io.BytesIO()
+    with wave.open(b, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(sfx.SR)
+        w.writeframes((sfx.make(name) * 32767).astype(np.int16).tobytes())
+    return Response(b.getvalue(), media_type="audio/wav", headers={"Cache-Control": "max-age=86400"})
+
+
+class SoundIn(BaseModel):
+    name: str = ""  # a built-in one
+    prompt: str = ""  # ElevenLabs
+    row: dict | None = None  # one of the search's rows
+    seconds: float = 0
+    project_id: str | None = None
+
+
+@app.post("/api/sessions/{sid}/sounds")
+async def sounds_make(sid: str, body: SoundIn):
+    from .tools import sound
+    root = _root(sid, body.project_id).resolve()
+    base = sound._name(body.name or body.prompt or str((body.row or {}).get("title") or ""))
+    n, ext = 1, ".wav" if body.name else ".mp3"
+    while (target := root / "sounds" / f"{base}{'' if n == 1 else f'-{n}'}{ext}").exists():
+        n += 1
+    try:
+        if body.name:
+            await sound.built_in(body.name, target, min(300, max(0, body.seconds)))
+        elif body.row and str(body.row.get("url") or "").startswith("https://"):
+            await sound.recording({k: str(body.row.get(k) or "") for k in ("url", "title", "creator", "license", "source")}, target)
+        else:
+            await sound.eleven(body.prompt, target, body.seconds)
+    except Exception as e:  # noqa: BLE001 - told to the user as it is
+        raise fail(502, "music_download", str(e)[:300]) from None
+    info = await _probe_cached(target)
+    return {"path": target.relative_to(root).as_posix(), "duration": round(info.get("duration") or 0, 2)}
 
 
 # ---------- royalty-free music library (Openverse: Jamendo, Freesound, Wikimedia; commercial-use licences) ----------
@@ -2837,6 +2984,8 @@ class VoiceClipIn(BaseModel):
     project_id: str | None = None
     mood: str | None = None  # voice/emotion.py: happy, sad, whisper ... ("" none, null = Settings > Voices)
     emotion: float | None = None
+    effect: str = ""  # voice/voicefx.py: telephone, robot ...
+    effect_amount: float = .6
 
 
 @app.post("/api/sessions/{sid}/video/voice")
@@ -2861,14 +3010,15 @@ async def video_voice(sid: str, body: VoiceClipIn):
         voice = (await chain_for(body.voice, lang))[0]
     except engines.VoiceError as e:
         raise fail(502, "tts_failed", str(e)[:300]) from None
-    h = hashlib.sha1(f"{voice}|{lang}|{tone}|{body.text}".encode()).hexdigest()[:10]
+    h = hashlib.sha1(f"{voice}|{lang}|{tone}|{body.text}{f'|{body.effect}|{body.effect_amount}' if body.effect else ''}".encode()).hexdigest()[:10]
     swaps = [{"from": body.voice, "to": voice, "why": "off"}] if body.voice and voice != body.voice.removeprefix("edge:") else []
     target = _resolve(sid, f"media/voice/voice-{h}.mp3", body.project_id)
     if not target.is_file():
         target.parent.mkdir(parents=True, exist_ok=True)
         try:
             res = await speech.text_to_speech(body.text.strip(), target, lang, body.voice, "", tone["rate"],
-                                              mood=tone.get("mood") or "", emotion=tone.get("emotion"))
+                                              mood=tone.get("mood") or "", emotion=tone.get("emotion"),
+                                              effect=body.effect, effect_amount=body.effect_amount)
         except Exception as e:  # noqa: BLE001
             raise fail(502, "tts_failed", str(e)[:300]) from None
         swaps = res["swaps"]
@@ -3287,6 +3437,115 @@ async def maps_test(provider: str, body: EngineTestIn):
     return {"ok": ok, "count": len(res["results"]), "ms": int((time.monotonic() - t0) * 1000), "provider": res["provider"],
             "results": [{"title": r.get("name", ""), "url": r.get("maps_url") or r.get("url") or ""} for r in res["results"][:5]],
             **({} if ok else {"error": "; ".join(res["notes"]) or "no results"})}
+
+
+# ---------- the local image engine's models (backend/app/image_models.py)
+class ImageModelIn(BaseModel):
+    repo: str = ""
+    file: str = ""
+
+
+class ImageTuneIn(BaseModel):
+    steps: int | None = None
+    cfg: float | None = None
+    px: int | None = None
+    reset: bool = False
+
+
+class ImageTestIn(BaseModel):
+    prompt: str
+    model: str = ""
+    width: int = 1024
+    height: int = 1024
+    seed: int | None = None
+
+
+def _image_fail(e: Exception):
+    return fail(400, "image_local", str(e)[:400] or type(e).__name__)
+
+
+@app.get("/api/image/local")
+async def image_local():
+    from . import image_models
+    return await asyncio.to_thread(image_models.view)
+
+
+@app.get("/api/image/local/search")
+async def image_local_search(q: str = ""):
+    import httpx
+
+    from . import image_models
+    try:
+        return {"items": await image_models.search(q)}
+    except (image_models.ModelError, httpx.HTTPError, ValueError) as e:
+        raise _image_fail(e) from None
+
+
+@app.post("/api/image/local/install")
+async def image_local_install(body: ImageModelIn):
+    from . import image_models
+    try:
+        return image_models.start(body.repo, body.file)
+    except image_models.ModelError as e:
+        raise _image_fail(e) from None
+
+
+@app.post("/api/image/local/folder")
+def image_local_folder(request: Request):
+    from . import environment, image_models
+    _local_only(request, "reveal_local_only", "The file manager opens on the computer the app runs on, not here")
+    try:
+        environment.reveal(image_models.SD_HOME)
+    except (OSError, RuntimeError) as e:
+        raise _image_fail(e) from None
+    return {"ok": True}
+
+
+@app.post("/api/image/local/stop")
+async def image_local_stop():
+    from . import image_models
+    image_models.stop()
+    return {"ok": True}
+
+
+@app.put("/api/image/local/models/{mid}")
+async def image_local_tune(mid: str, body: ImageTuneIn):
+    from . import image_models
+    try:
+        image_models.tune(mid, body.model_dump())
+    except image_models.ModelError as e:
+        raise _image_fail(e) from None
+    return {"ok": True}
+
+
+@app.delete("/api/image/local/models/{mid}")
+async def image_local_remove(mid: str):
+    from . import image_models
+    try:
+        await asyncio.to_thread(image_models.remove, mid)
+    except (image_models.ModelError, OSError) as e:
+        raise _image_fail(e) from None
+    return {"ok": True}
+
+
+@app.post("/api/image/local/test")
+async def image_local_test(body: ImageTestIn):
+    from . import image_models
+    if not body.prompt.strip():
+        raise fail(400, "image_local", "no prompt")
+    try:
+        return await image_models.test(body.prompt.strip(), max(256, min(2048, body.width)), max(256, min(2048, body.height)), body.seed, body.model)
+    except (image_models.ModelError, OSError) as e:
+        raise _image_fail(e) from None
+
+
+@app.get("/api/image/local/tests/{name}")
+async def image_local_picture(name: str):
+    from . import image_models
+    p = image_models.TESTS / name
+    if not re.fullmatch(r"\d{10,16}\.png", name) or not p.is_file():
+        raise fail(404, "image_local", "no such picture")
+    return FileResponse(p, media_type="image/png")
 
 
 @app.post("/api/media/test/{service}")
@@ -4683,8 +4942,8 @@ async def mcp_probe(body: McpProbeIn):
 
 
 def _mcp_view() -> dict:
-    from . import connections, mcp_client
-    st = mcp_client.status()
+    from . import connections, mcp_client, mcp_extras
+    st, lang = mcp_client.status(), str(load_settings().get("language") or "en")
     google_closed = connections.google_mcp_blocked()  # Google answers its own MCP servers only for accepted projects
     out = {}
     for sid, cfg in (load_settings().get("mcp_servers") or {}).items():
@@ -4700,6 +4959,7 @@ def _mcp_view() -> dict:
                     "env_keys": sorted(sec.get("env") or {}), "header_keys": sorted(sec.get("headers") or {}),
                     **({"google_closed": True} if google_closed and cfg.get("managed") == "google" else {}),
                     **st.get(sid, {"running": False, "error": None, "tools": []})}
+        out[sid]["about"] = mcp_extras.about(sid, cfg, out[sid].get("tools") or [], lang)
     return out
 
 
@@ -4806,11 +5066,11 @@ async def mcp_endpoint(request: Request):
 
 
 class _CardPage(Response):
-    """What a card links to, for the programs on this computer: the pages the internet address has (duet.page)."""
+    """What a card links to, for the programs on this computer: the pages the internet address has (aiiq_connect.page)."""
     async def __call__(self, scope, receive, send):
-        from . import duet
-        answer = duet.answering(send)
-        if scope.get("aiiq_remote") or not await duet.page(scope, send, answer, self.base, True):
+        from . import aiiq_connect
+        answer = aiiq_connect.answering(send)
+        if scope.get("aiiq_remote") or not await aiiq_connect.page(scope, send, answer, self.base, True):
             await answer(404)
 
 
@@ -4842,7 +5102,7 @@ def _mcp_paths() -> tuple[str, str]:
 
 
 def _mcp_server_info(request: Request) -> dict:
-    from . import duet, mcp_clients, mcp_live, mcp_server
+    from . import aiiq_connect, mcp_clients, mcp_live, mcp_server
     from .tools.registry import TOOLS
     c = mcp_server.cfg()
     local = not request.scope.get("aiiq_remote")
@@ -4860,7 +5120,7 @@ def _mcp_server_info(request: Request) -> dict:
             "active": len(mcp_server.tool_names()), "running": mcp_live.running(), "turned": dict(mcp_server.turned) if local else {}, "log": list(mcp_server.LOG)[:40],
             "sessions": mcp_server.clients_seen(),
             # the other way in has its own switch: with the server "off" the internet address may still be open
-            "internet": {"enabled": duet.conf()["enabled"], "state": duet.S.state},
+            "internet": {"enabled": aiiq_connect.conf()["enabled"], "state": aiiq_connect.S.state},
             "clients": mcp_clients.status(url, tok) if local else []}
 
 
@@ -5156,9 +5416,21 @@ async def _conn(coro):
 
 
 @app.get("/api/connections")
-def connections_status():
-    from . import connections
-    return connections.status()
+async def connections_status():
+    from . import connections, social
+    return {**await asyncio.to_thread(connections.status), "social": await social.refresh()}
+
+
+@app.delete("/api/connections/social/{sid}")
+async def connections_social_off(sid: str):
+    from . import social
+    from .tools.browser import BrowserError
+    if sid not in social.SITES:
+        raise fail(404, "err_not_found")
+    try:
+        return await social.disconnect(sid)
+    except BrowserError as e:
+        raise fail(400, "err_browser", str(e)) from None
 
 
 @app.post("/api/connections/github")
@@ -5502,16 +5774,8 @@ def agents():
 
 @app.get("/api/skills")
 def skills(packs: bool = False):
-    """packs: the installed skill packs too, as the / list of the message box shows them (/seo)."""
-    rows = catalog.public(catalog.skills(), "skills")
-    if packs:
-        from . import skillpacks
-        from .agents.checks import ui_text
-        rows += [{"name": p, "title": skillpacks.PACKS[p]["name"], "description": skillpacks.PACKS[p]["what"], "pack": len(skillpacks.parts(p)),
-                  **{f"description_{f.stem}": ui_text(f.stem, f"mod_pack_{p}_d") for f in sorted(LANG_DIR.glob("*.json"))}} for p in skillpacks.installed()
-                 if p not in catalog.skills() and not skillpacks.is_video(p)]
-        rows = [{**r, "pack": len(skillpacks.parts(r["name"]))} if r.get("pack") else r for r in rows]
-    return rows
+    """packs: asked for by pages opened before the skill packs went (v1.7.8); the answer is the same."""
+    return catalog.public(catalog.skills(), "skills")
 
 
 @app.get("/api/catalog/{kind}/{name}")
@@ -6135,8 +6399,8 @@ async def remote_cloudflared(request: Request):
     return remote.status()
 
 
-# ---------- Claude Duet: the app's tools as a custom connector on the user's Claude account (duet.py) ----------
-class DuetIn(BaseModel):
+# ---------- Claude Duet: the app's tools as a custom connector on the user's Claude account (aiiq_connect.py) ----------
+class ConnectIn(BaseModel):
     enabled: bool | None = None
     access: str | None = None
     domain: str | None = None
@@ -6145,41 +6409,41 @@ class DuetIn(BaseModel):
 
 @app.get("/api/duet")
 def duet_status(request: Request):
-    from . import duet
+    from . import aiiq_connect
     _local_only(request)
-    return duet.status()
+    return aiiq_connect.status()
 
 
 @app.put("/api/duet")
-async def duet_update(body: DuetIn, request: Request):
-    from . import duet
+async def duet_update(body: ConnectIn, request: Request):
+    from . import aiiq_connect
     _local_only(request)
     try:
-        await duet.update(body.enabled, body.access, body.domain, body.authtoken)
+        await aiiq_connect.update(body.enabled, body.access, body.domain, body.authtoken)
     except ValueError as e:
         raise fail(400, str(e), "This value was not accepted") from None
-    return duet.status()
+    return aiiq_connect.status()
 
 
 @app.post("/api/duet/{what}")
 async def duet_action(what: str, request: Request):
-    from . import duet
+    from . import aiiq_connect
     _local_only(request)
     if what == "ngrok":
-        ok, out = await duet.install()
+        ok, out = await aiiq_connect.install()
         if not ok:
             raise fail(500, "ngrok_install_failed", out)
-        if duet.conf()["enabled"]:
-            await duet.start()
+        if aiiq_connect.conf()["enabled"]:
+            await aiiq_connect.start()
     elif what == "key":
-        await duet.renew_key()
-    elif what == "restart" and duet.conf()["enabled"]:
-        await duet.start()
+        await aiiq_connect.renew_key()
+    elif what == "restart" and aiiq_connect.conf()["enabled"]:
+        await aiiq_connect.start()
     elif what == "copied":
-        duet.address_taken()
+        aiiq_connect.address_taken()
     else:
         raise fail(404, "not_found", "Unknown action")
-    return duet.status()
+    return aiiq_connect.status()
 
 
 class PairIn(BaseModel):

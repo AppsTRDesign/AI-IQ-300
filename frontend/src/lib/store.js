@@ -107,6 +107,9 @@ function mergeSettings(base, patch) {
 let making = null; // the chat that is being created for a first message or file
 const quotesOf = new Map(); // chat id ('' = the new one) -> its quotes
 
+let studioRef = null; // the open Video Studio: saves its project and tells what is on it
+export const setStudioRef = (f) => { studioRef = f; };
+
 export const useStore = create((set, get) => ({
   view: "chat",
   sidebarOpen: false,
@@ -325,7 +328,9 @@ export const useStore = create((set, get) => ({
     api.get("/api/external-agents/list").then((l) => Array.isArray(l) && l.length && set({ cliAgents: l })).catch(() => {});
     get().loadCatalog();
     get().syncProcesses();
-    if (projects[0]) set({ projectId: projects[0].id });
+    // The office's own folder is never where a chat starts by itself: a new chat landed among the office's files (2026-12-28)
+    const mine = projects.find((p) => !p.office);
+    if (projects.length) set(mine ? { projectId: mine.id } : { projectId: projects[0].id, scope: "computer" });
     // "Open in new window": ?session=<id> opens that chat in this window.
     // A reload (an update replaced the build, F5) returns to the chat this tab had open, with its open viewer.
     let tab = {};
@@ -452,7 +457,7 @@ export const useStore = create((set, get) => ({
     if (r?.error) get().notify(t("provider_models_error", { name: r.name }), "error", r.error);
     else if (r) get().notify(t("provider_models_found", { name: r.name, n: r.models.length }), "ok");
   },
-  loadMcpTools: () => api.get("/api/mcp").then((all) => set({ mcpIds: Object.keys(all || {}), mcpOn: Object.keys(all || {}).filter((k) => all[k].enabled !== false && !all[k].broken), mcpTools: Object.entries(all || {}).filter(([, s]) => s.running)
+  loadMcpTools: () => api.get("/api/mcp").then((all) => set({ mcpIds: Object.keys(all || {}), mcpAbout: Object.fromEntries(Object.entries(all || {}).map(([k, x]) => [k, { name: x.name || k, about: x.about || "" }])), mcpOn: Object.keys(all || {}).filter((k) => all[k].enabled !== false && !all[k].broken), mcpTools: Object.entries(all || {}).filter(([, s]) => s.running)
     .flatMap(([sid, s]) => (s.tools || []).map((tl) => ({ name: `${sid}/${tl.name}`, description: tl.description || "", schema: tl.input_schema || {} }))) }))
     .catch(() => {}),
   loadCatalog: () => Promise.all([api.get("/api/skills?packs=1"), api.get("/api/agents")])
@@ -837,6 +842,7 @@ export const useStore = create((set, get) => ({
     const [what, id] = hash.split("=");
     if (!what) return false;
     if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+    set({ studio: null });
     if (what === "workflows") { // "#workflows=<automation>.<run>[.file]": that run, with .file its document too
       const [wid, rid, file] = (id || "").split(".");
       set({ view: "workflows", sidebarOpen: false, dialog: null, wfOpen: wid ? { wid, rid: rid || "", file: file === "file" } : null });
@@ -954,7 +960,8 @@ export const useStore = create((set, get) => ({
     const images = attachments.filter((a) => a.kind === "image" && a.b64).map((a) => a.b64);
     if (images.length && get().modelCaps()?.vision === false) get().notify(get().t("no_vision_warning"), "warn");
     const meta = attachments.map(({ b64, ...a }) => a);
-    if (opts.openFile) meta.push({ kind: "ref", name: opts.openFile.split("/").pop(), path: opts.openFile }); // the file open in the editor (1341)
+    if (get().studio && studioRef) meta.push(await studioRef()); // what is open in the Video Studio, saved first
+    if (opts.openFile && !get().studio) meta.push({ kind: "ref", name: opts.openFile.split("/").pop(), path: opts.openFile }); // the file open in the editor (1341)
     // The chat is working: the message goes to the running task. It waits in the queue above the message box until the
     // model reads it, then it takes its place between the steps (see Timeline in ChatView).
     const busy = !!get().runs[sid] && get().runs[sid].status !== "error";
@@ -966,7 +973,7 @@ export const useStore = create((set, get) => ({
     try {
       const { run_id, steered } = await api.post(`/api/sessions/${sid}/chat`, {
         text, model: get().currentModel(), permission_mode: settings?.permission_mode,
-        resume: !!opts.resume, plan_mode: !!opts.planMode, goal_mode: !!opts.goalMode, factory_mode: opts.factoryMode || "", team_mode: !!opts.teamMode, team_members: opts.teamMode?.members || [], images, attachments: meta, ui_lang: get().prefs.lang,
+        resume: !!opts.resume, plan_mode: !!opts.planMode, goal_mode: !!opts.goalMode, factory_mode: opts.factoryMode || "", team_mode: !!opts.teamMode, team_members: opts.teamMode?.members || [], team_people: opts.teamMode?.people || [], team_as: opts.teamMode?.as || {}, images, attachments: meta, ui_lang: get().prefs.lang,
         chips: opts.chips || [], budget_add: opts.budgetAdd || 0, voice: !!opts.voice,
       });
       if (steered) return;
@@ -1069,7 +1076,9 @@ export const useStore = create((set, get) => ({
   openSqlite: (path) => set({ dialog: { type: "sqlite", path } }),
   playMedia: (path) => set({ dialog: { type: "media", path, kind: isVideo(path) ? "video" : "audio" } }),
   // Video Studio: a video, its <name>.timeline.json, or "" for a new project
-  openStudio: (path = "") => set({ dialog: { type: "studio", path } }),
+  // It stands beside the dialogs, not among them: a picture opened from its chat closed the studio
+  studio: null,
+  openStudio: (path = "") => set({ studio: { path }, dialog: null }),
   viewImages: (paths, index = 0) => set({ dialog: { type: "images", paths, index } }),
   // { path } in the working folder or { url }. A URL copied out of the task's notes can carry their ⟦ ⟧ brackets or a
   // trailing period ("http://127.0.0.1:4180⟧" left the pane blank, 2026-12-16): cut at the first such character.
@@ -1077,12 +1086,13 @@ export const useStore = create((set, get) => ({
   // phone or tablet, where there is no room beside the chat, in the full-screen window as before.
   browse: (target) => {
     const to = { ...target, ...(target?.path && !target.base && get().sessionId ? { base: get().fileApi("") } : {}), ...(target?.url ? { url: String(target.url).trim().replace(/[⟦⟧<>"'`\s].*$/, "").replace(/[.,;:)\]]+$/, "") } : {}) };
-    if (target?.modal || !window.matchMedia("(min-width: 1024px)").matches) return set({ dialog: { type: "browser", ...to } });
+    if (target?.modal || get().studio || !window.matchMedia("(min-width: 1024px)").matches) return set({ dialog: { type: "browser", ...to } });
     set({ dialog: null });
     get().openBuffer({ id: "browser", kind: "browser", title: get().t("browser"), target: to, nonce: Date.now() });
   },
   // Each kind opens in its own viewer; editor=true opens any text file (also HTML) in the code editor.
   async openFile(path, editor = false) {
+    if (!editor && /\.timeline\.json$/i.test(path)) return get().openStudio(path); // a video project opens where it plays
     if (isSqlite(path)) return get().openSqlite(path); // a database is a table editor, also from "open in editor"
     if (!editor) {
       if (docKind(path)) return get().previewFile(path); // office/PDF documents open in the previewer
@@ -1118,7 +1128,7 @@ export const useStore = create((set, get) => ({
     set((s) => {
       const tabs = s.editor.tabs.some((t) => t.id === tab.id)
         ? s.editor.tabs.map((t) => (t.id === tab.id ? { ...t, ...tab } : t)) : [...s.editor.tabs, tab];
-      return { editor: { tabs, active: tab.id }, editorOpen: true };
+      return { editor: { tabs, active: tab.id }, editorOpen: true, studio: null }; // the editor is a pane of the chat page
     });
   },
   editBuffer(id, content) {

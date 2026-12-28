@@ -681,6 +681,9 @@ async def _synth(sid: str, name: str, text: str, opts: dict) -> tuple[np.ndarray
     model = model_of(sid)
     mood = str(opts.get("feel") or "").lower()
     mood = mood if mood in MOODS else ""
+    if sid in ("azure", "google"):  # they read no cues: a sentence's own [sad] is its mood
+        from .emotion import first_cue
+        mood = first_cue(text) or mood
     raw_text, text = text, (text if tags_supported(sid, model) else strip_tags(text))
     if not re.search(r"\w", text):
         raise CloudError("nothing to read")

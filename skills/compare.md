@@ -1,5 +1,8 @@
 ---
 name: compare
+area: research
+short: products or services side by side, or a catalog
+with: docs=the result as a file;place-research=it is about places
 title: Product comparison and catalog
 title_tr: Ürün karşılaştırma ve katalog
 title_en: Product comparison and catalog
@@ -30,10 +33,11 @@ Facts first, then a clear verdict.
 ## Comparison
 1. The items named; for a kind of product the 3-5 most relevant current ones, with the reason.
 2. 5-8 criteria that matter for this need (price, key specs, tests, warranty and support, what it works with, running costs). `research` per item, all in one reply.
-3. A table (items as columns, criteria as rows, units in the cells), strengths and weaknesses in a line or two each, the verdict: best for the stated need, best value, and when another one wins. Sources. A file only when wanted: xlsx for the table alone, docx / pdf for the whole.
+3. Many criteria or a close race: `compare/table score items.csv --weights "price=3-,battery=2"` (3-: less is better) gives points, the winner and what would change it.
+   A table (items as columns, criteria as rows, units in the cells), strengths and weaknesses in a line or two each, the verdict: best for the stated need, best value, and when another one wins. Sources. A file only when wanted: xlsx for the table alone, docx / pdf for the whole.
 
 ## Catalog
 1. Which products, which fields (name, model, specs, price, stock, picture, link) and the form: xlsx (one row each), docx / pdf (cover, contents by group, a block per product) or a page.
 2. Group by kind or series, the same units everywhere, sorted the way the user needs.
-3. A web catalog is one `catalog/index.html`: cards, search, filters by group and price.
+3. A web catalog: `compare/table catalog products.csv catalog/index.html`: cards, search, filters by group and price, sorting.
 4. End with the sources and the day the data was collected.

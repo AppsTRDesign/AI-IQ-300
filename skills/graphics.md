@@ -1,5 +1,8 @@
 ---
 name: graphics
+area: design
+short: logo, icon, banner, illustration, picture and video editing
+with: web-design=it goes into a page;social-media=it is for a post;prompt=a picture model shall draw it
 title: Logo, image and media design
 title_tr: Logo, görsel ve medya tasarımı
 title_en: Logo, image and media design
@@ -24,7 +27,7 @@ Design like a professional: a clear concept, a limited palette (2-3 colors + neu
 generous spacing, perfect alignment. Deliver the files that were asked for, in the format that was asked for.
 
 ## Tools (Python ones installed; one python script per step with run, shell=python)
-- The kit first (its exact commands are under Ready tools): `brand_pack.py` makes every file of a logo from one SVG (PNG, icons, favicon.ico, Apple / Android icons, link preview 1200x630, manifest and the <head> lines); `sheet.py` puts drawings side by side, on light and dark, to compare or check; `qr.py` makes a QR code (link, Wi-Fi, contact) and reads it back; `vectorize.py` turns a PNG logo into SVG.
+- The kit first: `graphics/brand_pack` makes every file of a logo from one SVG (PNG, icons, favicon.ico, Apple / Android icons, link preview 1200x630, manifest and the <head> lines); `graphics/sheet` puts drawings side by side, on light and dark, to compare or check; `graphics/qr` makes a QR code (link, Wi-Fi, contact) and reads it back; `graphics/vectorize` turns a PNG logo into SVG; `graphics/palette` reads the colours of a logo or photo as main, accent, ground, ink; `graphics/optimize` makes pictures light for the web (size, WebP / AVIF, several widths with the `<img>` line).
 - Logo / icon / vector: write the .svg yourself, or **drawsvg** (shapes, paths, gradients, text) -> `d.save_svg("logo.svg")`.
   SVG -> PNG: web_screenshot url=logo.svg path=logo.png width=1024 (see-through where the drawing is; it is looked at in the same step).
   Several drawings on one picture: a small .html page with them side by side, web_screenshot of it.
@@ -33,8 +36,7 @@ generous spacing, perfect alignment. Deliver the files that were asked for, in t
   shaping).
 - Photo edits: **Pillow** (crop, resize, text, compose), **opencv** (masks, background removal with grabCut,
   color), **sharp** in Node for very fast resize / convert / WebP / AVIF.
-- Raster logo -> vector: **vtracer** (`vtracer.convert_image_to_svg_py(inp, out, colormode="color")`).
-- QR code: **qrcode**. GIF / frames: imageio. Video: **ffmpeg** (scale, crop, overlay a logo, text, compress
+- GIF / frames: imageio. Video: **ffmpeg** (scale, crop, overlay a logo, text, compress
   with `-c:v libx264 -crf 23 -preset fast`, GIF with palettegen).
 - Fonts: matplotlib's DejaVu Sans covers Turkish; system fonts are in C:/Windows/Fonts, /Library/Fonts,
   /usr/share/fonts. Check that every character of the text exists in the font.
@@ -43,6 +45,6 @@ generous spacing, perfect alignment. Deliver the files that were asked for, in t
 - One drawing or picture was asked for: draw it, look at the file itself once (web_screenshot url=drawing.svg), put right
   what is wrong in one go, done. No preview pages, no other backgrounds or sizes, no variants nobody asked for.
 - A logo or a brand's look, with the idea left to you: name, sector, style words, colors, where it is used; 3 distinct
-  concepts in one sheet, choose (or let the user choose), refine. Then the pack in one step: `brand_pack.py logo.svg brand/ --colour "#hex"`; dark / light variants
-  checked with `sheet.py ... --dark`.
+  concepts in one sheet, choose (or let the user choose), refine. Then the pack in one step: `graphics/brand_pack logo.svg brand/ --colour "#hex"`; dark / light variants
+  checked with `graphics/sheet ... --dark`.
 - What to look for: overlaps, cut-off text, low contrast.

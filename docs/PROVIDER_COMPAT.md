@@ -92,7 +92,7 @@ Each provider was checked against its own current documentation. ✓ = in the co
 ### NVIDIA NIM (integrate.api.nvidia.com)
 - ✓ `chat_template_kwargs.enable_thinking` / `thinking` turn reasoning off. `thinking_token_budget` is honoured.
 - ✓ Tool arguments are not streamed, and a stream silent for 300 s is closed by NIM. The "Tool call sent whole" watchdog switches such a model to the streamed text protocol. A tool-parser error repeats the request with `stream:false`.
-- ✓ Since v1.1.0, Nemotron 3 / 3.5 (and Qwen3.5+, Qwen4, Qwen3-Coder) keep native tool calls on NIM although the arguments arrive whole: in the text protocol they mixed their own Qwen3-Coder XML into files (eval/agents-benchmark FINDINGS 1 and 9). The watchdog does not move them to text; only a real native-call failure does. The provider's request cap still applies.
+- ✓ Since v1.1.0, Nemotron 3 / 3.5 (and Qwen3.5+, Qwen4, Qwen3-Coder) keep native tool calls on NIM although the arguments arrive whole: in the text protocol they mixed their own Qwen3-Coder XML into files. The watchdog does not move them to text; only a real native-call failure does. The provider's request cap still applies.
 - ✓ Rate limit 40 RPM (the provider's `rpm` setting).
 
 ### EVREN (vLLM)

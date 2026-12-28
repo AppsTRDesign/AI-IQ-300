@@ -76,6 +76,8 @@ def supports_images(model_id: str) -> bool:
     OpenRouter modalities...), and only then the name."""
     if (v := profile(model_id).get("vision")) in ("on", "off"):
         return v == "on"
+    if is_program(model_id):
+        return True  # each of them opens the pictures it is handed (external_agents.ask)
     if refuses_images(model_id):
         return False
     cached = _INFO_CACHE.get(model_id)
@@ -635,6 +637,8 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
         if not eyes_only:
             usage.fail(model_id, e.code, str(e), usage.reset_hint(prov.base_url) if prov else None)
         fb = fallback()
+        if on_fallback and is_program(fb):  # a task of its own needs its tools: the whole chat goes over (agents/backup.py)
+            fb = ""
         # The fallback model (Settings > Models) answers when the chosen provider cannot be reached or is
         # overloaded; quota, key and request errors are the user's to fix and are reported instead. Not in the middle of
         # an answer: its text went on inside the half-written file; the caller keeps that part and has it continued.
@@ -1372,10 +1376,23 @@ def multi_settings() -> dict:
     return load_settings().get("multi_model") or {}
 
 
+def is_program(model_id: str | None) -> bool:
+    """A subscription program (Codex CLI, Claude Code, Antigravity CLI) named as a model."""
+    return (model_id or "").partition(":")[0] in modelstats.CLI_PREFIXES
+
+
+def program_on(model_id: str) -> bool:
+    from .. import external_agents as ext
+    agent = (ext.main_agent(model_id) or ("",))[0]
+    return bool(agent and (ext._cfg().get(agent) or {}).get("enabled") and ext.find(agent))
+
+
 def helper_on(model_id: str | None) -> str:
     """A model chosen in the settings for a job of its own (vision, fallback): its id while its provider is on and has
-    its key, else "". The choice itself stays saved. A subscription program (Codex, Claude Code, Antigravity) is none
-    of these: it is asked only when nobody else can (visual.seers)."""
+    its key, else "". The choice itself stays saved. A subscription program (Codex, Claude Code, Antigravity) can have
+    either job too, while it is switched on and installed (the user, 2026-12-28)."""
+    if is_program(model_id):
+        return model_id if program_on(model_id) else ""
     pid = (model_id or "").partition(":")[0]
     return model_id if model_id and usable(pid, load_settings()["providers"].get(pid) or {}) else ""
 
@@ -1423,7 +1440,7 @@ def side_model() -> str:
     s = load_settings()
     for mid in [s.get("vision_model"), fallback(),
                 *[e["model"] for e in pool()]]:
-        if not mid or ":" not in mid or is_local(mid):
+        if not mid or ":" not in mid or is_local(mid) or is_program(mid):  # a whole program for a title: too slow, and it uses up the plan
             continue
         pid = mid.partition(":")[0]
         if usable(pid, s["providers"].get(pid) or {}) and availability(mid)[0]:

@@ -1,5 +1,7 @@
 ---
 name: teamwork
+area: system
+short: split big work over several agents and join it
 title: Teamwork
 title_tr: Ekip çalışması
 title_en: Teamwork
@@ -28,7 +30,10 @@ A team costs several times the tokens of doing it alone. It pays when two or mor
 ## 1. Cut
 - 2-4 parts are usually right, 6 is the limit. A part is something one agent finishes alone.
 - Two parts never write the same file.
+- A project that is there: `teamwork/project_map <folder>` once, so that the cut follows its real folders.
 - Decide what the parts share BEFORE you hand them out: file names, function names with their parameters, fields, routes, colours. Write it once, in the call's `shared`: every part gets it word for word.
+
+- Three parts or more: write them as JSON and run `teamwork/split parts.json <folder>`: a file written twice, a circle, a file nobody writes, what runs side by side.
 
 ## 2. Hand out with ONE `team` call
 For each part:

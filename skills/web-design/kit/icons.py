@@ -29,6 +29,19 @@ CACHE = Path(tempfile.gettempdir()) / "aiiq-lucide"
 CSS = ".i{display:inline-block;width:1.25em;height:1.25em;flex:none;fill:none;stroke:currentColor;stroke-width:var(--icon-stroke,1.75);stroke-linecap:round;stroke-linejoin:round;vertical-align:-.2em}"
 
 
+# Lucide dropped the marks of companies: the ones a footer needs, as simple line drawings (shapes from Feather, MIT)
+MARKS = {
+    "instagram": '<rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><path d="M17.5 6.5h.01"/>',
+    "facebook": '<path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/>',
+    "linkedin": '<path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/>',
+    "youtube": '<rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/>',
+    "github": '<path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/>',
+    "x-mark": '<path d="M4 4l16 16M20 4 4 20"/>',
+    "whatsapp": '<path d="M3 21l1.7-5A9 9 0 1 1 8 19.3z"/><path d="M9 9c0 4 2 6 6 6l1-2-2.500-1-1 1c-1 0-2-1-2-2l1-1-1-2z"/>',
+    "tiktok": '<path d="M14 3v12.500a3.500 3.500 0 1 1-3.500-3.500M14 3c.3 3 2.200 4.800 5 5"/>',
+}
+
+
 def _get(url: str) -> str:
     req = urllib.request.Request(url, headers={"User-Agent": "aiiq-kit"})
     with urllib.request.urlopen(req, timeout=20) as r:
@@ -53,6 +66,8 @@ def inner(name: str) -> str:
     name = name.strip().lower()
     if not re.fullmatch(r"[a-z0-9-]+", name):
         return ""
+    if name in MARKS:
+        return MARKS[name]
     CACHE.mkdir(parents=True, exist_ok=True)
     cached = CACHE / f"{name}.svg"
     if cached.is_file():

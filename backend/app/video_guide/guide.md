@@ -28,12 +28,14 @@ render, never two renders at a time); the project itself is a folder in the work
 |---|---|
 | Photos, clips, a logo, text, music and voice; a reel, an ad, a slideshow | none of these: `edit_video` (the video-studio skill) is ready in a minute |
 <!-- pack:hyperframes -->
+| One ready title, lower third, chart, map, caption style or interface shot over a video that `edit_video` makes | HyperFrames' ready parts (`hf.py make`): a see-through clip in under a minute |
 | Animated type, title cards, charts, maps, interface shots, word-by-word captions, a launch film: every frame designed | HyperFrames (an HTML page with timed animation) |
 <!-- /pack -->
 <!-- pack:remotion -->
 | Videos made from data in series (one per row), a video that belongs to a React app, or when React is asked for | Remotion (React components) |
 <!-- /pack -->
 <!-- pack:openmontage -->
+| One job on a finished clip: cut the silences, reframe to 9:16, clean the sound, grade, a green screen | OpenMontage's tools (`om.py use`) |
 | A whole production from an idea: research, script, free footage, voice, edit; dubbing; clips cut out of a long recording | OpenMontage (stages, each with its own director file) |
 <!-- /pack -->
 
@@ -59,6 +61,16 @@ Keep text inside a 5 % safe margin, at least 48 px on a 1080 px frame, and every
 <!-- pack:hyperframes -->
 
 ## 3. HyperFrames
+**Ready parts first** (about 450; the same ones the user sees in the Video Studio under "Ready parts"):
+- `hf.py parts lower third` or `hf.py parts --tag captions` finds them (English words); `hf.py part <name>` shows its size,
+  length and the values, texts and pictures that can be changed.
+- `hf.py make <name> --out videos/parts/title.webm --texts '{"old text": "new text"}' --vars '{"headline": "..."}' --files '{"avatar.jpg": "logo.png"}' --seconds 5`
+  makes it as a see-through clip. Change every example text and picture: a sample name must never stay in the user's video.
+- Lay it over the video: `edit_video` with `"clips": [{"type": "video", "src": "videos/parts/title.webm", "start": 1.5}]`
+  (`scale`, `x`, `y` make it smaller). A part has its own size: for a 9:16 video choose one tagged `vertical`.
+- `hf.py add <folder> <name>` puts a part into your own project instead, to be changed freely.
+
+**Your own composition:**
 - `hf.py new videos/<name>-src --resolution landscape|portrait|square` makes the folder with `index.html`.
 - The composition is `index.html`: a root element with `data-composition-id`, `data-width` and `data-height`; each timed
   scene/clip is an element with `class="clip"`, `data-start` and `data-duration` (seconds; paint order is CSS z-index);
@@ -69,6 +81,8 @@ Keep text inside a 5 % safe margin, at least 48 px on a 1080 px frame, and every
 - `hf.py docs` lists HyperFrames' own reference pages; `hf.py docs <topic>` reads one (data attributes, GSAP, captions, audio).
   Read the one you need instead of guessing an attribute.
 - `hf.py check videos/<name>-src` (lint, runtime errors, layout overflow, contrast) must pass before rendering.
+- `hf.py cli videos/<name>-src <command>` runs any other HyperFrames command: `beats` and `audio` (cut to the music),
+  `normalize-audio`, `grade-compare`, `keyframes`, `capture <url>` (a website as material), `timeline`; `... --help` explains one.
 - `hf.py snapshot videos/<name>-src --frames 6` -> PNG frames to look at; `hf.py render videos/<name>-src --out videos/<name>.mp4`.
 <!-- /pack -->
 <!-- pack:remotion -->
@@ -80,14 +94,20 @@ Keep text inside a 5 % safe margin, at least 48 px on a 1080 px frame, and every
 - Animate with `useCurrentFrame()`, `interpolate()` and `spring()`; place scenes in time with `<Sequence from={frame}>`;
   pictures and sound with `<Img>`, `<Audio>`, `<OffthreadVideo>` from `remotion` and `staticFile()` for files in the
   project's `public/`. No CSS transitions or timers: the frame number alone decides what is seen.
-- `rm.py still <name> --frame 45 --out videos/<name>-45.png` to look; `rm.py list <name>` shows the compositions.
-- `rm.py render <name> --out videos/<name>.mp4 --props '{"title": "..."}'`: one video per props set, so a series is one
-  render per row.
+- `rm.py still <name> --frame 45 --out videos/<name>-45.png` to look; `rm.py list` shows the projects,
+  `rm.py list <name>` one's compositions; both are in the Video Studio too, where the user changes the props by hand.
+- `rm.py render <name> --out videos/<name>.mp4 --props '{"title": "..."}'`: one video per props set, so a
+  series is `--rows data.csv --out "videos/{title}.mp4"` (CSV or JSON; one video per row, the columns are the props).
 - Licence: free for persons and companies of up to 3 people; tell a larger company once that it needs a Remotion licence.
 <!-- /pack -->
 <!-- pack:openmontage -->
 
 ## 5. OpenMontage
+**One tool on one file:** `om.py tools [words]` lists what works on this computer, `om.py tool <name>` its inputs,
+`om.py use silence_cutter '{"input_path": "videos/a.mp4", "output_path": "videos/a-cut.mp4"}'` runs it (paths of the working
+folder). `"ok": true` and the file in the answer mean it is done; then `inspect_media`.
+
+**A whole production:**
 - A whole production runs through one of its pipelines: `om.py pipelines` lists them with what they make, `om.py stages
   <pipeline>` gives the stages and the director file to read before each one.
 - Read `{HOME}/openmontage/AGENT_GUIDE.md` once at the start (read_file), then the pipeline's manifest, then each stage's

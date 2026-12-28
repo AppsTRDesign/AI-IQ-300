@@ -7,11 +7,11 @@ A full-scale software development and command center: autonomous, multi-agent, w
 
 ## Current State
 - **Date:** 2026-12-28
-- **Current version:** v1.7.7 (2026-12-28, `VERSION` and frontend package files).
-- **`eval/`:** the benchmark and test harness stays on the developer's computer only: it is never committed or shipped (2026-12-16). What it found is summarised in the version sections below.
+- **Current version:** v1.7.8 (2026-12-28, `VERSION` and frontend package files).
 - **Active task:** what v1.7.7 leaves open: findings 1233, 1360 and 1368, a real phone, the ngrok address itself, Kimi and MiniMax (NVIDIA did not answer). F13 (whether two NVIDIA keys share one quota) can only be checked in the account; the 429 wait from the server (N2) is in place but not yet run live.
 - **Last release:** v1.7.7 (2026-12-28): messages while the work goes on, documents with their own design, talking to the app (findings 809–1442). It also carries v1.7.6, which was not published on its own.
 - **Recent releases:**
+  - v1.7.8 (2026-12-28): skills with strong tools, video templates and sounds, Android Studio and Xcode, setup fixes
   - v1.7.7 (2026-12-28): messages while the work goes on, documents with their own design, talking to the app
   - v1.7.6 (2026-12-25, not published on its own): the virtual office, pages checked by picture, nothing forgotten
   - v1.7.5 (2026-12-24): switches that work, wide settings, a live card with thoughts
@@ -55,6 +55,29 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
 
+## v1.7.8 (2026-12-28): skills with strong tools, video templates and sounds, Android Studio and Xcode, setup fixes
+
+- **Kits:** `skills/<name>/kit/`, `agents/<name>/kit/`, `skills/_lib/`; `.link` files share a tool; `skills/kit.py` finds and runs them; `catalog.skill_list / skill_text` give the light list and the full text with the tools.
+- **Video:** `video_studio.py` (HyperFrames, Remotion, OpenMontage), `skills/video-studio/kit/templates.py` + `_parts.py` + `_stick.js`, `VideoPrograms.jsx`, `VideoSounds.jsx`.
+- **Sound:** `tools/sfx.py` (numpy), `tools/sound.py` (ElevenLabs, Openverse with CREDITS.txt), `voice/voicefx.py`, `voice/emotion.py` `act()`; tool `sound_effect`, `effect` on `text_to_speech`.
+- **Images:** `image_models.py` + `LocalImageCard.jsx`, `/api/image/local*`.
+- **Phones:** `find_tools.py` (`studio_info`, `xcodes`), `tools/ios.py`; tests with a stand-in for xcrun (`tests/test_ios.py`), a real Mac was not available.
+- **README logos:** `docs/make_logos.py` draws `screenshots/logos/` from Simple Icons (CC0) and Lobe Icons (MIT).
+- **Setup:** `step_tools` (PHP + PHPStan) now comes after `build`; `php_ready()` and `dotnet_sdk()` decide both whether the step is skipped and what counts as installed; notes go to `ui.cur`.
+- **Module texts:** `setup_kit/wizard/i18n.json` and `languages/*.json`; a module without a text shows its catalog name, `check_docs.py` (`module_texts`) finds missing ones.
+- **Updates:** `updates.py` carries PHPStan (same major version), the .NET SDK (10.0) and stable-diffusion.cpp (by hand); the checksum is read from the publisher.
+- **SearXNG:** `repair_settings()` turns JSON on in the template the container wrote; a container bound to another folder is made again.
+- **MCP:** the setup wizard opens through Explorer (`aiiq300.iss`); with `redirection_guard()` on, `uvx` uses the app's Python (os error 448).
+- **Seda TTS:** `tokenizers<1`.
+- **Progress:** `setup_kit/eta.py` `account()`: the work done is counted in seconds at the average speed (60 s); the step's bar, the percentage and the time left move by the same share. `checkers_setup.py` weighs all files of a kind by MB.
+- **Android rows:** `catalog.MOBILE_BASE`; parts of others `installer.not_ours()`; `find_tools.cmdline()`, `avd_home()`.
+- **Uninstaller:** `aiiq300.iss` `SweepFolder`, `RemoveSkillPacks`.
+- **Video Studio chat:** the main composer in the studio; `/video/live` shows the project a model changes. `edit_video` with `render: "no"` saves the project without a video file. `video_edit._run_ffmpeg` watches the progress and starts a stuck run once more.
+- **Office teams:** named teams and deleting in `office_team.py` / `office_api.py`; chosen in `Give.jsx` and `ComposerModes.jsx`.
+- **Social accounts:** `social.py` (state only, no cookie value), `SocialAccounts.jsx`; the session lives in `data/browser-profile`.
+- **Live output:** `cli_agents/codex_live.py`, `claude.py` partial messages; `procs.py` (`ended`, `said`) for programs that leave a child on the pipe.
+- **Evidence:** `docs/BULGULAR_2026-12-24.md` 1446–1486.
+
 ## v1.7.7 (2026-12-28): messages while the work goes on, documents with their own design, talking to the app
 
 - **Messages:** `agents/steering.py` (`news`, `reach`, `beside_team`) hands a message to a running CLI lead through the Claude Code hook (`agent_bridge.py`) or a tool result (`external_main.py`); "Read now" cuts a turn only without a team and after 20 s without a step.
@@ -83,7 +106,7 @@ A full-scale software development and command center: autonomous, multi-agent, w
 - **Modules:** real state and a real on/off switch (`programs.py`). `winget_fetch.py` downloads with progress, cancel and resume, checks the SHA256 and keeps the file after a refused Windows permission; `winget` still installs.
 - **Local servers** (Ollama, LM Studio) start with the first request, not with the app (`localservers.wake`). Docker is started apart from the app's own process tree (`searx_local.start_docker_desktop`).
 - **Settings** use up to 1,720 px in two columns; `parts.jsx` holds the shared card and row.
-- **Live card:** opens in the chat again, shows what the models think, small window also from the browsers inside programs (`mcp_view.display` / `link`, `mcp_live.note(mind=)`, `duet._window`).
+- **Live card:** opens in the chat again, shows what the models think, small window also from the browsers inside programs (`mcp_view.display` / `link`, `mcp_live.note(mind=)`, `aiiq_connect._window`).
 - **Scan of backend, engine and frontend (384–443):** data that could be lost, Stop, coding-agent turns, provider errors, touch, keyboard and right-to-left.
 - **Tools (449–454):** one lock for PDFium (`docread.pdfium`), single characters in the browser summary, formulas of Excel files that were never calculated.
 - **Linux without a desktop (458):** `browser.start_problem` names the missing library, `installer._chromium_lacks` finds it with `ldd`.
@@ -125,7 +148,7 @@ A full-scale software development and command center: autonomous, multi-agent, w
 - **Deleting** (`leftovers.py`, `tools/langserver.py`): `purge()` first calls `langserver.release(folder)`, which stops the language servers working in that folder or below it; their working folder kept it locked on Windows. The `leftover` event is only sent when files are left, `leftover_gone` only when the user had heard of them (finding 339).
 - **Release files:** exactly four, without a version: `AI-IQ-300-Setup.exe`, `ai-iq-300_all.deb`, `AI-IQ-300-linux.run`, `AI_IQ_300.zip`. `packages.yml` renames what it builds; the rule is in `docs/TEMIZ_ZIP_KURALLARI.md`.
 - **Glama:** `glama.json` (maintainer) and `backend/mcp_start.py`: starts uvicorn on a free loopback port, switches the MCP server on (level `auto`, `AIIQ_MCP_ACCESS`) and runs `mcp_stdio_proxy` against it. Build steps on Glama: `uv venv --python 3.12 .venv`, `uv pip install --python .venv/bin/python -r requirements.txt`.
-- **Documents:** ten document pairs moved from the root to `docs/`; `set_version.py` checks `docs/PROJECT_STATE*.md`. The README demos are `screenshots/media/demo-en.gif` and `demo-tr.gif` (GitHub only, not in the zip).
+- **Documents:** ten document pairs moved from the root to `docs/`; `set_version.py` checks `docs/PROJECT_STATE*.md`. The README demos are `screenshots/media/demo-en.gif` and `demo-tr.gif` (in the zip too since v1.7.8).
 
 ## v1.7.0 (2026-12-23): messages while a task runs, new automations, far less RAM
 
@@ -172,10 +195,10 @@ A full-scale software development and command center: autonomous, multi-agent, w
 ## v1.5.4 (2026-12-20): live card, files in the chat, folders per conversation, background
 
 - **MCP folders:** `backend/app/mcp_spaces.py` gives `<MCP folder>/<program>/<conversation>` (12 h idle starts a new one), keeps what a conversation read between calls and finds older files; `GET /api/mcp-files`, session id `mcp` on the `/api/sessions/.../fs/*` routes. `mcp_view.py` draws the file card of MCP Apps and the download page.
-- **Internet address:** `duet.py` keeps its name; the path is `/connect/<key>/mcp` (was `/duet/`, which no longer answers); `mcp_server.INTERNET` marks its calls.
+- **Internet address:** `aiiq_connect.py` (`duet.py` until v1.7.7; the settings key `duet`, `/api/duet` and the `duet_*` texts keep their names, so saved connections go on); the path is `/connect/<key>/mcp` (was `/duet/`, which no longer answers); `mcp_server.INTERNET` marks its calls.
 - **Background:** `background.py` (switch, sign-in entry) and `launcher.py --keep` (starts again after a crash; with `--after PID` it waits until the windowed app's terminal is closed, one per data folder by `app_keep.lock`). The page waits in `lib/appMove.js`. Screen: `BackgroundCard.jsx`.
 - **Live work and asked models:** `mcp_live.py` keeps every MCP call from its start (live card, `/connect/live/<token>`, Activity); `mcp_card.js` is the script of both cards, its `ui://` address holds a hash. `ToolContext.grant` (the connection's tools) reaches `team.py` (`run_alone`, `named`) and, over `agent_bridge`, the CLI agents. A call over 200 s is handed to `task_result`.
-- **Live card after a restart:** `mcp_live.py` writes the cards and their steps to `data/mcp-live.json` at most every 2 seconds in a thread of its own and reads them at the start (24 h; tokens only as SHA-256, never what a tool answered). `duet._forget` deletes it with the links.
+- **Live card after a restart:** `mcp_live.py` writes the cards and their steps to `data/mcp-live.json` at most every 2 seconds in a thread of its own and reads them at the start (24 h; tokens only as SHA-256, never what a tool answered). `aiiq_connect._forget` deletes it with the links.
 - **Documents in the MCP cards:** `mcp_office.py`. Word and PowerPoint are drawn by the app's own viewers (`frontend/render.html`, `src/render.jsx`) in a hidden browser and kept in memory as PDF; each page goes to the card as SVG with a layer of real text (`file_view` part `leaf`, pieces of 61.5 KB), to the file's page as `?page=`. Excel and CSV become HTML tables. A frontend build is needed for `render.html`.
 - **Local equals internet:** `mcp_server.card_base(via)` gives the programs of `WITH_CARDS` the card tools over `/mcp` too; `/connect/*` is served by the app itself (404 for remote control). `mcp_icons.LOGO` is the server's icon. `McpConfig.jsx` holds the connection settings of both tabs.
 - **Deleting:** `chat_data.py` knows every place a chat leaves data (notes, commands, variables, CLI sessions, search index) and lists what older versions left (`GET /api/leftovers`, `POST /api/leftovers/clear`). Photo and music caches live in the chat's record folder.
@@ -185,7 +208,7 @@ A full-scale software development and command center: autonomous, multi-agent, w
 
 ## v1.5.3 (2026-12-19): Claude Duet connection, checked results, safer long tasks
 
-- **Duet:** `backend/app/duet.py` runs a loopback server that answers only `/duet/<key>/mcp` and single files the tools made, `/duet/file/<token>` (`mcp_files.py`) (`mcp_server.handle` with its own access level) and ngrok in front of it; `_watch` checks the address every 10 minutes, `S.refused` keeps a request of Claude this version could not answer, `docs/duet-notice.json` on main brings announcements. Screen: `DuetPanel.jsx`. ngrok is a module of `installer.py` and `setup_kit`. Verified with a real Claude Duet account on 2026-12-19. `backend/duet_probe.py` is the earlier one-tool test.
+- **Duet:** `backend/app/aiiq_connect.py` runs a loopback server that answers only `/duet/<key>/mcp` and single files the tools made, `/duet/file/<token>` (`mcp_files.py`) (`mcp_server.handle` with its own access level) and ngrok in front of it; `_watch` checks the address every 10 minutes, `S.refused` keeps a request of Claude this version could not answer, `docs/aiiq-notice.json` on main brings announcements. Screen: `AiiqConnectPanel.jsx`. ngrok is a module of `installer.py` and `setup_kit`. Verified with a real Claude Duet account on 2026-12-19. `backend/aiiq_probe.py` is the earlier one-tool test.
 - **MCP sign-in:** `mcp_client.py` (`set_credentials`, `own_client`) and `GET/PUT /api/mcp/{sid}/credentials` for services without dynamic registration.
 - **Plan of 2026-12-18:** items 01 to 62 of `docs/AI_IQ_300_MODEL_BAGIMSIZ_SORUNLAR_VE_COZUMLER_2026-12-18.md` are in code. Not measured: a full run with a real model (Nemotron 3.5 120B) and the Android items on a device.
 
@@ -259,7 +282,7 @@ A full-scale software development and command center: autonomous, multi-agent, w
 - **SearXNG / WSL:** `wsl_kernel_missing` + `ensure_wsl_kernel` (`wsl --update` elevated, then `--web-download`), `docker_engine` waits for the engine; with Docker the backend stays Docker; `searxng` is removed before `docker`.
 - **App languages:** `languages/de|fr|pt|ar|ja|zh.json` with every key of `en.json` (translated outside the app; key set and `{placeholders}` checked, key order as in `en.json`), and `title_<lang>` / `description_<lang>` in all 41 `agents/` and `skills/` files. Machine translation through `i18n.translate_parts` with three workers hit Google's 429; for later runs use one worker with pauses.
 - **Right to left:** `store.js` sets `<html dir>` from `RTL_LANGS` (also before the first paint from the saved prefs); every component uses logical Tailwind classes (`ms/me`, `ps/pe`, `start/end`, `text-start/end`, `border-s/e`, `rounded-ss/ee`; `left-1/2 -translate-x-1/2` centring stays physical) and `index.css` logical properties; `[dir=rtl]` rules keep code / terminals / editors LTR, give mixed text `unicode-bidi: plaintext` and mirror direction icons; the video stage and timeline, the workflow canvas, the drawing area and the players carry `dir="ltr"`.
-- **Clean zip:** `make_clean_zip.py` leaves out the root `unins*.exe/.dat/.msg` and the whole `eval/` folder (it deletes a zip that still holds `eval/`).
+- **Clean zip:** `make_clean_zip.py` leaves out the root `unins*.exe/.dat/.msg`.
 
 ## v1.4.2 (2026-12-15): installers, setup wizard, module manager
 - **Installers:** `packaging/build.py` (standard library) stages the clean zip without `data/` and builds Windows `AI-IQ-300-Setup-<v>.exe` (`packaging/windows/aiiq300.iss`, Inno Setup 6, per user, shortcuts, uninstaller that asks before deleting `data/` `chat/` `workspace/`), Linux `.deb` (`/opt/ai-iq-300`, launcher `packaging/linux/ai-iq-300` copies to `~/.local/share/ai-iq-300`) and `.run`, macOS `.pkg` / `.dmg` (`packaging/macos/launch.sh`). Output in `packages/` (not in the zip). `.github/workflows/packages.yml` builds Windows and Linux on a tag; macOS only on a Mac (no macOS in GitHub Actions since 2026-12-16, CI tests included).
@@ -311,23 +334,21 @@ A full-scale software development and command center: autonomous, multi-agent, w
 - **Callbacks:** `main.CALLBACKS`, `_callback_base` (tunnel https address when on and the choice is `auto`), `GET/PUT /api/connections/callbacks` (`callback_base` setting); Google and MCP OAuth starts use it; `remote.OPEN_PATHS` lets the two callbacks through without pairing (unknown state refused). `CallbackBox` in Connections, Google guide step uses the suggested address.
 - **Measured live** on a separate test copy (own data): import progress, cancel (no folder or git process left), open, remove with files; remote off / on / tunnel; callbacks through a real tunnel (400 for an unknown state, other `/api` 401); phone pairing through the tunnel with a fake model: Full access ran the command without asking, default mode waited for approval. 1149 tests pass.
 
-## v1.3.2 (2026-12-13): FINDINGS4: research evidence, prompt cache, background jobs
+## v1.3.2 (2026-12-13): research evidence, prompt cache, background jobs
 - **Research (items 1-10):** `fetch_url` / `read_document` query passages keep a table whole with its header and label grouped rows; long MCP / JSON results compacted per entry and saved whole under `.tool-results/`; `PARTIAL READ` line on clipped reads; `web.py` `_by_weight` ranks pages by rare query words, no address fetched twice a task; MCP names count as evidence tools; assistant numbers are no evidence, read figures go to `.session/figures.json`; misplaced-number note in `make_doc` and the answer; `tools_ms` as wall-clock union; static rule on instructions inside tool results; addresses are no deliverables (`checks.missing_deliverables`).
 - **Cache (item 11):** `context.task_context` defaults to `all`; task context after the stable prefix for every provider, ordered least to most changing; tool order kept per chat (`cachediag.py`); provider cache hints in `llm/providers.py`.
 - **Background jobs (items 12-15):** `process_manager` (job / notify / keep_for, `detach()`, `JOB_MAX_HOURS = 6`, exit hooks, progress frames, `read_pct` / `read_meter`, `stop_owner(keep_jobs=)`); `shell_tools` (`process` tool with steer-aware wait, `start notify`, `_port_of` ignores URL ports, run detaches on steer); `agents/jobs.py` (job notes in the running task, `open_jobs` / `wait_jobs` per chat, `running_note` for the next task, `wake` after a task with a rate limit); orchestrator waits for the chat's jobs before ending, keeps a steer's answer written in a tool turn; frontend `ProcProgress` (figures, one bar per job on its latest live step), chat list percent, app-event note.
-- **Measured:** `f4` suite 7/7 + `f4_bg_download` 5/5 (Nemotron 3.5 Super 120B); live in the app: side work during a download, Stop / Continue / new message, wake after an error end (FINDINGS4 §8-§9); 1149 tests pass.
+- **Measured:** live in the app: side work during a download, Stop / Continue / new message, wake after an error end; 1149 tests pass.
 
-## v1.3.1 (2026-12-12): side fetches, soft model timeouts (FINDINGS3 §20)
+## v1.3.1 (2026-12-12): side fetches, soft model timeouts
 - **U1:** `guards.FETCH_CMD` / `ASKS_FETCH` / `side_fetch()`; orchestrator `fetch_failed` clears `unresolved` / `last_cmd_failed` when write_file / edit_file or a committed make_doc succeeds after a failed fetch; the "last command FAILED" note asks to fix it only if the result depends on it.
 - **U2:** `process_manager._supervise(hard_timeout=)` and `tree_bytes()` (os.stat sizes, capped at 30,000 entries / 0.6 s); `shell_tools` passes the app's `command_timeout` as the hard limit; a model timeout is extended by 15 s while the command prints or its folder grows by more than 256 KB.
 - **Measured:** `git clone --depth 1` of the repository with timeout 60: exit 0 after 108 s (was killed at 60 s); an idle process with timeout 8 ends at 8 s; 1149 tests pass.
 
-## v1.3.0 (2026-12-12): five-agent benchmark, FINDINGS2 and FINDINGS3
-- **`eval/agents-benchmark/`:** `more_agents.py` (OpenCode, Roo Code, Continue next to Cline; `setup_agents.py` installs them), suites `simple` / `web` / `full` / `hidden` / `r3` (`tasks/round3/`, `validators/round3.py`, `tasks/hidden/`), `rescore.py`, `captures.py`, `--sequential`, `--ollama-ctx`, `--timeout-scale`; `bench_proxy` records Roo Code's exit codes (`_exit_codes`, `more_agents.roo_exit_codes`); reports show start and end, a column with one unmeasured step shows the measured runs. Runs: round 2 `2026-12-11_0641_full5-nvidia`, round 3 `2026-12-12_0043_r3-nvidia` and `_r3-evren`, checks `_f3-check-aiiq`, `_f3-check2-aiiq`, `_f3-final-120b`, `_f3-final-550b` (each with `report/`, `results/`, `run.json`).
-- **FINDINGS2 (P1-P3, T1, R1-R7, D1, X1, X6, N1, N2, K1, S1, H7):** mixed / wrapped tool calls parsed and dropped calls reported (`P2b`), provider retries off the step count (`run.free_steps`), ruff findings named during the work, read-before-replace and given-test guards, test data in delivered files, EVREN `auto` family from the answering model, 429 pacing (`usage.pace`, AIMD caps per key and model), `127.0.0.1` instead of `localhost`, Ollama models folder.
-- **FINDINGS3:** F01 step limit ends with an answer; G1 `controlled_exit` (intended error exits are no failures); F05 / L4 cloud `pressed` at 0.3 of the window; F11 skills `_short_desc(v, 100)`; G2 shortening mark kept out of files; G3 `ruff --fix` note; G4 app notes in traces; F02 Turkish-locale note (`hostinfo.locale_line`); L5 report cover as shaded paragraphs with a real Heading 1 (`docs_gen.band`); E2 `_unread_files` removed; E3b `php -r` / `node -e` via stdin (`shell_tools.PY_C`, `INLINE_FLAG`); `verification.engine.open_checks` lists only FAILED; `patch_check` judges sequential blocks together; L6 `checks.WORD_DOC` (Word only as a file or format; `report` in a file name opens no document group); N2 429 waits: `usage.told_wait` (Retry-After, retry-after-ms, x-ratelimit-reset-*, RateLimit-Reset), `usage.window_free_at` / `mark_sent` (one wait until the per-minute window has room), `ProviderError.guessed` (no model switch on our own estimate).
+## v1.3.0 (2026-12-12): reliability fixes
+- **Fixes, part 1:** mixed / wrapped tool calls parsed and dropped calls reported (`P2b`), provider retries off the step count (`run.free_steps`), ruff findings named during the work, read-before-replace and given-test guards, test data in delivered files, EVREN `auto` family from the answering model, 429 pacing (`usage.pace`, AIMD caps per key and model), `127.0.0.1` instead of `localhost`, Ollama models folder.
+- **Fixes, part 2:** F01 step limit ends with an answer; G1 `controlled_exit` (intended error exits are no failures); F05 / L4 cloud `pressed` at 0.3 of the window; F11 skills `_short_desc(v, 100)`; G2 shortening mark kept out of files; G3 `ruff --fix` note; G4 app notes in traces; F02 Turkish-locale note (`hostinfo.locale_line`); L5 report cover as shaded paragraphs with a real Heading 1 (`docs_gen.band`); E2 `_unread_files` removed; E3b `php -r` / `node -e` via stdin (`shell_tools.PY_C`, `INLINE_FLAG`); `verification.engine.open_checks` lists only FAILED; `patch_check` judges sequential blocks together; L6 `checks.WORD_DOC` (Word only as a file or format; `report` in a file name opens no document group); N2 429 waits: `usage.told_wait` (Retry-After, retry-after-ms, x-ratelimit-reset-*, RateLimit-Reset), `usage.window_free_at` / `mark_sent` (one wait until the per-minute window has room), `ProviderError.guessed` (no model switch on our own estimate).
 - **PHP:** `backend/app/php_setup.py` (`ensure_extensions`: bundled extensions in `data/bin/php.d/aiiq-extensions.ini` with `PHP_INI_SCAN_DIR`, or `PHPRC` without a php.ini), used by `toolchain._php_ini` and `installer._php_extensions` (user environment variable).
-- **Live:** final check 2026-12-12 on the 10 problem tasks: 120B 10/10 at 1.65M input (r3 1.63M), 550B 6/10 at 2.89M (r3 4.59M); FINDINGS3 §19.
 
 ## v1.2.0 (2026-12-10): KV cache plan (docs/KV_ONBELLEK_PLANI_2026-12-10.md)
 - **Layer 1 (local models):** `prompting.TASK_SPLIT_MARK`, `split_prompt()`, `split_mode()` (`context.task_context` = local / all / off), `with_task_context()` puts the task part in front of the request; `history._history(stepped=)` / `history_step()` moves the local window in steps; `orchestrator.LOCAL_OFFER` keeps the native tool order between tasks; `providers.keep_alive()` 30m (10m under 8% free RAM); `agents/cachediag.py` writes the first turn's `cache` reason, `cached_tokens` / `fresh_tokens` go to traces and `_timing.first_turn_cache`.
@@ -336,13 +357,12 @@ A full-scale software development and command center: autonomous, multi-agent, w
 - **Install:** `backend/llamacpp_setup.py` (newest `bNNNNN` release of ggml-org/llama.cpp, platform asset, `--version` check, swap into `data/bin/llama.cpp`), `installer.py` step `llamacpp` in CORE, note in `requirements.txt`.
 - **Checks:** `checks.ANNOUNCE` / `PROMISE` know read / check / run verbs ("okuyorum", "I'm reading").
 - **Findings B3/B8/B9/B12 (live):** `prompting.stable()` / `clocked()` move this computer, the user's rules and the environment (without its clock) to the system message when split (task context 758 → 304 tokens; memory stays in the task context); `learning.learn_think_switch()` / `think_switch_breaks_cache()` (`data/think_switch.json`, per-turn `think_off` in traces) keep reasoning on for models whose template rewrites the prompt when it goes off; `history.save_sent_request()` stores the first turn's request in `meta.sent` and the local history repeats it (`/messages` drops it); orchestrator `same_raw`: 3 identical replies close the tools, 6 end the task (`same_output_loop`, `ai_note_same_output`).
-- **Tests:** `tests/test_kv_cache_plan.py`, `tests/test_llamacpp_layer3.py`; 1149 passed. Live: `eval/kv-cache/live_kv.py` (Ollama off / local, llama.cpp with `KV_SWITCH=1`), `load_bench.py`, `turns.py`.
+- **Tests:** `tests/test_kv_cache_plan.py`, `tests/test_llamacpp_layer3.py`; 1149 passed.
 
-## v1.1.0 (2026-12-10): agent benchmark, FINDINGS 1-35, plan 2026-12-09
-- **`eval/agents-benchmark/`:** `benchmark_runner.py` (both agents in parallel per task, alternating start order and API keys, `AGENT_TYPES` registry, `--label` / `--run` / `--note`, `run.json`), `bench_proxy.py` (measuring proxy, keys from `AGB_KEY_1/2` only), `score.py`, `build_report.py` (HTML + MD, TR / EN charts, up to 4 agents), `runs.py` (`runs/<date>_<time>_<label>/`, `INDEX.md` / `INDEX.tr.md`), `preflight.py`, `selftest.py`; runs 3 and 4 are committed with their results and reports.
+## v1.1.0 (2026-12-10): reliability fixes, plan 2026-12-09
 - **Plan 2026-12-09 (docs/NIHAI_DUZELTME_PLANI_2026-12-09.md):** a false open record no longer sets `budget` (`meta.warn`, `settle_ok`); approve / filler words in `agents/intents.json`; long skills load by section (`part=`); no web-search note on a first error; cloud first-token wait from the p95 of the last 30 waits (60 s minimum).
-- **FINDINGS 1-30:** native-format leak and `missing_divider_pair` repairs, split SEARCH/REPLACE joined, `breaks_syntax` refuses edits that break a Python / JSON file, `history.shrink_old_steps`, quoted-attribute parsing, native tools for NVIDIA (`router.native_tools`), family profiles (`llm/families.py`) used by every caller, `OpenAICompatProvider` Responses API fallback (`RESPONSES_API`, `_wants_responses`), `MODEL_CAPS` from `/models/{id}`, `mcp_client.native_specs` (max 24), EVREN routed-model header, `thinking: false`, 429 kinds.
-- **FINDINGS 31-35:** `checks.INLINE_CODE` (commands in backticks are not missing files), `workspace.summarize_tree` lists each folder's files first, `read_file` resolves the only same-name file, `delete_file` of a missing file is not a failure, `shell_tools.ps_script` (`DEV_NULL`, `_py_inline` here-string for `python -c`, per-logical-line chaining), WORK_RULES line on test data.
+- **Fixes, part 1:** native-format leak and `missing_divider_pair` repairs, split SEARCH/REPLACE joined, `breaks_syntax` refuses edits that break a Python / JSON file, `history.shrink_old_steps`, quoted-attribute parsing, native tools for NVIDIA (`router.native_tools`), family profiles (`llm/families.py`) used by every caller, `OpenAICompatProvider` Responses API fallback (`RESPONSES_API`, `_wants_responses`), `MODEL_CAPS` from `/models/{id}`, `mcp_client.native_specs` (max 24), EVREN routed-model header, `thinking: false`, 429 kinds.
+- **Fixes, part 2:** `checks.INLINE_CODE` (commands in backticks are not missing files), `workspace.summarize_tree` lists each folder's files first, `read_file` resolves the only same-name file, `delete_file` of a missing file is not a failure, `shell_tools.ps_script` (`DEV_NULL`, `_py_inline` here-string for `python -c`, per-logical-line chaining), WORK_RULES line on test data.
 - **About page:** `content/pages.js` has no `roadmap`; `InfoPages.jsx` shows the advantages full width.
 - **Tests:** `tests/test_plan_20261209.py`, `tests/test_findings_20261210.py`, `tests/test_findings_run3_20261210.py`, `tests/test_catalog_consistency.py`.
 
@@ -350,8 +370,8 @@ A full-scale software development and command center: autonomous, multi-agent, w
 - `requirements.txt` gains `pymupdf>=1.24` (doc_check reads PDFs with it; a fresh install refused every PDF as FILE_UNREADABLE).
 - `tooling._auto_todo`: a make_doc PASS also closes an `other` item that asks to read / verify / check that document (Y6 had made such items "other", so they stayed open).
 - Colibri: preset name "Colibri"; `colibri.status()` connect timeout 0.8 s; the panel shows empty numeric fields as Auto.
-- Tests updated to the v1.0.0 rules; `test_stabilization_bench_score.py` skips without `eval/agent-benchmark`; `test_media_check` expects UNVERIFIED without ffprobe.
-- Checked: 1018 tests passed, `eval/run_eval.py --models mock` 9/9, Colibri save / start / ready / models / stop in the app against a stand-in `coli`, CI green.
+- Tests updated to the v1.0.0 rules; `test_media_check` expects UNVERIFIED without ffprobe.
+- Checked: 1018 tests passed, Colibri save / start / ready / models / stop in the app against a stand-in `coli`, CI green.
 
 ## v1.0.0 (2026-12-09): first stable release, plan 2026-12-08b
 - **Dialogs (M1/M2):** `ui.jsx` `Modal` body breaks long words, `max-h-[90vh]`, footer wraps; `Feedback.jsx` confirm dialog `max-h-[80vh]`, scrolling body, `items` list (UndoCard passes its files); `index.css` wraps text inside every `[role=dialog]` / `[role=alertdialog]`.
@@ -443,10 +463,9 @@ A full-scale software development and command center: autonomous, multi-agent, w
 - **Pack voice IDs:** `catalog.voice_id_ok` allows spaces and apostrophes for pack voices; `tts.synthesize` accepts any valid `<engine>:<voice>`.
 - **`backend/app/voice/cloud.py`:** `CLOUD` (elevenlabs, openai, google, gemini, azure), `voices(lang)` (keyed + switched-on services, lists cached 1 h, errors in `ERRORS`), `synth`, `test` (key check, nothing spoken), `status`. Settings section `voice_cloud` (`disabled`, `models`, `azure_region`). Endpoints `/api/voices/cloud`, `/cloud/models/{sid}`, `/cloud/test/{sid}`. Multilingual voices carry `langs`; the frontend's `speaks(v, lang)` uses it. Cloud voices are never picked by `defaultVoiceOf` or `render.candidates`.
 - **Engine filter:** `VoicePicker` builds its engine options from the voices (groups, packs by `pack_name`, cloud services, counts).
-- **Tests:** `tests/test_voice_packs.py`, `tests/test_clone_studio.py`, `tests/test_cloud_voices.py`. **Benchmark:** `eval/tts_bench.py`, `eval/tts_report.py`, `eval/TTS_BENCHMARK(.tr).md` (removed with the old `eval/` harness in v1.1.0).
+- **Tests:** `tests/test_voice_packs.py`, `tests/test_clone_studio.py`, `tests/test_cloud_voices.py`.
 
-## v0.20.1 (2026-11-23): two-model benchmark, stream and memory fixes
-- **Benchmark (4th round, one model at a time):** 3.5 Super and 550B both 9/9 tasks, 65/65 checks, no app errors. The results, charts and report are in `eval/benchmark/` and in the root READMEs.
+## v0.20.1 (2026-11-23): stream and memory fixes
 - **`streaming.py`:**
   - The blank-stream check also covers tool-call deltas.
   - `AFTER_CALL_CHARS=24000`: the stream is cut that far after the last complete call (note `ai_note_after_calls`).
@@ -461,31 +480,20 @@ A full-scale software development and command center: autonomous, multi-agent, w
 - **`usage.note_rate_limit` / `effective_rpm`:** pacing lowers the rate for 10 min after a 429.
 - **`shell_tools.git_unborn_note`:** the run result explains a repository with no commit yet.
 - **`trace.time_split`:** tool time is wall time.
-- **Eval:**
-  - `verdict()` assessment; `--rescore --kept`; merge re-titles tasks.
-  - `_chunks` splits Markdown sections; `check_web` ignores the empty-state row.
 - **`set_version`:** also updates and checks the root README badges.
 - **Tests:** `test_nemotron_args`, `test_blank_stream` (+2), `test_trace_tools_wall`, `test_pace_adaptive`, `test_git_unborn_note`.
 
-## v0.20.0 (2026-11-23): agent evaluation, traces, document headings
+## v0.20.0 (2026-11-23): traces, document headings
 - **`agents/trace.py`:**
   - At the end of each task, `record` writes `.session/traces/<run>.jsonl`: a run line, one line per model turn (from `run.perf`), and one per step in time order. Long values are cut, and the first error line is kept.
   - It never raises, and the last 30 traces are kept. `summary()` counts turns, tool calls and errors, retries, fallbacks and debug rounds.
   - `GET /api/sessions/{sid}/traces/{run}` returns a trace.
-- **`eval/`** (the v0.20 harness, removed in v1.1.0):
-  - `tasks.py`: 9 tasks with TR/EN prompts (plus opt-in ones: storefront, translation, hw_report and the big-test tasks), seeds and checkers. The checkers use Playwright, pytest on a copy with hidden tests, python-docx and pypdfium2, plus the trace.
-  - `run_eval.py`: an isolated app on a temporary AIIQ_DATA (settings and secrets copied from `data/`, the copy deleted), one chat per task, cancel on `--timeout`, then `report.md`, `report.json` and the traces in `eval/reports/<time>/`.
-  - `net_proxy.py`: pass-through with `/_ctl/cut`. It breaks the open streams and writes the AIIQ_NET_SIM file for 8 s. It is applied to the provider's `base_url` only during `net_drop`.
-  - `mock_solver.py`: solves all 9 tasks (the CI step "Eval self-test").
 - **`docs_gen`:**
   - `_space_headings`: `###Heading` with no space becomes a heading. It runs on the masked Markdown, so code is untouched; a lone `#hashtag` and `#1` are left alone.
   - `_html_md_headings`: `<p>### X</p>` becomes `<h3>` outside pre/code.
-- **`browser_tools.key_text`:** keys from `keys` / `text` / `key` / `press`, or from a `ref` that is not an element id. Found by eval `web_app` on evren:auto.
+- **`browser_tools.key_text`:** keys from `keys` / `text` / `key` / `press`, or from a `ref` that is not an element id.
 - **`checks.in_named_folder` / `_in_folder`:** one folder named in the request ("X/ klasöründe", "in the X/ folder") plus bare file names become `X/name`. `missing_deliverables` requires them inside a folder of that name, so a file found only by name elsewhere does not count.
-- **Eval checker fixes after the first real run:**
-  - `check_multi` reads Python names with `tokenize`, so the English word "price" in a docstring is not a leftover.
-  - `check_web` still tests a page written in the wrong folder; the "exists" checks fail and say where it was found.
-- **Tests:** `test_doc_headings`, `test_trace`, `test_eval_checks`, `test_browser_key_args`. `test_round_1122` now builds its PDF with Pillow, because pymupdf is not a dependency (CI failed on it).
+- **Tests:** `test_doc_headings`, `test_trace`, `test_browser_key_args`. `test_round_1122` now builds its PDF with Pillow, because pymupdf is not a dependency (CI failed on it).
 
 ## v0.19.0 (2026-11-23): safe parallel writes, undo, edge cases, CI
 - **`tools/safe_io.py`:**
@@ -955,7 +963,7 @@ TypeScript "market super app" built end to end on evren glm-5.3 (503 -> evren au
 Media and tooling round, tested live with EVREN `auto` and GLM 5.3; 49 unit tests (`tests/test_checks.py`, `test_media_services.py`, `test_studio.py`, `test_tools.py`) + 43 end-to-end checks.
 - **Services (`tools/services.py`):** `CATALOG` of keyed image (HF, Together, OpenAI, Gemini, Stability, Cloudflare) and stock (Pexels, Pixabay, Unsplash) services plus system ones (Pollinations, Openverse, Commons); `run()` tries usable ones in order, `QuotaError` blocks a service until its reset, the system service answers last; usage in `data/service_usage.json`; `/api/services`, `/api/media/test/{id}`, `/api/stock/test/{id}`.
 - **Video engine (`tools/video_edit.py`):** timeline JSON (scenes, clips, music, voice, logo, effects, look, aspect), patch format (`scenes{"n":…}`, `clips{"n":…}`, `add_*`, `remove_*`), `numbered_view` (what models see: `#` + clip type), a guard that refuses text styles sent to a non-text clip, free styled text (`free_text`: x/y %, `size_pct`, color, box, outline, shadow, align, animation), `EFFECTS` + `effect_chain`, zoompan/xfade, loudnorm + sidechain ducking, filter graph via `-/filter_complex`; projects saved as `<name>.timeline.json`.
-- **Studio API (`main.py`):** `/video/media`, `/video/project` GET/PUT, `/video/render`, `/video/ai` (model patch with one error-fed retry), `/video/voice`, `/api/video/music` (`tools/music.py`, 8 offline styles), `/api/music/library` (Openverse with retry/fallback queries), `/music/download` (+ CREDITS.txt), `/api/stt`, logo endpoints (`tools/logo.py` cut-out). `tools/animate.py`: image-to-video on HF ZeroGPU Spaces via `gradio_client`.
+- **Studio API (`main.py`):** `/video/media`, `/video/project` GET/PUT, `/video/render`, `/video/live` (the project a model is changing; `/video/ai` until v1.7.7), `/video/voice`, `/api/video/music` (`tools/music.py`, 8 offline styles), `/api/music/library` (Openverse with retry/fallback queries), `/music/download` (+ CREDITS.txt), `/api/stt`, logo endpoints (`tools/logo.py` cut-out). `tools/animate.py`: image-to-video on HF ZeroGPU Spaces via `gradio_client`.
 - **Front end:** `VideoStudio.jsx` (stage with draggable/resizable texts and layers, inspector, timeline, `focus()` = click anything to open its settings and jump to it, music library, voice-over, effects preview, live AI log; phone layout: fixed stage / toolbar / timeline + scrolling panel, `pointer:coarse` touch handles), `VoiceLibrary.jsx` (VoicePicker, TTS, STT dialogs), `LogoMaker.jsx`, colorful Create section in the (+) menu, `lib/errors.js` service-error translation; every backend `fail()` code has `err_<code>` in TR/EN.
 - **MCP (`mcp_client.py`):** OAuth 2.1 (metadata discovery, DCR, PKCE, `/api/mcp/{id}/oauth`, callback), `split_command` (npx `-y`), `search_servers` (registry, npm, GitHub, official first) behind the `mcp_search` tool.
 - **Skills:** `video-studio`, `localhost-project` (any stack on localhost: detect, install runtimes/packages/DB on Win/macOS/Linux, start, test, report). New optional `triggers:` regex in a skill's frontmatter (`catalog.matching_skills`): a matching request gets a "use_skill X first" line in the system prompt.

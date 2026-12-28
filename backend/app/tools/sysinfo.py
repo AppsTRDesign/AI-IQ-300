@@ -266,7 +266,7 @@ def _mobile_summary(fields=None) -> dict | str:
     """What the app installed for Android / Kotlin apps (read from folders, no tool started). A model asked "can a
     Kotlin app be built and tested here?" ran 'kotlinc -version' and 'gradle -version', found neither on PATH and
     reported "no" - while JDK, SDK, Gradle, an emulator and Maestro were all in data/mobile."""
-    from pathlib import Path
+    from .. import find_tools
     from . import mobile
     wanted = set(fieldspec.MOBILE) if fields is None else fields
     sdk = wanted & {"android_sdk", "platforms", "build_tools", "emulator", "system_images"}
@@ -290,21 +290,25 @@ def _mobile_summary(fields=None) -> dict | str:
     jh = mobile.java_home() if "jdk" in wanted else None
     result = {}
     if levels and fields is None:
-        result["android_levels"] = {a: {k: mobile.COMPAT.get(a, {}).get(k) for k in ("agp", "kotlin", "gradle", "jdk")}
+        result["android_levels"] = {a: {"target_sdk": int(a), **{k: mobile.COMPAT.get(a, {}).get(k) for k in ("agp", "kotlin", "gradle", "jdk")}}
                                     for a in levels}
+        result["gradles_installed"] = mobile.gradles()
     if "android_sdk" in wanted:
         result["android_sdk"] = str(root) if root.is_dir() else None
     for key in ("platforms", "build_tools", "emulator", "system_images"):
         if key in wanted:
             result[key] = inv.get(key)
     if "avds" in wanted:
-        result["avds"] = sorted(p.stem for p in (Path.home() / ".android" / "avd").glob("*.ini"))
+        result["avds"] = sorted(a["name"] for a in find_tools.avds())
     if "gradle" in wanted:
         result["gradle"] = gradle
     if "jdk" in wanted:
         result["jdk"] = str(jh) if jh else None
     if "flutter" in wanted:
         result["flutter"] = mobile.flutter_bin()
+    if fields is None:
+        result["android_studio"] = [find_tools.studio_info(p) for p in find_tools.studios()] or None
+        result["xcode"] = [str(p) for p in find_tools.xcodes()] or ("only on a Mac" if sys.platform != "darwin" else None)
     if "tool_paths" in wanted:  # set in every run command
         from .. import tool_homes
         result["tool_paths"] = {k: v for k, v in tool_homes.homes().items()
@@ -450,15 +454,12 @@ def environment(work_root=None, mobile: bool = True, query: str = "", fields=Non
                         "never read a repository file by file",
             "read_one_file": "fetch_url https://raw.githubusercontent.com/<owner>/<repo>/<branch>/<path>"}
     if wanted & {"skills", "agents"}:
-        from .. import skillpacks
         from ..agents import catalog
         for key, get in (("skills", catalog.skills), ("agents", catalog.agents)):
             if key in wanted:
                 try:
                     items = get()
                     env[key] = {k: v.get("title", "") for k, v in items.items()} if query else ", ".join(items)
-                    if key == "skills" and (packs := skillpacks.lines(short=True)):
-                        env["skill_packs"] = ", ".join(packs) + " (use_skill NAME lists the parts of one)"
                 except Exception:  # noqa: BLE001 - optional
                     pass
     if "commands" in wanted:

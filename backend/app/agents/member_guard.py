@@ -140,7 +140,7 @@ def extras(ctx, task: str, window: int, tools: set[str], given: bool = False) ->
     if window < 60_000:  # a small window still knows every skill by name (1383): the main local prompt does the same
         from . import catalog
         if "use_skill" in tools and (names := catalog.skill_list(short=True)):
-            out += "\n\n# Skills (use_skill NAME loads one when your part is its purpose): " + ", ".join(names)
+            out += "\n\n# Skills (use_skill NAME loads one when your part is its purpose): " + "; ".join(names)
         if "mcp" in tools:
             try:
                 from .. import mcp_client

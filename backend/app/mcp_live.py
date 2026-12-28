@@ -2,7 +2,7 @@
 could not see whether anything happened).
 
 Every call is kept here from its start. Three places show it: the live card in the chat (show_progress, MCP Apps), the
-page behind its link (/connect/live/<token>, duet.py) and Settings > MCP > Activity. A token is 256 random bits and shows one
+page behind its link (/connect/live/<token>, aiiq_connect.py) and Settings > MCP > Activity. A token is 256 random bits and shows one
 conversation's steps since show_progress was called: names, targets and the files made, never what a tool answered.
 
 data/mcp-live.json keeps the steps for the next start (2026-12-20: after a restart the card in VS Code said "waiting for the
@@ -129,7 +129,7 @@ SIGN = {**dict.fromkeys(("web_search", "research", "fetch_url", "places", "googl
         **dict.fromkeys(("ask_model", "ask_models", "team", "external_agent", "list_models", "model_performance",
                          "team_message", "team_return", "team_tasks"), "model"),
         **dict.fromkeys(("generate_image", "generate_video", "edit_video", "animate_image", "stock_photo", "render_diagram",
-                         "inspect_media", "text_to_speech", "speech_to_text"), "media"), **dict.fromkeys(("web_screenshot", "look_over"), "browser"),
+                         "inspect_media", "text_to_speech", "sound_effect", "speech_to_text"), "media"), **dict.fromkeys(("web_screenshot", "look_over"), "browser"),
         **dict.fromkeys(("software_info", "hardware_info", "system_info", "mobile_info", "health_check", "app_settings"), "info")}
 
 

@@ -219,6 +219,9 @@ function Levels({ p, u, level }) {
       {shown && (
         <div className="space-y-1 pb-2 pe-4 ps-9 @md:pe-5 @md:ps-10">
           <p className="pb-1 text-[11.5px] leading-snug text-subtle">{t("lvl_hint")}</p>
+          {p.studio && <p className="break-words text-[11.5px] leading-snug text-muted" title={p.studio.path}>{t("lvl_studio", { v: p.studio.version })}</p>}
+          {p.sdk && <p className="break-all text-[11.5px] leading-snug text-muted">SDK: {p.sdk}</p>}
+          {p.xcode?.length > 0 && <p className="text-[11.5px] leading-snug text-muted">{t("lvl_xcode", { v: p.xcode.join(", ") })}</p>}
           {(p.levels || []).map((l) => {
             const at = now?.api === l.api;
             const note = at ? `${formatPercent(now.pct)} · ${now.detail}` : [!l.installed && t("lvl_not_installed"), l.on && l.gradle && !l.gradle_ok && t("lvl_gradle_missing", { v: l.gradle }),

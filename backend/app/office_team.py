@@ -6,6 +6,7 @@
     roles      what a person is there for: a name and duties. The lead hands the parts out by them. Ready ones come with the app
                (their texts in languages/*.json: ofr_<id>, ofr_<id>_d, one duty per line); the user changes them and adds own ones
     works      kinds of job ("web site", "research"): the roles such a job needs, so choosing one puts the team together
+    crews      named teams of these people ("Site team"): one is chosen for a chat or a task, another for the next
     tasks      the board. A task runs as an ordinary task of a chat (Multi-agent mode), so approvals, files, resuming,
                memory and notifications are the app's own. The chat belongs to the office's project: one folder, one memory
 
@@ -23,14 +24,22 @@ import time
 import uuid
 from pathlib import Path
 
-from .config import DATA_DIR, atomic_write, load_settings, read_to_save, redact
+from .config import DATA_DIR, atomic_write, load_settings, read_to_save, redact, ui_lang
 from .events import bus
 
 log = logging.getLogger("aiiq.office")
 FILE = DATA_DIR / "office.json"
-NAMES = ["Rıfkı", "Ece", "Can", "Deniz", "Ada", "Mert", "Selin", "Kaan", "Derya", "Umut", "Melis", "Zeynep", "Emre"]  # as in office/state.js
+NAMES = ["Rıfkı", "Ece", "Can", "Deniz", "Ada", "Mert", "Selin", "Kaan", "Derya", "Umut", "Melis", "Zeynep", "Emre"]
+ABROAD = ["Richard", "Emma", "Leo", "Mia", "Ada", "Mark", "Sofia", "Kevin", "Nora", "Owen", "Elise", "Zoe", "Adam"]  # the same faces when the app is not in Turkish
+
+
+def named(i: int) -> str:
+    """The name a face has until the user gives one, in the app's language (an English office had Ece and Rıfkı, 2026-12-28)."""
+    return (NAMES if ui_lang() == "tr" else ABROAD)[i % len(NAMES)]
+
+
 LOOKS = len(NAMES)
-MAX_PEOPLE, MAX_TASKS, SHOWN = 12, 400, 150
+MAX_PEOPLE, FIRST, MAX_TASKS, SHOWN = 40, 8, 400, 150
 # id: (kind of work, icon, color, the specialist agent whose way of working goes along). Icons by name, see office/looks.js
 ROLES = {"frontend": ("code", "layout", "#4470c9", "coder"), "backend": ("code", "server", "#3f9b87", "coder"),
          "designer": ("code", "palette", "#c8506f", ""), "mobile": ("code", "phone", "#2f8fa3", "coder"),
@@ -60,8 +69,8 @@ def newcomers(n: int) -> list[dict]:
         used = set()
     finally:
         router.CHOSEN.reset(whole)
-    free = [i for i, x in enumerate(NAMES) if i and x.casefold() not in used] or list(range(1, len(NAMES)))
-    return [{"name": NAMES[free[k % len(free)]] + (f" {k // len(free) + 1}" if k >= len(free) else ""), "look": free[k % len(free)]} for k in range(n)]
+    free = [i for i in range(len(NAMES)) if i and named(i).casefold() not in used] or list(range(1, len(NAMES)))
+    return [{"name": named(free[k % len(free)]) + (f" {k // len(free) + 1}" if k >= len(free) else ""), "look": free[k % len(free)]} for k in range(n)]
 _lock = threading.RLock()
 _waiting: dict[str, asyncio.Event] = {}  # task id -> an automation that waits for its end
 _results: dict[str, dict] = {}
@@ -119,8 +128,8 @@ def agents() -> list[str]:
 def _first_team() -> list[dict]:
     names = _old_names()
     start = ["frontend", "backend", "tester", "researcher", "designer", "writer", "reviewer", "analyst"]
-    return [{"id": "p" + hashlib.sha1(a.encode()).hexdigest()[:8], "name": names.get(str(i + 1)) or NAMES[(i + 1) % LOOKS], "role": start[i % len(start)], "agent": a,
-             "note": "", "look": (i + 1) % LOOKS, "on": True, "effort": ""} for i, a in enumerate(agents()[:MAX_PEOPLE - 4])]
+    return [{"id": "p" + hashlib.sha1(a.encode()).hexdigest()[:8], "name": names.get(str(i + 1)) or named(i + 1), "role": start[i % len(start)], "agent": a,
+             "note": "", "look": (i + 1) % LOOKS, "on": True, "effort": ""} for i, a in enumerate(agents()[:FIRST])]
 
 
 def _skills(names) -> list[str]:
@@ -232,15 +241,42 @@ def save_work(wid: str, body: dict | None) -> None:
     _tell_team()
 
 
+def crews() -> list[dict]:
+    """The named teams, without people who are gone."""
+    have = {p["id"] for p in people()}
+    return [{**c, "who": [x for x in c.get("who") or [] if x in have]} for c in _read().get("crews") or []]
+
+
+def save_crew(cid: str, body: dict | None) -> None:
+    """A named team made or changed; None: deleted (its people stay)."""
+    row = None
+    if body is not None:
+        name, cast = " ".join(str(body.get("name") or "").split())[:40], _cast(body)
+        if not name or not cast["who"]:
+            raise ValueError("name")
+        row = {"id": cid, "name": name, "who": cast["who"], "as": cast["as"]}
+    with _change() as d:
+        rows = d.setdefault("crews", [])
+        at = next((i for i, c in enumerate(rows) if c["id"] == cid), len(rows))
+        rows[at:at + 1] = [row] if row else []
+    _tell_team()
+
+
+def for_chat(ids: list[str], as_: dict, model: str = "") -> dict:
+    """What a chat task needs to work with people of the office: those who can be members of its lead, and their agents."""
+    staff = usable(chosen(ids, as_), model or str(load_settings().get("active_model") or ""))
+    return {"team_people": [p["id"] for p in staff], "team_as": as_, "team_all": True, "team_members": list(dict.fromkeys(p["agent"] for p in staff if p["agent"]))}
+
+
 def lead() -> dict:
     d = _read().get("lead") or {}
-    return {"name": d.get("name") or _old_names().get("0") or NAMES[0], "look": int(d.get("look") or 0) % LOOKS, "voice": str(d.get("voice") or ""), "was": d.get("was") or []}
+    return {"name": d.get("name") or _old_names().get("0") or named(0), "look": int(d.get("look") or 0) % LOOKS, "voice": str(d.get("voice") or ""), "was": d.get("was") or []}
 
 
 def public() -> dict:
     d = _read()
     return {"people": people(), "lead": lead(), "project": d.get("project"), "stats": d.get("stats") or {},
-            "roles": list(roles().values()), "works": works(), "own": isinstance(d.get("people"), list)}
+            "roles": list(roles().values()), "works": works(), "crews": crews(), "own": isinstance(d.get("people"), list)}
 
 
 def _tell_team() -> dict:

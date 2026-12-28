@@ -133,6 +133,23 @@ def delete_work(wid: str):
     return {"ok": True}
 
 
+@router.put("/crews/{cid}")
+@router.post("/crews")
+def save_crew(body: dict, cid: str = ""):
+    cid = cid or "c" + uuid.uuid4().hex[:7]
+    try:
+        office_team.save_crew(cid, body)
+    except ValueError:
+        raise HTTPException(400, {"code": "office_name", "message": "Give it a name"}) from None
+    return {"id": cid}
+
+
+@router.delete("/crews/{cid}")
+def delete_crew(cid: str):
+    office_team.save_crew(cid, None)
+    return {"ok": True}
+
+
 # ---- the board ----
 class TaskIn(BaseModel):
     text: str = ""

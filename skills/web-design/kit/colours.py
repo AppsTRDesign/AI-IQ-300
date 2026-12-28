@@ -56,7 +56,7 @@ def readable(brand, on, need: float = 4.5):
 def palette(brand_s: str, accent_s: str | None, dark: bool) -> str:
     brand = rgb(brand_s)
     white, ink = rgb("#ffffff"), shade(brand, 0.12, 0.18)
-    on = white if ratio(brand, white) >= ratio(brand, ink) else ink
+    on = white if ratio(brand, white) >= ratio(brand, ink) or ratio(readable(brand, white), brand) <= ratio(readable(brand, ink), brand) else ink
     fixed = readable(brand, on)
     rows = {"--brand": fixed, "--on-brand": on}
     if accent_s:
@@ -66,7 +66,7 @@ def palette(brand_s: str, accent_s: str | None, dark: bool) -> str:
                      "--muted": shade(brand, 0.68, 0.08), "--ink": shade(brand, 0.92, 0.1),
                      "--ok": rgb("#5cc792"), "--wait": rgb("#e0b35a"), "--bad": rgb("#f08a80")})
         lighter = readable(brand, rows["--bg"], 4.5)
-        rows["--brand"], rows["--on-brand"] = lighter, (ink if ratio(lighter, ink) >= ratio(lighter, white) else white)
+        rows["--brand"], rows["--on-brand"] = readable(lighter, ink), ink
     else:
         rows.update({"--bg": shade(brand, 0.975, 0.25), "--card": white, "--line": shade(brand, 0.89, 0.12),
                      "--muted": shade(brand, 0.38, 0.1), "--ink": ink, "--ok": rgb("#1f7a4d"), "--wait": rgb("#8a5a00"), "--bad": rgb("#b3261e")})

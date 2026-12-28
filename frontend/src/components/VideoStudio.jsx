@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ModuleNotice } from "./ModulesPane";
 import {
-  Bot, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, FileAudio, Film, Image as ImageIcon, Loader2, Mic, Music2, Pause, Play,
-  Plus, Redo2, RotateCcw, Send, SkipBack, Sparkles, Trash2, Type, Undo2, Upload, Wand2, X, ZoomIn, ZoomOut,
+  Blocks, Bot, Check, Download, FolderOpen, Layers, Maximize2, MoreHorizontal, PenLine, SlidersHorizontal, ChevronDown, ChevronLeft, ChevronRight, Copy, FileAudio, Film, Image as ImageIcon, Loader2, Mic, Music2, Pause, Play,
+  Plus, Redo2, RotateCcw, SkipBack, Sparkles, Trash2, Type, Undo2, Upload, Volume2, Wand2, X, ZoomIn, ZoomOut,
 } from "lucide-react";
-import { useStore, useT } from "../lib/store";
+import { setStudioRef, useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
 import { formatPercent } from "../lib/fileTypes";
-import { inputCls } from "./ui";
+import { ContextMenu, inputCls, MenuItem, MenuSep } from "./ui";
+import ChatView from "./ChatView";
 import Select from "./Select";
 import VideoPlayer from "./VideoPlayer";
-import RevealButton from "./Reveal";
+import RevealButton, { canReveal, reveal } from "./Reveal";
+import VideoPrograms from "./VideoPrograms";
+import { FxSelect, SoundsPanel } from "./VideoSounds";
 import { CueBar, MoodSelect, VoicePicker } from "./VoiceLibrary";
 import { loadVoices } from "../lib/voices";
 import { ownTone, swapNotes, withTone } from "../lib/voiceTone";
@@ -18,7 +22,7 @@ import { ownTone, swapNotes, withTone } from "../lib/voiceTone";
 // Video Studio: a live, interactive editor over the same project file the edit_video tool renders
 // (<name>.timeline.json). The browser plays it with the engine's own timing (scene starts, transitions, Ken Burns,
 // text animations, effects, music); "Render" makes the final MP4 with ffmpeg. Every text and picture can be dragged
-// and styled; the AI box changes the project live (a patch from the model, applied at once).
+// and styled; beside it stands the chat itself, with everything it has; what a model saves shows here at once.
 
 const IMG = /\.(png|jpe?g|webp|bmp|gif|tiff?)$/i;
 const AUD = /\.(mp3|wav|m4a|aac|ogg|flac|opus)$/i;
@@ -426,6 +430,7 @@ function VoiceOverPanel({ t, st, onAdd, defaultVoice, onClose }) {
   const [own, setOwn] = useState(defaultVoice || {});
   const voice = withTone(own, settings);
   const setVoice = (v) => setOwn(ownTone(v, settings));
+  const [fx, setFx] = useState({});
   const [busy, setBusy] = useState(false);
   const area = useRef(null);
   const make = async () => {
@@ -433,7 +438,7 @@ function VoiceOverPanel({ t, st, onAdd, defaultVoice, onClose }) {
     setBusy(true);
     try {
       const r = await api.post(st.fileApi("/video/voice"), { text: text.trim(), voice: voice.voice || "", lang: voice.language || "", rate: voice.rate,
-        emotion: voice.emotion, ...(voice.mood ? { mood: voice.mood } : {}) });
+        emotion: voice.emotion, ...(voice.mood ? { mood: voice.mood } : {}), ...(fx.fx ? { effect: fx.fx, effect_amount: fx.fx_amount ?? 0.6 } : {}) });
       onAdd(r);
       tellSwaps(t, st, r.swaps);
       setText("");
@@ -454,6 +459,7 @@ function VoiceOverPanel({ t, st, onAdd, defaultVoice, onClose }) {
         <input type="range" min={0} max={1} step={0.05} value={voice.emotion} onChange={(e) => setVoice({ ...voice, emotion: +e.target.value })} className="min-w-0 flex-1" />
         <span className="w-10 text-end font-mono tabular-nums">{formatPercent(voice.emotion * 100)}</span>
       </div>
+      <FxSelect t={t} value={fx} onChange={(p) => setFx((v) => ({ ...v, ...p }))} />
       <button onClick={make} disabled={busy || !text.trim()} className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent py-2 text-[12.5px] font-medium text-accent-fg disabled:opacity-50">
         {busy ? <Loader2 size={14} className="animate-spin" /> : <Mic size={14} />}{t("vs_voiceover_add")}</button>
     </div>
@@ -461,10 +467,33 @@ function VoiceOverPanel({ t, st, onAdd, defaultVoice, onClose }) {
 }
 
 // ---------------------------------------------------------------- the studio
+// Two states of one project that grew from `was`: what only one side changed is taken from it; where both did, the user's hand wins.
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function join(was, mine, theirs) {
+  const out = {};
+  for (const k of new Set([...Object.keys(mine), ...Object.keys(theirs)])) {
+    const w = was?.[k], m = mine[k], o = theirs[k];
+    if (same(m, w)) out[k] = o;
+    else if (same(o, w) || !Array.isArray(m) || !Array.isArray(o) || !Array.isArray(w) || m.length !== w.length || o.length < w.length) out[k] = m;
+    else out[k] = o.map((x, i) => (i >= w.length || same(m[i], w[i]) ? x : m[i]));
+    if (out[k] === undefined) delete out[k];
+  }
+  return out;
+}
+
+// what is new or other in the scenes and layers: it lights up on the timeline for a moment
+const changedIn = (a, b) => ["scenes", "clips"].flatMap((k) => (b[k] || []).map((x, i) => (same(x, a?.[k]?.[i]) ? "" : `${k}${i}`))).filter(Boolean);
+
+const useWide = (q) => {
+  const [on, set] = useState(() => matchMedia(q).matches);
+  useEffect(() => { const m = matchMedia(q), f = () => set(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, [q]);
+  return on;
+};
+
 export default function VideoStudio() {
   const t = useT();
   const st = useStore.getState();
-  const dialog = useStore((s) => s.dialog);
+  const opened = useStore((s) => s.studio);
   const sessionId = useStore((s) => s.sessionId);
   const projectId = useStore((s) => s.projectId);
   const run = useStore((s) => (s.sessionId ? s.runs?.[s.sessionId] : null));
@@ -480,19 +509,21 @@ export default function VideoStudio() {
   const [side, setSide] = useState("props"); // props | media | voice
   const [binFilter, setBinFilter] = useState("all");
   const [presets, setPresets] = useState(false);
-  const [ai, setAi] = useState("");
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiLog, setAiLog] = useState([]);
-  const [agent, setAgent] = useState(false); // the chat agent works on this project (new media etc.)
-  const [mobileAi, setMobileAi] = useState(false);
+  const wide = useWide("(min-width: 1440px)"); // the settings and the chat side by side; narrower, one of them at a time
+  const [pane, setPane] = useState("edit"); // edit | chat
+  const [lit, setLit] = useState([]);
+  const [other, setOther] = useState(""); // another project a model made meanwhile
   const hist = useRef({ past: [], future: [] });
-  const lastLocal = useRef(0);
   const lastSaved = useRef("");
+  const rev = useRef("");
+  const since = useRef(0);
+  const home = useRef(sessionId);
+  const moving = useRef(Promise.resolve());
+  const now = useRef({}); // the newest state, for what runs later
   const stageBox = useRef(null);
   const videoRefs = useRef({});
   const musicRef = useRef(null);
   const audioRefs = useRef({});
-  const logEnd = useRef(null);
   const timelineRef = useRef(null);
   const propsRef = useRef(null);
   const [stage, stageRef] = useStageSize();
@@ -500,13 +531,16 @@ export default function VideoStudio() {
   const raw = useCallback((p) => st.fileApi(`/fs/raw?path=${encodeURIComponent(p)}`), [st]);
   const media = useMemo(() => Object.fromEntries(mediaList.map((m) => [m.path, m])), [mediaList]);
   const loadMedia = useCallback(() => api.get(st.fileApi("/video/media")).then((r) => setMediaList(r.media || [])).catch(() => {}), [st]);
-  const log = (role, text, extra = {}) => setAiLog((l) => [...l.slice(-40), { role, text, at: Date.now(), ...extra }]);
+  const show = (r) => { // a project from the disk
+    lastSaved.current = JSON.stringify(r.timeline);
+    rev.current = r.rev || "";
+    setTlRaw(r.timeline);
+    setProject(r.project);
+  };
 
   useEffect(() => {
-    api.get(st.fileApi(`/video/project?path=${encodeURIComponent(dialog?.path || "")}`)).then((r) => {
-      setTlRaw(r.timeline);
-      setProject(r.project);
-      lastSaved.current = JSON.stringify(r.timeline);
+    api.get(st.fileApi(`/video/project?path=${encodeURIComponent(opened?.path || "")}`)).then((r) => {
+      show(r);
       if (!r.timeline.scenes?.length && !r.timeline.clips?.length) setSide("media");
     }).catch((e) => st.notify(t("vs_open_failed"), "error", e.message));
     loadMedia();
@@ -518,11 +552,30 @@ export default function VideoStudio() {
       hist.current.past = [...hist.current.past.slice(-60), cur];
       hist.current.future = [];
     }
-    lastLocal.current = Date.now();
+   
     return next;
   });
-  const undo = () => { const h = hist.current; if (!h.past.length) return; setTlRaw((cur) => { h.future.push(cur); return h.past.pop(); }); lastLocal.current = Date.now(); };
-  const redo = () => { const h = hist.current; if (!h.future.length) return; setTlRaw((cur) => { h.past.push(cur); return h.future.pop(); }); lastLocal.current = Date.now(); };
+  const undo = () => { const h = hist.current; if (!h.past.length) return; setTlRaw((cur) => { h.future.push(cur); return h.past.pop(); }); };
+  const redo = () => { const h = hist.current; if (!h.future.length) return; setTlRaw((cur) => { h.past.push(cur); return h.future.pop(); }); };
+
+  const saveNow = async () => { // two saves never cross: the next waits for the one before
+    const turn = moving.current.catch(() => {}).then(async () => {
+      const { tl: cur } = now.current, text = JSON.stringify(cur);
+      if (!cur || text === lastSaved.current) return;
+      const was = JSON.parse(lastSaved.current || "{}");
+      const r = await api.put(st.fileApi("/video/project"), { timeline: cur, project_id: projectId || null, rev: rev.current });
+      if (r.conflict) { // a model saved in the same moment: both changes stay
+        rev.current = r.rev; lastSaved.current = JSON.stringify(r.timeline);
+        setTlRaw(join(was, now.current.tl, r.timeline));
+        return;
+      }
+      lastSaved.current = text; rev.current = r.rev || "";
+      if (r.project) setProject(r.project);
+      setSaved("saved");
+    });
+    moving.current = turn;
+    return turn;
+  };
 
   // autosave (1.2 s after the last change)
   useEffect(() => {
@@ -532,51 +585,65 @@ export default function VideoStudio() {
     setSaved("saving");
     const h = setTimeout(async () => {
       try {
-        const r = await api.put(st.fileApi("/video/project"), { timeline: tl, project_id: projectId || null });
-        lastSaved.current = s;
-        if (r.project) setProject(r.project);
-        setSaved("saved");
+        await saveNow();
       } catch { setSaved("error"); }
     }, 1200);
     return () => clearTimeout(h);
   }, [tl]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // live: the project file changed by the agent (edit_video saves it before rendering) arrives here
-  const agentRunning = agent && run?.status === "running";
+  // live: what a model saves (edit_video, or the file itself) shows here at once, with what it makes in the media list
+  const agentRunning = run?.status === "running";
+  const look = useCallback(async () => {
+    const { project: p, tl: cur, render: busy } = now.current;
+    if (busy?.busy || !cur || JSON.stringify(cur) !== lastSaved.current) return; // the user is changing something: saveNow joins the two
+    try {
+      const r = await api.get(st.fileApi(`/video/live?path=${encodeURIComponent(p || "")}&rev=${rev.current}&since=${since.current}`));
+      since.current ||= r.now;
+      const empty = !cur.scenes?.length && !cur.clips?.length;
+      if (r.other && empty) return show(await api.get(st.fileApi(`/video/project?path=${encodeURIComponent(r.other)}`)));
+      setOther(r.other || "");
+      if (!r.timeline || JSON.stringify(now.current.tl) !== lastSaved.current) return;
+      if (!same(r.timeline, cur)) {
+        hist.current.past = [...hist.current.past.slice(-60), cur];
+        setLit(changedIn(cur, r.timeline));
+      }
+      show(r);
+    } catch { /* offline for a moment */ }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!project) return;
-    const h = setInterval(async () => {
-      if (!agentRunning) loadMedia();
-      if (Date.now() - lastLocal.current < 5000 || render?.busy) return;
-      try {
-        const r = await api.get(st.fileApi(`/video/project?path=${encodeURIComponent(project)}`));
-        const s = JSON.stringify(r.timeline);
-        if (s !== lastSaved.current) {
-          lastSaved.current = s;
-          setTlRaw((cur) => { hist.current.past.push(cur); return r.timeline; });
-          loadMedia();
-          log("ai", t("vs_ai_updated"));
-        }
-      } catch { /* offline for a moment */ }
-    }, agentRunning ? 1500 : 4000);
-    return () => clearInterval(h);
-  }, [project, render?.busy, agentRunning]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!tl) return undefined;
+    look();
+    const a = setInterval(look, agentRunning ? 900 : 4000), b = setInterval(loadMedia, agentRunning ? 5000 : 8000);
+    return () => { clearInterval(a); clearInterval(b); };
+  }, [!!tl, agentRunning]); // eslint-disable-line react-hooks/exhaustive-deps
+  const steps = run?.steps || [], stepsDone = steps.filter((x) => x.status !== "running").length;
+  useEffect(() => { if (stepsDone) { look(); loadMedia(); } }, [stepsDone, agentRunning]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!lit.length) return undefined;
+    const h = setTimeout(() => setLit([]), 2200);
+    return () => clearTimeout(h);
+  }, [lit]);
 
-  // the agent's steps, live
-  const steps = run?.steps || [];
-  const lastStep = steps[steps.length - 1];
+  // The chat beside it: a message takes along what is open here. A chat made by the first message gets the files made before it.
   useEffect(() => {
-    if (!agent || !lastStep) return;
-    log("step", `${lastStep.title || lastStep.kind}`, { status: lastStep.status });
-  }, [agent, steps.length]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (home.current === sessionId) return;
+    const was = home.current;
+    home.current = sessionId;
+    if (was || !sessionId) { useStore.setState({ studio: null }); return; } // another chat was opened: another folder
+    moving.current = moving.current.catch(() => {}).then(() => api.post(`/api/sessions/${sessionId}/video/adopt`).catch(() => {})).then(loadMedia);
+  }, [sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (agent && run && run.status !== "running") {
-      setAgent(false);
-      log("ai", run.text ? String(run.text).slice(0, 400) : t("vs_ai_agent_done"));
-      loadMedia();
-    }
-  }, [run?.status]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { logEnd.current?.scrollIntoView({ block: "end" }); }, [aiLog.length]);
+    setStudioRef(async () => {
+      await new Promise((r) => { setTimeout(r, 40); }); // the effect above has seen the new chat
+      const x = now.current;
+      if (!x.project) lastSaved.current = ""; // nothing on the disk yet: the model gets a file to change
+      await saveNow().catch(() => {});
+      const path = now.current.project || (x.tl?.output || "videos/studio.mp4").replace(/\.\w+$/, ".timeline.json"), k = x.sel;
+      const item = k?.kind === "scene" || k?.kind === "stext" ? `scene ${k.i + 1}${k.key ? `, its ${k.key}` : ""}` : k?.kind === "clip" ? `layer (clip) ${k.i + 1}` : k?.kind === "music" ? "the music" : "";
+      return { kind: "ref", name: path.split("/").pop(), path, studio: { about: `${(x.tl?.scenes || []).length} scenes, ${(x.tl?.clips || []).length} layers, ${x.T?.toFixed(1)} s, video file ${x.tl?.output || "videos/studio.mp4"}`, selected: item, time: x.time?.toFixed(1) } };
+    });
+    return () => setStudioRef(null);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const frame = useMemo(() => {
     if (!tl) return { W: 1280, H: 720 };
@@ -585,6 +652,11 @@ export default function VideoStudio() {
   }, [tl]);
   const tm = useMemo(() => (tl ? timing(tl, media) : { scenes: [], L: 0 }), [tl, media]);
   const T = useMemo(() => (tl ? totalLength(tl, tm) : 1), [tl, tm]);
+  now.current = { tl, project, render, sel, time, T };
+  useEffect(() => { setTime((x) => Math.min(x, T)); }, [T]); // the video got shorter: the playhead stood behind its end
+  useEffect(() => { // what was selected may be gone after a change from the chat
+    if (sel?.kind === "clip" && !tl?.clips?.[sel.i] || ["scene", "stext"].includes(sel?.kind) && !tl?.scenes?.[sel.i] || sel?.kind === "music" && !tl?.music) setSel(null);
+  }, [tl]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // playback clock
   useEffect(() => {
@@ -653,7 +725,7 @@ export default function VideoStudio() {
 
   useEffect(() => {
     const k = (e) => {
-      if (/input|textarea|select/i.test(e.target.tagName)) return;
+      if (/input|textarea|select/i.test(e.target.tagName) || e.target.isContentEditable || useStore.getState().dialog || useStore.getState().confirmState || e.defaultPrevented) return;
       if (e.key === " ") { e.preventDefault(); toggle(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); }
@@ -664,9 +736,10 @@ export default function VideoStudio() {
     return () => window.removeEventListener("keydown", k);
   });
 
-  const close = () => { setPlaying(false); useStore.setState({ dialog: null }); };
+  const close = async () => { setPlaying(false); await saveNow().catch(() => {}); useStore.setState({ studio: null }); };
   const toggle = () => { if (time >= T - 0.05) setTime(0); setPlaying((p) => !p); };
-  const showProps = () => { setSide("props"); setMobileAi(false); };
+  const showProps = () => { setSide("props"); setPane("edit"); };
+  const showSide = (k) => { setSide(k); setPane("edit"); };
   // Whatever is clicked (on the preview or the timeline) opens its settings: the playhead moves into it when it is not
   // on screen, the timeline scrolls to its block and the settings panel scrolls to the top.
   const spanOf = (s) => {
@@ -763,6 +836,40 @@ export default function VideoStudio() {
       setTl((c) => ({ ...c, clips: [...(c.clips || []), { type: "audio", src: m.path, start: +time.toFixed(2), dur: m.duration || 5, volume: 1 }] }));
     }
   };
+  const [projects, setProjects] = useState(null); // {x, y, rows}: the menu of this folder's projects
+  const listProjects = async (e) => {
+    const at = e.currentTarget.getBoundingClientRect();
+    const r = await api.get(st.fileApi("/video/project?path=")).catch(() => null);
+    setProjects({ x: at.left, y: at.bottom + 4, rows: r?.projects || [] });
+  };
+  const openProject = async (path, fresh = false) => {
+    await saveNow().catch(() => {});
+    const p = await api.get(st.fileApi(`/video/project?path=${encodeURIComponent(path)}${fresh ? "&fresh=true" : ""}`));
+    hist.current = { past: [], future: [] };
+    since.current = 0;
+    setOther("");
+    show(p);
+    setSel(null);
+    setTime(0);
+  };
+  const wanted = useRef(opened?.path || "");
+  useEffect(() => { // a project clicked in the chat beside it
+    const p = opened?.path || "";
+    if (p !== wanted.current) { wanted.current = p; if (p) openProject(p).catch(() => {}); }
+  }, [opened]); // eslint-disable-line react-hooks/exhaustive-deps
+  const programDone = async (r, as) => { // a part, composition or tool result became a file: it goes onto the timeline
+    await loadMedia();
+    if (r.project) { // a template made a whole project: it opens in place of the current one, which stays in its own file
+      return openProject(r.project);
+    }
+    const src = r.files?.[0];
+    if (!src || as === "none") return;
+    const kind = AUD.test(src) ? "audio" : IMG.test(src) ? "image" : "video";
+    if (as === "layer" && kind !== "audio") {
+      setTl((c) => ({ ...c, clips: [...(c.clips || []), { type: kind, src, start: +time.toFixed(2), dur: r.duration || 4 }] }));
+      setSel({ kind: "clip", i: (tl.clips || []).length });
+    } else addMedia({ path: src, kind, duration: r.duration }, kind === "audio" ? "clip" : "scene");
+  };
   const addText = (preset = "caption") => {
     const p = TEXT_PRESETS[preset] || TEXT_PRESETS.caption;
     setTl((c) => ({ ...c, clips: [...(c.clips || []), { type: "text", ...p, text: t(`vs_preset_${preset}_text`), start: +time.toFixed(2), dur: 3 }] }));
@@ -770,10 +877,14 @@ export default function VideoStudio() {
     setPresets(false);
     showProps();
   };
+  const addSound = (r, volume = 0.6) => {
+    setTl((c) => ({ ...c, clips: [...(c.clips || []), { type: "audio", src: r.path, start: +time.toFixed(2), dur: r.duration || 1, volume }] }));
+    loadMedia();
+  };
   const addVoiceClip = (r) => {
     setTl((c) => ({ ...c, clips: [...(c.clips || []), { type: "audio", src: r.path, start: +time.toFixed(2), dur: r.duration || 4, volume: 1, name: "voice" }] }));
     loadMedia();
-    log("ai", t("vs_voiceover_added", { s: (r.duration || 0).toFixed(1) }));
+    st.notify(t("vs_voiceover_added", { s: (r.duration || 0).toFixed(1) }), "ok");
   };
 
   // ------------------------------------------------ dragging on the preview (top-left in % of the frame)
@@ -899,7 +1010,7 @@ export default function VideoStudio() {
       loadMedia();
       // the render filled in the animated clips: reload the project so the preview plays them
       const p = await api.get(st.fileApi(`/video/project?path=${encodeURIComponent(r.project || project || "")}`)).catch(() => null);
-      if (p?.timeline) { lastSaved.current = JSON.stringify(p.timeline); setTlRaw(p.timeline); }
+      if (p?.timeline) show(p);
     } catch (e) { setRender({ error: e.message }); }
   };
   const upload = async (files) => {
@@ -912,34 +1023,33 @@ export default function VideoStudio() {
     }
     loadMedia();
   };
-  const sendToAgent = async (request) => {
-    if (!sessionId) { st.notify(t("vs_no_chat"), "error"); return; }
-    const p = project || (tl.output || "videos/studio.mp4").replace(/\.\w+$/, ".timeline.json");
-    await api.put(st.fileApi("/video/project"), { timeline: tl, project_id: projectId || null }).catch(() => {});
-    st.send(t("vs_ai_prompt", { project: p, output: tl.output || "videos/studio.mp4", request }));
-    setAgent(true);
-    log("ai", t("vs_ai_sent"));
+  const askChat = (request) => { setPane("chat"); st.send(request); };
+  // Files of the media list: renamed or deleted on the disk; the places of the timeline that use one follow
+  const uses = (p) => (tl.scenes || []).filter((x) => x.src === p || x.animated_src === p).length + (tl.clips || []).filter((c) => c.src === p).length + ((typeof tl.music === "string" ? tl.music : tl.music?.src) === p ? 1 : 0);
+  const deleteMedia = async (paths) => {
+    const used = paths.reduce((n, p) => n + uses(p), 0);
+    const names = paths.length > 1 ? t("vs_del_many", { n: paths.length }) : paths[0].split("/").pop();
+    if (!(await st.confirm({ title: t("vs_del_file"), message: `${names}\n${t(used ? "vs_del_used" : "vs_del_gone", { n: used })}`, confirmLabel: t("delete"), danger: true }))) return false;
+    let failed = "";
+    const gone = [];
+    for (const path of paths) try { await api.post(st.fileApi("/fs/op"), { op: "delete", path }); gone.push(path); } catch (e) { failed = e.message; }
+    if (used && gone.length) {
+      const out = new Set(gone);
+      setSel(null);
+      setTl((c) => ({ ...c, scenes: (c.scenes || []).filter((x) => !out.has(x.src)).map((x) => (out.has(x.animated_src) ? clean({ ...x, animated_src: undefined }) : x)), clips: (c.clips || []).filter((x) => !out.has(x.src)),
+        ...(out.has(typeof c.music === "string" ? c.music : c.music?.src) ? { music: null } : {}) }));
+    }
+    setMediaList((l) => l.filter((m) => !gone.includes(m.path)));
+    if (failed) st.notify(failed, "error");
+    loadMedia();
+    return true;
   };
-  const askAi = async () => {
-    const request = ai.trim();
-    if (!request || aiBusy) return;
-    setAi("");
-    log("user", request);
-    setAiBusy(true);
-    try {
-      const r = await api.post(st.fileApi("/video/ai"), { timeline: tl, request, model: st.currentModel(), project_id: projectId || null,
-        lang: st.prefs?.lang });
-      if (r.need_agent) {
-        log("ai", r.message || t("vs_ai_need_agent"));
-        await sendToAgent(request);
-      } else {
-        setTl(r.timeline);
-        log("ai", r.message || t("vs_ai_applied"), { ms: r.ms });
-        if (r.ignored?.length) log("warn", t("vs_ai_ignored", { keys: r.ignored.join(", ") }));
-      }
-    } catch (e) {
-      log("warn", e.detail && e.detail !== e.message ? `${e.message} · ${String(e.detail).slice(0, 200)}` : e.message);
-    } finally { setAiBusy(false); }
+  const renameMedia = async (path, name) => {
+    const to = [...path.split("/").slice(0, -1), name].join("/");
+    try { await api.post(st.fileApi("/fs/op"), { op: "rename", path, name }); } catch (e) { return st.notify(e.message, "error"); }
+    const swap = (x) => (x && typeof x === "object" ? { ...x, ...(x.src === path ? { src: to } : {}), ...(x.animated_src === path ? { animated_src: to } : {}) } : x === path ? to : x);
+    if (uses(path)) setTl((c) => ({ ...c, scenes: (c.scenes || []).map(swap), clips: (c.clips || []).map(swap), ...(c.music ? { music: swap(c.music) } : {}) }));
+    return loadMedia();
   };
 
   if (!tl) {
@@ -966,10 +1076,15 @@ export default function VideoStudio() {
         <button onClick={close} className="rounded-lg p-1.5 text-muted hover:bg-hover" title={t("vs_close")}><X size={18} /></button>
         <Film size={17} className="text-violet-500" />
         <span className="font-semibold">{t("vs_title")}</span>
-        <span className="hidden truncate font-mono text-[11px] text-subtle sm:inline">{project || tl.output}</span>
+        <button onClick={listProjects} title={t("vs_projects")} className="flex min-w-0 items-center gap-1 rounded-lg px-1.5 py-1 font-mono text-[11px] text-muted hover:bg-hover"><span className="truncate">{(project || tl.output || "").split("/").pop().replace(/\.timeline\.json$|\.\w+$/, "")}</span><ChevronDown size={12} className="shrink-0" /></button>
+        {projects && <ContextMenu x={projects.x} y={projects.y} onClose={() => setProjects(null)}>
+          <MenuItem icon={Plus} label={t("vs_new_project")} onClick={() => openProject("", true)} />
+          {projects.rows.length > 0 && <MenuSep />}
+          {projects.rows.map((x) => <MenuItem key={x} icon={x === project ? Check : Film} label={x.split("/").pop().replace(/\.timeline\.json$/, "")} onClick={() => openProject(x)} />)}
+        </ContextMenu>}
         <span className={`hidden text-[11px] sm:inline ${saved === "error" ? "text-danger" : "text-subtle"}`}>{t(`vs_${saved}`)}</span>
         <ModuleNotice need="ffmpeg" className="ms-2 py-1" />
-        {(aiBusy || agentRunning) && <span className="flex items-center gap-1 rounded-md bg-accent/10 px-1.5 py-0.5 text-[11px] text-accent"><Loader2 size={11} className="animate-spin" />{t("vs_ai_working")}</span>}
+        {agentRunning && <span className="flex items-center gap-1 rounded-md bg-accent/10 px-1.5 py-0.5 text-[11px] text-accent"><Loader2 size={11} className="animate-spin" />{t("vs_ai_working")}</span>}
         <div className="ms-auto flex items-center gap-1">
           <button onClick={undo} className="rounded-lg p-1.5 text-muted hover:bg-hover" title={`${t("vs_undo")} (Ctrl+Z)`}><Undo2 size={16} /></button>
           <button onClick={redo} className="rounded-lg p-1.5 text-muted hover:bg-hover" title={`${t("vs_redo")} (Ctrl+Y)`}><Redo2 size={16} /></button>
@@ -980,6 +1095,8 @@ export default function VideoStudio() {
         </div>
       </header>
 
+      {other && <div role="status" className="flex shrink-0 items-center gap-2 border-b border-line bg-accent-soft px-3 py-1.5 text-[12.5px]"><Film size={14} className="shrink-0 text-accent" /><span className="min-w-0 truncate">{t("vs_other_project", { name: other.split("/").pop().replace(".timeline.json", "") })}</span>
+        <button onClick={() => openProject(other)} className="shrink-0 rounded-lg bg-accent px-2.5 py-1 text-[12px] font-medium text-accent-fg">{t("open")}</button><button onClick={() => { since.current = 0; setOther(""); }} aria-label={t("close")} className="rounded-lg p-1 text-muted hover:bg-hover"><X size={14} /></button></div>}
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* phones: picture, controls and timeline keep their height; the settings panel below gets the rest and scrolls */}
         <section className="flex shrink-0 flex-col lg:min-h-0 lg:flex-1 lg:shrink">
@@ -1008,7 +1125,7 @@ export default function VideoStudio() {
             </div>
             <div className="mx-1 hidden h-5 w-px bg-line sm:block" />
             <div className="flex w-full items-center justify-between gap-0.5 sm:contents">
-            <button title={t("vs_media")} onClick={() => { setBinFilter("all"); if (side === "media") showProps(); else { setSide("media"); setMobileAi(false); } }} className={`${toolBtn} ${side === "media" ? "bg-active" : ""}`}><Plus size={14} className="text-sky-500" /><span className={lbl}>{t("vs_media")}</span></button>
+            <button title={t("vs_media")} onClick={() => { setBinFilter("all"); if (side === "media") showProps(); else { showSide("media"); } }} className={`${toolBtn} ${side === "media" ? "bg-active" : ""}`}><Plus size={14} className="text-sky-500" /><span className={lbl}>{t("vs_media")}</span></button>
             <div className="relative">
               <button title={t("vs_add_text")} onClick={() => setPresets(!presets)} className={toolBtn}><Type size={14} className="text-blue-500" /><span className={lbl}>{t("vs_add_text")}</span><ChevronDown size={12} /></button>
               {presets && (
@@ -1022,12 +1139,14 @@ export default function VideoStudio() {
                 </div>
               )}
             </div>
-            <button title={t("vs_add_image")} onClick={() => { setBinFilter("image"); setSide("media"); setMobileAi(false); }} className={toolBtn}><ImageIcon size={14} className="text-violet-500" /><span className={lbl}>{t("vs_add_image")}</span></button>
-            <button title={t("vs_voiceover")} onClick={() => { if (side === "voice") showProps(); else { setSide("voice"); setMobileAi(false); } }} className={`${toolBtn} ${side === "voice" ? "bg-active" : ""}`}><Mic size={14} className="text-emerald-500" /><span className={lbl}>{t("vs_voiceover")}</span></button>
+            <button title={t("vs_add_image")} onClick={() => { setBinFilter("image"); showSide("media"); }} className={toolBtn}><ImageIcon size={14} className="text-violet-500" /><span className={lbl}>{t("vs_add_image")}</span></button>
+            <button title={t("vs_programs")} onClick={() => { if (side === "programs") showProps(); else { showSide("programs"); } }} className={`${toolBtn} ${side === "programs" ? "bg-active" : ""}`}><Blocks size={14} className="text-amber-500" /><span className={lbl}>{t("vs_programs")}</span></button>
+            <button title={t("vs_sounds")} onClick={() => { if (side === "sounds") showProps(); else { showSide("sounds"); } }} className={`${toolBtn} ${side === "sounds" ? "bg-active" : ""}`}><Volume2 size={14} className="text-orange-500" /><span className={lbl}>{t("vs_sounds")}</span></button>
+            <button title={t("vs_voiceover")} onClick={() => { if (side === "voice") showProps(); else { showSide("voice"); } }} className={`${toolBtn} ${side === "voice" ? "bg-active" : ""}`}><Mic size={14} className="text-emerald-500" /><span className={lbl}>{t("vs_voiceover")}</span></button>
             <button title={t("vs_music")} onClick={() => { if (!music?.src) setTl((c) => ({ ...c, music: { src: "ambient", volume: 0.45 } })); focus({ kind: "music" }, { seek: false }); }}
-              className={`${toolBtn} ${sel?.kind === "music" && !mobileAi && side === "props" ? "bg-active" : ""}`}><Music2 size={14} className="text-amber-500" /><span className={lbl}>{t("vs_music")}</span></button>
-            <button title={t("vs_project")} onClick={() => focus({ kind: "project" })} className={`${toolBtn} ${(!sel || sel.kind === "project") && !mobileAi && side === "props" ? "bg-active" : ""}`}><Sparkles size={14} className="text-pink-500" /><span className={lbl}>{t("vs_project")}</span></button>
-            <button onClick={() => setMobileAi(!mobileAi)} className={`${toolBtn} lg:hidden ${mobileAi ? "bg-active" : ""}`}><Bot size={14} className="text-accent" />AI</button>
+              className={`${toolBtn} ${sel?.kind === "music" && side === "props" ? "bg-active" : ""}`}><Music2 size={14} className="text-amber-500" /><span className={lbl}>{t("vs_music")}</span></button>
+            <button title={t("vs_project")} onClick={() => focus({ kind: "project" })} className={`${toolBtn} ${(!sel || sel.kind === "project") && side === "props" ? "bg-active" : ""}`}><Sparkles size={14} className="text-pink-500" /><span className={lbl}>{t("vs_project")}</span></button>
+            {!wide && <button title={t("vs_tab_chat")} onClick={() => setPane(pane === "chat" ? "edit" : "chat")} className={`${toolBtn} ${pane === "chat" ? "bg-active" : ""}`}><Bot size={14} className="text-accent" /><span className={lbl}>{t("vs_tab_chat")}</span></button>}
             </div>
             <div className="ms-auto hidden items-center gap-1 sm:flex">
               <button onClick={() => setPps((p) => Math.max(10, p / 1.4))} className="rounded-lg p-1.5 hover:bg-hover"><ZoomOut size={15} /></button>
@@ -1035,7 +1154,7 @@ export default function VideoStudio() {
             </div>
           </div>
           <div ref={timelineRef} dir="ltr" className="relative max-h-[24vh] shrink-0 overflow-auto overscroll-contain border-t border-line bg-elev/50 lg:max-h-[34vh]">
-            <div className="relative select-none" style={{ width }} onPointerDown={scrub}>
+            <div className="relative select-none" style={{ width, minWidth: "100%" }} onPointerDown={scrub}>
               <Ruler T={T} pps={pps} />
               <Track label={t("vs_scenes")} icon={Film}>
                 {(tl.scenes || []).map((s, k) => {
@@ -1045,7 +1164,7 @@ export default function VideoStudio() {
                   const label = [s.title, s.caption, s.lower_third].map((v) => (v && typeof v === "object" ? v.text : v)).find(Boolean);
                   return (
                     <div key={k} onPointerDown={(e) => { e.stopPropagation(); focus({ kind: "scene", i: k }); }}
-                      className={`absolute top-1 bottom-1 [@media(pointer:coarse)]:touch-pan-x overflow-hidden rounded-md border text-[10.5px] text-white ${active ? "border-accent ring-2 ring-accent/40" : "border-white/20"}`}
+                      className={`absolute top-1 bottom-1 [@media(pointer:coarse)]:touch-pan-x overflow-hidden rounded-md border text-[10.5px] text-white ${active ? "border-accent ring-2 ring-accent/40" : "border-white/20"} ${lit.includes(`scenes${k}`) ? "vs-lit" : ""}`}
                       style={{ left: info.start * pps, width: Math.max(info.dur * pps - 2, 8), zIndex: active ? 5 : 1 }}>
                       {kindOf(s.src) === "image" ? <img src={raw(s.src)} alt="" className="absolute inset-0 h-full w-full object-cover opacity-70" draggable={false} />
                         : <video src={`${raw(s.src)}#t=${num(s.in, 0) + 0.2}`} muted preload="metadata" className="absolute inset-0 h-full w-full object-cover opacity-70" />}
@@ -1060,7 +1179,7 @@ export default function VideoStudio() {
               {(tl.clips || []).map((c, i) => (
                 <Track key={i} label={c.type === "text" ? t("vs_text") : c.type === "audio" ? (c.name === "voice" ? t("vs_voiceover") : t("vs_sound")) : c._logo ? "Logo" : t("vs_layer")} icon={c.type === "text" ? Type : c.type === "audio" ? (c.name === "voice" ? Mic : Music2) : ImageIcon} small>
                   <div onPointerDown={dragBlock("clip", i, "move")}
-                    className={`absolute top-1 bottom-1 [@media(pointer:coarse)]:touch-pan-x cursor-grab overflow-hidden rounded-md text-[10.5px] text-white ${c.type === "text" ? "bg-sky-600/80" : c.type === "audio" ? "bg-emerald-600/80" : "bg-violet-600/80"} ${sel?.kind === "clip" && sel.i === i ? "ring-2 ring-accent" : ""}`}
+                    className={`absolute top-1 bottom-1 [@media(pointer:coarse)]:touch-pan-x cursor-grab overflow-hidden rounded-md text-[10.5px] text-white ${c.type === "text" ? "bg-sky-600/80" : c.type === "audio" ? "bg-emerald-600/80" : "bg-violet-600/80"} ${sel?.kind === "clip" && sel.i === i ? "ring-2 ring-accent" : ""} ${lit.includes(`clips${i}`) ? "vs-lit" : ""}`}
                     style={{ left: num(c.start, 0) * pps, width: Math.max((c._logo && !c.dur ? T - num(c.start, 0) : num(c.dur, c.type === "text" ? 3 : 5)) * pps, 10) }}>
                     {c.type !== "text" && <span onPointerDown={dragBlock("clip", i, "trim")} className="absolute inset-y-0 start-0 z-[2] w-2.5 touch-none cursor-ew-resize [@media(pointer:coarse)]:w-5 bg-white/30 hover:bg-accent" />}
                     <span className="block truncate px-2.5 leading-[22px]">{c.type === "text" ? c.text : (c.src || "").split("/").pop()}</span>
@@ -1085,10 +1204,16 @@ export default function VideoStudio() {
           </div>
         </section>
 
-        <aside className="flex min-h-0 w-full flex-1 flex-col border-t border-line lg:w-[350px] lg:flex-none lg:border-s lg:border-t-0">
-          <div ref={propsRef} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 ${mobileAi ? "hidden lg:block" : ""}`}>
+        <aside className={`flex min-h-0 w-full flex-1 flex-col border-t border-line lg:flex-none lg:border-s lg:border-t-0 ${wide ? "lg:w-[330px]" : "lg:w-[380px]"}`}>
+          {!wide && <div role="tablist" className="flex shrink-0 gap-1 border-b border-line p-1.5">{[["edit", "vs_tab_edit", SlidersHorizontal], ["chat", "vs_tab_chat", Bot]].map(([k, l, I]) => (
+            <button key={k} role="tab" aria-selected={pane === k} onClick={() => setPane(k)} className={`flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg text-[12.5px] ${pane === k ? "bg-active font-medium" : "text-muted hover:bg-hover"}`}><I size={14} />{t(l)}{k === "chat" && agentRunning && <Loader2 size={12} className="animate-spin text-accent" />}</button>))}</div>}
+          <div ref={propsRef} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 ${wide || pane === "edit" ? "" : "hidden"}`}>
             {side === "media" ? (
-              <MediaBin list={mediaList} raw={raw} t={t} onAdd={addMedia} onUpload={upload} filter={binFilter} setFilter={setBinFilter} onClose={showProps} />
+              <MediaBin list={mediaList} raw={raw} t={t} onAdd={addMedia} onUpload={upload} onDelete={deleteMedia} onRename={renameMedia} uses={uses} filter={binFilter} setFilter={setBinFilter} onClose={showProps} />
+            ) : side === "programs" ? (
+              <VideoPrograms media={mediaList} raw={raw} sel={selItem} tl={tl} onDone={programDone} onAsk={askChat} onClose={showProps} />
+            ) : side === "sounds" ? (
+              <SoundsPanel t={t} st={st} onAdd={addSound} onClose={showProps} />
             ) : side === "voice" ? (
               <VoiceOverPanel t={t} st={st} onAdd={addVoiceClip} defaultVoice={voiceOf(tl)} onClose={showProps} />
             ) : (
@@ -1096,29 +1221,9 @@ export default function VideoStudio() {
                 onDelete={removeSel} onDuplicate={duplicate} onMove={moveScene} setSel={setSel} />
             )}
           </div>
-          <div className={`shrink-0 border-t border-line ${mobileAi ? "flex min-h-0 flex-1 flex-col" : "hidden lg:block"}`}>
-            {aiLog.length > 0 && (
-              <div className="max-h-44 min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pt-2 text-[11.5px]">
-                {aiLog.map((m, n) => (
-                  <div key={n} className={m.role === "user" ? "ms-6 rounded-lg bg-accent/10 px-2 py-1" : m.role === "warn" ? "rounded-lg bg-warn/10 px-2 py-1 text-warn"
-                    : m.role === "step" ? "flex items-center gap-1 px-1 text-muted" : "me-4 rounded-lg bg-hover px-2 py-1"}>
-                    {m.role === "step" && (m.status === "running" ? <Loader2 size={10} className="animate-spin" /> : <Check size={10} className="text-ok" />)}
-                    {m.role === "ai" && <Bot size={11} className="me-1 inline text-accent" />}{m.text}{m.ms ? <span className="ms-1 text-subtle">· {(m.ms / 1000).toFixed(1)} s</span> : null}
-                  </div>
-                ))}
-                <div ref={logEnd} />
-              </div>
-            )}
-            <div className="flex items-end gap-1.5 p-2">
-              <Bot size={16} className="mb-2 shrink-0 text-accent" />
-              <textarea value={ai} onChange={(e) => setAi(e.target.value)} rows={1} placeholder={t("vs_ai_placeholder")}
-                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); askAi(); } }}
-                className={`${inputCls} max-h-24 min-h-[36px] resize-none !py-2 !text-[12.5px]`} />
-              <button onClick={askAi} disabled={!ai.trim() || aiBusy} className="mb-0.5 rounded-lg bg-accent p-2 text-accent-fg disabled:opacity-40">
-                {aiBusy ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}</button>
-            </div>
-          </div>
+          {!wide && <div className={`min-h-0 flex-1 flex-col ${pane === "chat" ? "flex" : "hidden"}`}><ChatView studio /></div>}
         </aside>
+        {wide && <aside className="flex min-h-0 w-[400px] shrink-0 flex-col border-s border-line 2xl:w-[440px]" aria-label={t("vs_tab_chat")}><ChatView studio /></aside>}
       </div>
 
       {musicUrl && <audio ref={musicRef} src={musicUrl} loop preload="auto" />}
@@ -1184,40 +1289,93 @@ function Track({ label, icon: Icon, children, small }) {
   );
 }
 
-function MediaBin({ list, raw, t, onAdd, onUpload, onClose, filter, setFilter }) {
+function MediaBin({ list, raw, t, onAdd, onUpload, onClose, filter, setFilter, onDelete, onRename, uses }) {
+  const st = useStore.getState();
   const input = useRef(null);
+  const box = useRef(null);
+  const [marks, setMarks] = useState([]); // paths
+  const [menu, setMenu] = useState(null); // { x, y, m }
+  const [name, setName] = useState(null); // { path, value }
   const shown = list.filter((m) => filter === "all" || m.kind === filter);
+  const last = useRef("");
+  const pick = (e, m) => {
+    if (e.shiftKey && last.current) {
+      const [a, b] = [last.current, m.path].map((p) => shown.findIndex((x) => x.path === p)).sort((x, y) => x - y);
+      return setMarks(shown.slice(Math.max(a, 0), b + 1).map((x) => x.path));
+    }
+    last.current = m.path;
+    return setMarks((o) => (e.ctrlKey || e.metaKey ? (o.includes(m.path) ? o.filter((x) => x !== m.path) : [...o, m.path]) : o.length === 1 && o[0] === m.path ? [] : [m.path]));
+  };
+  const look = (m) => (m.kind === "image" ? st.viewImages(shown.filter((x) => x.kind === "image").map((x) => x.path), shown.filter((x) => x.kind === "image").findIndex((x) => x.path === m.path)) : st.playMedia(m.path));
+  const drop = async (paths) => { if (await onDelete(paths)) setMarks([]); };
+  const open = (e, m) => { e.preventDefault(); e.stopPropagation(); if (!marks.includes(m.path)) setMarks([m.path]); setMenu({ x: e.clientX, y: e.clientY, m }); };
+  const rename = () => { const { path, value } = name, ext = path.match(/\.\w+$/)?.[0] || ""; setName(null); const v = value.trim(); if (v && v + ext !== path.split("/").pop()) onRename(path, v + ext); };
+  const keys = (e) => {
+    if (/input/i.test(e.target.tagName)) return;
+    if (["Delete", "Backspace"].includes(e.key) && marks.length) { e.preventDefault(); e.stopPropagation(); drop(marks); }
+    else if (e.key === "Escape" && marks.length) { e.preventDefault(); e.stopPropagation(); setMarks([]); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") { e.preventDefault(); setMarks(shown.map((m) => m.path)); }
+  };
+  useEffect(() => { // the studio's own keys listen on the window: Delete here means the file, not the selected scene
+    const el = box.current;
+    el.addEventListener("keydown", keys);
+    return () => el.removeEventListener("keydown", keys);
+  });
+  const many = menu && marks.length > 1 && marks.includes(menu.m.path);
   return (
-    <div className="space-y-2">
+    <div ref={box} className="space-y-2">
       <div className="flex items-center gap-1.5">
         <span className="text-[13px] font-semibold">{t("vs_media")}</span>
         <button onClick={() => input.current.click()} className="ms-auto flex items-center gap-1 rounded-lg bg-accent px-2 py-1 text-[12px] text-accent-fg"><Upload size={13} />{t("vs_upload")}</button>
-        <button onClick={onClose} className="rounded-lg p-1 text-muted hover:bg-hover"><X size={15} /></button>
+        <button onClick={onClose} aria-label={t("close")} className="rounded-lg p-1 text-muted hover:bg-hover"><X size={15} /></button>
         <input ref={input} type="file" multiple accept="image/*,video/*,audio/*" className="hidden" onChange={(e) => { onUpload([...e.target.files]); e.target.value = ""; }} />
       </div>
       <div className="flex gap-1">
-        {["all", "image", "video", "audio"].map((f) => <button key={f} onClick={() => setFilter(f)} className={`rounded-md px-2 py-0.5 text-[11px] ${filter === f ? "bg-active font-medium" : "text-muted hover:bg-hover"}`}>{t(`vs_f_${f}`)}</button>)}
+        {["all", "image", "video", "audio"].map((f) => <button key={f} onClick={() => { setFilter(f); setMarks([]); }} className={`rounded-md px-2 py-0.5 text-[11px] ${filter === f ? "bg-active font-medium" : "text-muted hover:bg-hover"}`}>{t(`vs_f_${f}`)}</button>)}
       </div>
-      <p className="text-[11px] leading-snug text-subtle">{t(filter === "image" ? "vs_logo_hint" : "vs_drop")}</p>
+      {marks.length > 1 ? (
+        <div className="flex items-center gap-1.5 rounded-lg bg-accent-soft px-2 py-1 text-[12px]"><span className="me-auto">{t("vs_marked", { n: marks.length })}</span>
+          <button onClick={() => drop(marks)} className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-danger hover:bg-danger/10"><Trash2 size={13} />{t("delete")}</button>
+          <button onClick={() => setMarks([])} aria-label={t("cancel")} className="rounded-md p-1 text-muted hover:bg-hover"><X size={13} /></button></div>
+      ) : <p className="text-[11px] leading-snug text-subtle">{t(filter === "image" ? "vs_logo_hint" : "vs_drop")}</p>}
       {shown.length === 0 && <p className="py-6 text-center text-[12px] text-muted">{t("vs_no_media")}</p>}
       <div className="grid grid-cols-2 gap-2">
-        {shown.map((m) => (
-          <div key={m.path} className="group overflow-hidden rounded-xl border border-line bg-elev">
+        {shown.map((m) => { const on = marks.includes(m.path), n = uses(m.path); return (
+          <div key={m.path} onContextMenu={(e) => open(e, m)} className={`group overflow-hidden rounded-xl border bg-elev ${on ? "border-accent ring-2 ring-accent/30" : "border-line"}`}>
             <div className="relative aspect-video bg-[repeating-conic-gradient(#8882_0_25%,transparent_0_50%)] bg-[length:12px_12px]">
-              {m.kind === "image" && <img src={raw(m.path)} alt="" loading="lazy" className="h-full w-full object-contain" />}
-              {m.kind === "video" && <video src={`${raw(m.path)}#t=0.5`} muted preload="metadata" className="h-full w-full bg-black object-cover" />}
-              {m.kind === "audio" && <div className="grid h-full place-items-center bg-black text-white/70"><Music2 /></div>}
-              {m.duration > 0 && <span className="absolute bottom-1 end-1 rounded bg-black/70 px-1 font-mono text-[10px] text-white">{m.duration.toFixed(1)}s</span>}
+              <button type="button" onClick={(e) => pick(e, m)} onDoubleClick={() => look(m)} aria-pressed={on} title={m.path} aria-label={m.path.split("/").pop()} className="block h-full w-full">
+                {m.kind === "image" && <img src={raw(m.path)} alt="" loading="lazy" draggable={false} className="h-full w-full object-contain" />}
+                {m.kind === "video" && <video src={`${raw(m.path)}#t=0.5`} muted preload="metadata" className="h-full w-full object-contain" />}
+                {m.kind === "audio" && <span className="grid h-full place-items-center bg-black text-white/70"><Music2 /></span>}
+              </button>
+              <button type="button" onClick={() => look(m)} title={t("vs_look_at")} aria-label={t("vs_look_at")} className="absolute start-1 top-1 grid h-7 w-7 place-items-center rounded-lg bg-black/60 text-white opacity-0 hover:bg-black/80 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">{m.kind === "image" ? <Maximize2 size={13} /> : <Play size={13} />}</button>
+              <button type="button" onClick={(e) => open(e, m)} title={t("files_more")} aria-label={t("files_more")} className="absolute end-1 top-1 grid h-7 w-7 place-items-center rounded-lg bg-black/60 text-white opacity-0 hover:bg-black/80 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"><MoreHorizontal size={14} /></button>
+              {m.duration > 0 && <span className="pointer-events-none absolute bottom-1 end-1 rounded bg-black/70 px-1 font-mono text-[10px] text-white">{m.duration.toFixed(1)}s</span>}
+              {n > 0 && <span title={t("vs_in_use")} className="pointer-events-none absolute bottom-1 start-1 grid h-4 w-4 place-items-center rounded-full bg-accent text-accent-fg"><Check size={10} /></span>}
             </div>
-            <div className="truncate px-1.5 pt-1 text-[10.5px] text-muted" title={m.path}>{m.path.split("/").pop()}</div>
+            {name?.path === m.path ? <input autoFocus value={name.value} onFocus={(e) => e.target.select()} onChange={(e) => setName({ ...name, value: e.target.value })} onBlur={rename} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") rename(); if (e.key === "Escape") setName(null); }} aria-label={t("rename")} className="mx-1 mt-1 w-[calc(100%-8px)] rounded border border-accent bg-bg px-1 text-[10.5px] outline-none" />
+              : <div className="truncate px-1.5 pt-1 text-[10.5px] text-muted" title={m.path}>{m.path.split("/").pop()}</div>}
             <div className="flex gap-1 p-1.5 pt-1">
               {m.kind !== "audio" && <button onClick={() => onAdd(m, "scene")} className="flex-1 rounded-md bg-hover py-0.5 text-[10.5px] hover:bg-active">{t("vs_as_scene")}</button>}
               <button onClick={() => onAdd(m, m.kind === "audio" ? "music" : "layer")} className="flex-1 rounded-md bg-hover py-0.5 text-[10.5px] hover:bg-active">{t(m.kind === "audio" ? "vs_as_music" : "vs_as_layer")}</button>
               {m.kind === "audio" && <button onClick={() => onAdd(m, "clip")} className="flex-1 rounded-md bg-hover py-0.5 text-[10.5px] hover:bg-active">{t("vs_as_sound")}</button>}
             </div>
-          </div>
-        ))}
+          </div>); })}
       </div>
+      {menu && createPortal(
+        <ContextMenu {...menu} onClose={() => setMenu(null)}>
+          {!many && <>
+            <MenuItem icon={menu.m.kind === "image" ? Maximize2 : Play} label={t("vs_look_at")} onClick={() => look(menu.m)} />
+            {menu.m.kind !== "audio" && <MenuItem icon={Film} label={t("vs_as_scene")} onClick={() => onAdd(menu.m, "scene")} />}
+            {menu.m.kind !== "audio" ? <MenuItem icon={Layers} label={t("vs_as_layer")} onClick={() => onAdd(menu.m, "layer")} /> : <>
+              <MenuItem icon={Music2} label={t("vs_as_music")} onClick={() => onAdd(menu.m, "music")} /><MenuItem icon={Volume2} label={t("vs_as_sound")} onClick={() => onAdd(menu.m, "clip")} /></>}
+            <MenuSep />
+            <MenuItem icon={PenLine} label={t("rename")} onClick={() => setName({ path: menu.m.path, value: menu.m.path.split("/").pop().replace(/\.\w+$/, "") })} />
+            <MenuItem icon={Download} label={t("download")} onClick={() => { const a = document.createElement("a"); a.href = `${raw(menu.m.path)}&download=true`; a.download = menu.m.path.split("/").pop(); a.click(); }} />
+            {canReveal() && <MenuItem icon={FolderOpen} label={t("env_reveal")} onClick={() => reveal(menu.m.path)} />}
+            <MenuSep /></>}
+          <MenuItem icon={Trash2} danger label={many ? `${t("delete")} (${marks.length})` : t("delete")} shortcut="Del" onClick={() => drop(many ? marks : [menu.m.path])} />
+        </ContextMenu>, document.body)}
     </div>
   );
 }
@@ -1376,6 +1534,7 @@ function Inspector({ t, sel, item, tl, tm, media, upd, updText, labels, onDelete
         <Field label={t("vs_fade_in")}><NumIn value={item.fade_in} onChange={(v) => u({ fade_in: v })} /></Field>
         <Field label={t("vs_fade_out")}><NumIn value={item.fade_out} onChange={(v) => u({ fade_out: v })} /></Field>
       </div>
+      {item.type === "audio" && <><FxSelect t={t} value={item} onChange={u} />{item.fx && <p className="text-[11.5px] leading-snug text-subtle">{t("vs_fx_note")}</p>}</>}
       {item.type !== "audio" && <p className="text-[11.5px] leading-snug text-subtle">{t("vs_drag_hint")}</p>}
     </div>
   );

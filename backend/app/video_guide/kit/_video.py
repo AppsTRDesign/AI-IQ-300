@@ -15,7 +15,9 @@ for stream in (sys.stdout, sys.stderr):
 ROOT = Path(__file__).resolve().parents[3]  # skills/video-production/kit/ -> the app
 DATA = Path(os.environ.get("AIIQ_DATA") or ROOT / "data")
 HOME = DATA / "video"
-ENV = {**os.environ, "DO_NOT_TRACK": "1", "HYPERFRAMES_SKIP_SKILLS": "1", "CI": "1", "FORCE_COLOR": "0", "NO_COLOR": "1"}
+ENV = {**os.environ, "DO_NOT_TRACK": "1", "HYPERFRAMES_SKIP_SKILLS": "1", "CI": "1", "FORCE_COLOR": "0", "NO_COLOR": "1",
+       # its frame store lost the frames of films with several videos (ENOENT at the first video, 2026-12-28): each film cuts its own
+       "HYPERFRAMES_EXTRACT_CACHE_DIR": os.environ.get("HYPERFRAMES_EXTRACT_CACHE_DIR", "off")}
 
 
 def home(pid: str) -> Path:

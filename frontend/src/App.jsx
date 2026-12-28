@@ -109,7 +109,7 @@ function Main() {
     const off = connectEvents();
     return () => { gone = true; removeEventListener("aiiq-open", go); removeEventListener("hashchange", hash); off?.(); };
   }, []);
-  const View = VIEWS[view] || ChatView;
+  const View = VIEWS[view] || ChatView, studio = useStore((s) => s.studio);
   const docked = useWide("(min-width: 1280px)"); // a column beside the chat only where the chat keeps its width
   const phone = !useWide("(min-width: 768px)");
   const envShown = envOpen && (view === "chat" || view === "home");
@@ -150,12 +150,13 @@ function Main() {
         <div className="flex min-h-0 flex-1">
           {/* the side pane (editor, browser) left of the chat on a wide screen, the whole width below it (1341) */}
           {editorOpen && <div className="flex min-w-0 flex-1 lg:max-w-[58%] lg:border-e lg:border-line"><Broken page><Suspense fallback={null}><EditorPane /></Suspense></Broken></div>}
-          <div className={`min-w-0 flex-1 flex-col ${editorOpen ? "hidden lg:flex" : "flex"}`}><Broken page on={view}><View /></Broken></div>
+          <div className={`min-w-0 flex-1 flex-col ${editorOpen ? "hidden lg:flex" : "flex"}`}>{studio && View === ChatView ? null /* the studio shows this chat: one message box at a time */ : <Broken page on={view}><View /></Broken>}</div>
         </div>
         {panel && <ProcessPanel />}
       </main>
       {envShown && docked && envSide === "right" && <EnvironmentPanel />}
       {envShown && !docked && <EnvironmentPanel mode={phone ? "sheet" : "drawer"} />}
+      {studio && <Broken on={studio} onClose={() => useStore.setState({ studio: null })}><Suspense fallback={null}><VideoStudio key={studio.path} /></Suspense></Broken>}
       <Broken on={dialog} onClose={() => useStore.setState({ dialog: null })}>
       {dialog?.type === "project" && <ProjectDialog />}
       {dialog?.type === "rules" && <RulesDialog />}
@@ -166,7 +167,6 @@ function Main() {
         {dialog?.type === "browser" && <BrowserDialog />}
         {dialog?.type === "media" && <MediaPlayer />}
         {dialog?.type === "sqlite" && <SqliteEditor />}
-        {dialog?.type === "studio" && <VideoStudio />}
         {dialog?.type === "logo" && <LogoMaker />}
         {dialog?.type === "tts" && <TTSDialog />}
         {dialog?.type === "stt" && <STTDialog />}

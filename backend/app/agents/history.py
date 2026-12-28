@@ -675,7 +675,7 @@ def _app_starts() -> tuple:
                 d = json.loads(f.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
-            for k in ("ai_job_finished", "ai_job_finished_live", "ai_job_running", "ai_job_stuck", "ai_job_stopped", "ai_quota_resumed", "ai_auto_resumed"):
+            for k in ("ai_job_finished", "ai_job_finished_live", "ai_job_running", "ai_job_stuck", "ai_job_stopped", "ai_quota_resumed", "ai_backup_goes_on", "ai_auto_resumed"):
                 if m := re.match(r"\[[^\]\n]{3,80}\]", str(d.get(k) or "")):
                     marks.add(m.group(0))
         _APP_START = tuple(marks)

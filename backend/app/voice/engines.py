@@ -204,13 +204,22 @@ def read_wav(path: Path) -> tuple[np.ndarray, int]:
 
 
 async def synth(vid: str, text: str, opts: dict) -> tuple[np.ndarray, int]:
+    from . import cloud, emotion
     engine = engine_of(vid)
-    name = vid.split(":", 1)[1] if ":" in vid else vid
-    from . import cloud, emotion, packs
-    if engine not in cloud.CLOUD:  # cues off, the mood as the engine's own style / intensity / pace
+    if engine not in cloud.CLOUD:  # cues off, the mood as the engine's own style / intensity, or shaped into the finished sentence
         text, opts = emotion.local_opts(engine, text, opts)
         if not re.search(r"\w", text):
             raise VoiceError("nothing to read")
+    x, sr = await _plain(vid, text, opts)
+    if a := opts.get("_act"):
+        x = await asyncio.to_thread(emotion.act, x, sr, *a)
+    return x, sr
+
+
+async def _plain(vid: str, text: str, opts: dict) -> tuple[np.ndarray, int]:
+    engine = engine_of(vid)
+    name = vid.split(":", 1)[1] if ":" in vid else vid
+    from . import cloud, packs
     if engine == "edge":
         return await _edge(name, text, opts)
     if engine in cloud.CLOUD:

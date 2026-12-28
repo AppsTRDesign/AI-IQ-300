@@ -1,5 +1,8 @@
 ---
 name: web-research
+area: research
+short: a question answered from sources, short or as a report
+with: docs=the report as Word or PDF;compare=choosing between products;place-research=places on a map
 title: Web research and reports
 title_tr: Web araştırması ve rapor
 title_en: Web research and reports
@@ -26,6 +29,8 @@ Answer from sources, with as few calls as the question needs.
 ## Rules
 - `research` with the user's own topic words; one call per sub-question, 3 sub-questions at most, all in the same reply. A second, differently worded call only when the first left the main point open. `fetch_url` for a page the user named or one you still need; never the same address twice.
 - A number, date or claim is confirmed when two independent sources agree; otherwise say "single source". Sources that disagree: show both. Official pages, documentation, papers and statistics offices before blogs. Say how old a fact is when that matters.
+- Pages you already have the addresses of: `web-research/sources "question" <url> <url>` gives the sentences that answer it, date and kind of each source, copies of
+  one another, and figures that differ.
 - Nothing from memory is presented as sourced; a blocked page is said to be blocked. Cite each fact with its URL and end with "Sources" (title - URL).
 - A file only when the user wants one.
 
@@ -36,7 +41,7 @@ The direct answer first (1-3 sentences), then up to 6 supporting points, then wh
 Read each given URL once; for a topic the 3-5 best sources. Only what they say: 2-3 sentences, then 5-8 points with exact numbers, then where they agree and differ. Never over 300 words unless asked.
 
 ## Report as a file
-2-4 pages unless asked otherwise. Plan 3-6 sections and research each one. Title and date; summary of the findings (5-7 lines); sections with exact figures and their source; a table when there are options or figures; risks and open questions; conclusion with a recommendation; numbered sources. `make_doc` (docx, or the type asked for) under reports/ with a short name. It reads the file back itself: do not read it again. Reply with the path and three lines.
+2-4 pages unless asked otherwise. Plan 3-6 sections and research each one. Title and date; summary of the findings (5-7 lines); sections with exact figures and their source; a table when there are options or figures; risks and open questions; conclusion with a recommendation; numbered sources: `web-research/cite list <url|doi|isbn> ... --style apa|mla|chicago|ieee|bibtex`; `web-research/cite check report.md` finds facts without a source and dead addresses. `make_doc` (docx, or the type asked for) under reports/ with a short name. It reads the file back itself: do not read it again. Reply with the path and three lines.
 
 ## Into an existing document
 Find it (`list_dir`), read it (`read_file`, or `read_document` for docx / xlsx / pdf / pptx) and match its structure, tone and language. Text files: `edit_file` at the right place. docx: python-docx, open, add after the right heading, save. xlsx: openpyxl, a new sheet with a bold head row and a source column. What was there stays. Reply with the path, what was added where, and the sources.

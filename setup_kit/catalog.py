@@ -1,7 +1,8 @@
 """What the installer can set up, grouped, with sizes, dependencies and the four presets (the old profiles).
 
-Module ids: deps · core · ffmpeg · php · dotnet · imagegen · wsl · searxng · docker · mobile.sdk · mobile.emulator · mobile.maestro · java.env · voices ·
-tts.<pack> · pack.<skill or video pack> · llamacpp · ngrok · agent.codex · agent.claude · agent.agy ("agents", the older single module, means
+Module ids: deps · core · ffmpeg · php · dotnet · imagegen · wsl · searxng · docker · mobile.sdk · mobile.jdk · mobile.gradle · mobile.kotlin ·
+mobile.emulator · mobile.maestro · java.env · voices ·
+tts.<pack> · pack.<video program> · llamacpp · ngrok · agent.codex · agent.claude · agent.agy ("agents", the older single module, means
 all three). installer.py turns a chosen set into its steps (steps_for)."""
 from __future__ import annotations
 
@@ -11,15 +12,16 @@ from pathlib import Path
 
 from .picker import Group, Item
 
-# Skill packs and video programs (backend/app/skillpacks.py reads the same list): module id pack.<id>
+# Video programs (backend/app/skillpacks.py reads the same list): module id pack.<id>
 PACKS: dict[str, dict] = json.loads((Path(__file__).parents[1] / "backend/app/skillpacks.json").read_text(encoding="utf-8"))
-PACK_SETS = {"developer": {"web-guides", "security", "context7-skill", "aiq-claude-setup", "aiq-claude-mem"},
-             "creator": {"marketing", "seo", "geo-seo", "hyperframes", "remotion"}}
-PACK_SETS["ultimate"] = PACK_SETS["developer"] | PACK_SETS["creator"]  # OpenMontage (the largest, AGPL) only when ticked by hand
+PACK_SETS = {"creator": {"hyperframes", "remotion"}, "ultimate": {"hyperframes", "remotion"}}  # OpenMontage (the largest, AGPL) only when ticked by hand
 
 # Turkish voice packs by tier (backend/app/voice/packs.py order): light runs anywhere, medium is slow on CPU, the
 # last five need an NVIDIA GPU. Sizes are the registry's when the virtual environment can import it.
 TIER_MB = {"light": 500, "medium": 2000, "gpu": 7000}
+# The parts an Android build needs. Each has its own row and is found on its own (2026-12-28), but they are chosen
+# and removed together: none of them builds an app without the others.
+MOBILE_BASE = ("mobile.sdk", "mobile.jdk", "mobile.gradle", "mobile.kotlin", "mobile.cmdline")
 AGENTS = ("codex", "claude", "agy")
 AGENT_DEFAULT = {"agent.codex", "agent.claude", "agent.agy"}  # what "agents" means
 AGENT_MB = {"codex": 60, "claude": 70, "agy": 40}
@@ -51,9 +53,21 @@ TXT = {
     "docker": ("Docker Desktop", "Docker Desktop"),
     "docker_d": ("Konteyner motoru (yönetici izni ister, WSL2 kullanır). SearXNG, Docker çalışıyorsa onda, değilse WSL'de kurulur.",
                  "Container engine (admin rights, uses WSL2). SearXNG goes into Docker when it runs, else into WSL."),
-    "msdk": ("Android SDK + JDK 21 + Gradle", "Android SDK + JDK 21 + Gradle"),
-    "msdk_d": ("Android uygulamalarını derlemek için temel (kullanıcı klasörüne, yönetici izni gerekmez). Java/Kotlin kod denetimi (Kotlin derleyicisi) de kurulur.",
-               "The base for building Android apps (user folder, no admin rights). The Java/Kotlin code check (Kotlin compiler) comes with it."),
+    "msdk": ("Android SDK", "Android SDK"),
+    "msdk_d": ("Android uygulamalarını derlemek için temel (yönetici izni gerekmez). JDK, Gradle ve Kotlin ile birlikte çalışır.",
+               "The base for building Android apps (no admin rights). Works together with the JDK, Gradle and Kotlin."),
+    "mjdk": ("JDK 21 (Java)", "JDK 21 (Java)"),
+    "mjdk_d": ("Android derlemesinin Java'sı. Bilgisayarda uygun bir JDK varsa (Android Studio'nunki de) o kullanılır.",
+               "The Java of Android builds. A fitting JDK on this computer (Android Studio's too) is used as it is."),
+    "mgra": ("Gradle", "Gradle"),
+    "mgra_d": ("Android projelerini derleyen araç; bir kez kurulur, tüm projeler paylaşır.",
+               "The tool that builds Android projects; installed once, shared by every project."),
+    "mkot": ("Kotlin derleyicisi", "Kotlin compiler"),
+    "mkot_d": ("Kotlin dosyalarının kod denetimi için.", "For the code check of Kotlin files."),
+    "mcmd": ("Android komut satırı araçları (cmdline-tools)", "Android command-line tools (cmdline-tools)"),
+    "mcmd_d": ("sdkmanager ve avdmanager: SDK paketlerini ve sanal telefonları kurar.", "sdkmanager and avdmanager: they install SDK packages and virtual phones."),
+    "mavd": ("Sanal telefon (AVD)", "Virtual phone (AVD)"),
+    "mavd_d": ("Emülatörün açtığı cihaz. Sizin bir cihazınız varsa o kullanılır.", "The device the emulator opens. A device of your own is used when there is one."),
     "memu": ("Android emülatörü + sistem görüntüsü + Pixel cihazı", "Android emulator + system image + Pixel device"),
     "memu_d": ("Uygulamayı sanal telefonda açıp ekran görüntüsü almak için (en büyük parça).",
                "To open the app on a virtual phone and take screenshots (the largest part)."),
@@ -80,11 +94,11 @@ TXT = {
                    "Desktop app that downloads and runs local models; a second local provider next to Ollama."),
     "colibri": ("Colibri motoru (deneysel)", "Colibri engine (experimental)"),
     "dotnet": (".NET SDK 10 (C#)", ".NET SDK 10 (C#)"),
-    "dotnet_d": ("Modellerin C# projelerini derleyip çalıştırması ve C# kod denetimi için (uygulamanın klasörüne, yönetici izni gerekmez, ~230 MB).",
-                 "So models can build and run C# projects, and for the C# code check (into the app's folder, no admin rights, ~230 MB)."),
+    "dotnet_d": ("Modellerin C# projelerini derleyip çalıştırması ve C# kod denetimi için (uygulamanın klasörüne, yönetici izni gerekmez, ~300 MB).",
+                 "So models can build and run C# projects, and for the C# code check (into the app's folder, no admin rights, ~300 MB)."),
     "imagegen": ("Yerel resim motoru (SD-Turbo, ücretsiz)", "Local image engine (SD-Turbo, free)"),
-    "imagegen_d": ("Anahtarsız ve internetsiz resim üretimi; web servisleri dolunca devreye girer. CPU'da bir resim 20-60 sn (~5,2 GB).",
-                   "Image generation without a key or the internet; used when the web services are used up. One picture takes 20-60 s on a CPU (~5.2 GB)."),
+    "imagegen_d": ("Anahtarsız ve internetsiz resim üretimi; web servisleri dolunca devreye girer. CPU'da bir resim 20-60 sn (~5,2 GB). Başka modeller Ayarlar'dan aranıp kurulur.",
+                   "Image generation without a key or the internet; used when the web services are used up. One picture takes 20-60 s on a CPU (~5.2 GB). Other models are searched and installed in Settings."),
     "colibri_d": ("RAM'e sığmayan dev MoE modellerini SSD'den akıtarak çalıştırır. Yalnız motor kurulur, model indirilmez.",
                   "Runs huge MoE models that do not fit in RAM by streaming them from the SSD. Only the engine, no model."),
     "ngrok": ("ngrok (MCP internet adresi)", "ngrok (MCP internet address)"),
@@ -92,21 +106,7 @@ TXT = {
                 "uygulamada Ayarlar > MCP > AI IQ 300 MCP > İnternet adresi'nde bağlanır.",
                 "Gives the https address through which Claude, Codex and other MCP programs reach this app's tools. Needs a free ngrok account, "
                 "connected in the app: Settings > MCP > AI IQ 300 MCP > Internet address."),
-    "g_skills": ("Beceri paketleri (tüm modeller kullanır)", "Skill packs (every model uses them)"),
     "g_video": ("Video üretimi", "Video making"),
-    "pack.web-guides_d": ("Google Chrome ekibinden güncel web yazım kuralları: CSS, hız, erişilebilirlik, form, güvenlik.",
-                          "Current ways to write web pages from the Google Chrome team: CSS, speed, accessibility, forms, security."),
-    "pack.security_d": ("Strix'in güvenlik testi bilgisi: açıklar, çatılar, oturum ve yetki denetimi. Yalnız kendi uygulamalarınız için.",
-                        "Security testing knowledge from Strix: weaknesses, frameworks, sign-in and permission checks. For your own apps only."),
-    "pack.marketing_d": ("Pazarlama: reklam ve satış metni, e-posta dizisi, fiyat, lansman, dönüşüm.", "Marketing: ad and sales copy, email series, pricing, launch, conversion."),
-    "pack.seo_d": ("SEO denetimi: teknik, içerik, şema, yerel arama, site haritası, hız.", "SEO audits: technical, content, schema, local search, sitemap, speed."),
-    "pack.geo-seo_d": ("Yapay zekâ aramalarında (ChatGPT, Gemini, Perplexity) görünür olma denetimi ve raporu.",
-                       "Being found in AI search (ChatGPT, Gemini, Perplexity): audit and report."),
-    "pack.context7-skill_d": ("Kütüphanelerin güncel belgelerini MCP olmadan bulma yöntemi. Bağlantılar sayfasındaki Context7 MCP'den ayrıdır: o bağlıyken modeller onu kullanır, bu beceri araya girmez.",
-                        "A way to find a library's current documentation without the MCP. Separate from the Context7 MCP server on the Connections page: while that one is connected, models use it and this skill stands aside."),
-    "pack.aiq-claude-mem_d": ("claude-mem'in çalışma yöntemleri: plan kurma, kod haritası, tasarım ilkeleri. Belleği kurulmaz; uygulamanın kendi belleği kullanılır.",
-                          "Ways of working from claude-mem: plans, a map of the code, design principles. Its memory is not installed; the app has its own."),
-    "pack.aiq-claude-setup_d": ("Bir projeye uygun otomasyonları (kanca, beceri, MCP, ajan) önerir.", "Recommends automations that fit a project (hooks, skills, MCP, agents)."),
     "pack.hyperframes_d": ("Web sayfası olarak yazılıp MP4'e çevrilen videolar: tanıtım, anlatım, grafik, altyazı.", "Videos written as web pages and rendered to MP4: launch films, explainers, charts, captions."),
     "pack.remotion_d": ("React ile yazılan videolar. Kişilere ve en çok 3 kişilik şirketlere ücretsiz; daha büyükleri lisans alır.",
                         "Videos written in React. Free for persons and companies of up to 3 people; larger ones need a licence."),
@@ -127,7 +127,6 @@ TXT = {
     "docker_off": ("kurulu, şu an çalışmıyor", "installed, not running now"),
     "docker_gone": ("bu bilgisayarda yok (kaldırılmış, eski ayar klasörü duruyor)",
                     "not on this computer (removed, its old settings folder is left)"),
-    "sdk_full": ("bu bilgisayarda var · JDK 21 + Gradle kurulu", "on this computer · JDK 21 + Gradle installed"),
     "java_on": ("Windows'a tanıtılmış", "registered with Windows"),
     "java_off": ("JDK kurulu ama Windows PATH'inde değil; uygulama kendi içinde kullanır",
                  "JDK installed but not on the Windows PATH; the app uses it inside itself"),
@@ -143,6 +142,10 @@ def expand(mods: set[str]) -> set[str]:
     out = set(mods)
     if "agents" in out:
         out = (out - {"agents"}) | AGENT_DEFAULT
+    if any(m.startswith("mobile.") or m == "java.env" for m in out):  # "mobile.sdk" was all four until v1.7.7
+        out |= set(MOBILE_BASE)
+    if out & {"mobile.emulator", "mobile.avd"}:
+        out |= {"mobile.emulator", "mobile.avd"}
     return out
 
 
@@ -157,7 +160,9 @@ def build(lang: str, names: list[str], packs: dict, info: dict) -> list[Group]:
     w = info.get("wsl") or {}
     wsl_mb = 0 if w.get("ready") else 350 if w.get("ubuntu") else 750
     mob = info.get("mobile") or {}
-    sdk_full = bool(mob.get("sdk_found") and mob.get("jdk") and mob.get("gradle"))
+    base = lambda mid, title, key, mb, mins: Item(  # noqa: E731
+        mid, t(title), t(title + "_d"), 0 if mob.get(key) else mb, 0.2 if mob.get(key) else mins,
+        needs=tuple(m for m in MOBILE_BASE if m != mid), note=have(bool(mob.get(key))))
     tiers = tts_tiers(names)
     tts_items = []
     for n in names:
@@ -181,7 +186,7 @@ def build(lang: str, names: list[str], packs: dict, info: dict) -> list[Group]:
         Group("servers", t("g_servers"), [
             Item("php", t("php"), t("php_d"), 0 if info.get("php") else 32 if info.get("php_exe") else 72, 0.3 if info.get("php") else 1,
                  note=have(info.get("php"))),
-            Item("dotnet", t("dotnet"), t("dotnet_d"), 0 if info.get("dotnet") else 230, 0.3 if info.get("dotnet") else 3,
+            Item("dotnet", t("dotnet"), t("dotnet_d"), 0 if info.get("dotnet") else 304 if os.name == "nt" else 243, 0.3 if info.get("dotnet") else 3,
                  note=have(info.get("dotnet"))),
             Item("wsl", t("wsl"), t("wsl_d"), wsl_mb, 0.5 if w.get("ready") else 15 if not w.get("ubuntu") else 6,
                  note=t("ready") if w.get("ready") else t("partial") if w.get("ubuntu") else ""),
@@ -194,18 +199,19 @@ def build(lang: str, names: list[str], packs: dict, info: dict) -> list[Group]:
                  else t("docker_gone") if info.get("docker_left") else t("absent")),
         ]),
         Group("mobile", t("g_mobile"), [
-            Item("mobile.sdk", t("msdk"), t("msdk_d"), (0 if sdk_full else 120 if mob.get("sdk_found") else 1500) + (0 if mob.get("kotlinc") else 91),
-                 0.5 if sdk_full else 2 if mob.get("sdk_found") else 10,
-                 note=t("sdk_full") if sdk_full else t("partial") if mob.get("sdk_found") else ""),
+            base("mobile.sdk", "msdk", "sdk_found", 1025, 7), base("mobile.jdk", "mjdk", "jdk", 190, 1),
+            base("mobile.gradle", "mgra", "gradle", 135, 1), base("mobile.kotlin", "mkot", "kotlinc", 91, 0.5),
+            base("mobile.cmdline", "mcmd", "cmdline", 150, 1),
             Item("mobile.emulator", t("memu"), t("memu_d"), 0 if mob.get("images") else 3000, 0.5 if mob.get("images") else 15,
-                 needs=("mobile.sdk",),
+                 needs=(*MOBILE_BASE, "mobile.avd"),
                  note=have(bool(mob.get("images")))),
+            Item("mobile.avd", t("mavd"), t("mavd_d"), 0, 0.2, needs=("mobile.emulator",), note=have(bool(mob.get("avds")))),
             Item("mobile.maestro", t("mmae"), t("mmae_d"), 0 if mob.get("maestro") else 60, 0.2 if mob.get("maestro") else 1,
-                 needs=("mobile.sdk",),
+                 needs=MOBILE_BASE,
                  note=have(bool(mob.get("maestro")))),
             Item("mobile.flutter", t("mflu"), t("mflu_d"), 0 if mob.get("flutter") else 2600, 0.3 if mob.get("flutter") else 18,
-                 needs=("mobile.sdk",), note=have(bool(mob.get("flutter")))),
-            Item("java.env", t("java"), t("java_d"), 0, 0.2, needs=("mobile.sdk",),
+                 needs=MOBILE_BASE, note=have(bool(mob.get("flutter")))),
+            Item("java.env", t("java"), t("java_d"), 0, 0.2, needs=("mobile.jdk",),
                  note=t("java_on") if info.get("java_env") else t("java_off") if mob.get("jdk") else ""),
         ], open=True),
         Group("voice", t("g_voice"), [Item("voices", t("voices"), t("voices_d"), 0 if info.get("voices") else 245,
@@ -219,10 +225,10 @@ def build(lang: str, names: list[str], packs: dict, info: dict) -> list[Group]:
                                            note=have(info.get("colibri"))),
                                       Item("ngrok", t("ngrok"), t("ngrok_d"), 0 if info.get("ngrok") else 15, 0.3,
                                            note=have(info.get("ngrok")))]),
-        *(Group(g, t(f"g_{g}"), [*([ffmpeg] if g == "video" else []), *[Item(f"pack.{k}", p["name"], t(f"pack.{k}_d"), 0 if k in (info.get("packs") or ()) else p["mb"],
+        Group("video", t("g_video"), [ffmpeg, *[Item(f"pack.{k}", p["name"], t(f"pack.{k}_d"), 0 if k in (info.get("packs") or ()) else p["mb"],
                                       0.1 if k in (info.get("packs") or ()) else 8 if p.get("program") else 0.3, needs=tuple(p.get("needs", ())),
                                       note=have(k in (info.get("packs") or ())))
-                                 for k, p in PACKS.items() if p["group"] == g]], open=False) for g in ("skills", "video")),
+                                 for k, p in PACKS.items()]], open=False),
         Group("agents", t("g_agents"), [agent_item(c, info, t) for c in AGENTS], open=True),
     ]
 
@@ -248,12 +254,14 @@ def presets(profiles: dict, names: list[str], nvidia: bool) -> dict[str, set[str
             mods |= AGENT_DEFAULT
         if "php" in p.get("tools", ()):
             mods.add("php")
+        if "dotnet" in p.get("tools", ()):
+            mods.add("dotnet")
         if "ffmpeg" in p.get("tools", ()):
             mods.add("ffmpeg")
         if "ngrok" in p.get("tools", ()):
             mods.add("ngrok")
         if "mobile" in steps:
-            mods |= {"mobile.sdk", "mobile.emulator", "mobile.maestro"}
+            mods |= {*MOBILE_BASE, "mobile.emulator", "mobile.avd", "mobile.maestro"}
         if "tts" in steps:
             mods |= every if name == "ultimate" else light
         mods |= {f"pack.{k}" for k in PACK_SETS.get(name, ())}
@@ -301,7 +309,7 @@ def from_env(raw: str, names: list[str], base: set[str]) -> set[str]:
         drop = word.startswith("-")
         word = word.lstrip("-+")
         if word == "mobile":
-            mods = {"mobile.sdk", "mobile.emulator", "mobile.maestro", "mobile.flutter"}
+            mods = {*MOBILE_BASE, "mobile.emulator", "mobile.avd", "mobile.maestro", "mobile.flutter"}
         elif word == "tts":
             mods = {f"tts.{n}" for n, t in tiers.items() if t == "light"}
         elif word == "tts.all":

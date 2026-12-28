@@ -2,7 +2,7 @@
 make_doc had written, because the answer only said where it was, and built a plain one of its own from the same text).
 
 Every call that made or changed files ends with a list of them: name, size, the full path on this computer and, over
-the Claude address (duet.py), a download link. Pictures also come as MCP image content, so the model sees them.
+the Claude address (aiiq_connect.py), a download link. Pictures also come as MCP image content, so the model sees them.
 No embedded "resource" blobs: clients are reported to refuse them, and the whole answer with them.
 
 A link is 256 random bits for ONE file, works for LINK_HOURS and dies when the user closes the connection or makes a new

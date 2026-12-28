@@ -1,4 +1,4 @@
-"""Media and device tools: stock_photo, inspect_media, generate_image, edit_video, animate_image, generate_video, mobile_env, speech_to_text, text_to_speech.
+"""Media and device tools: stock_photo, inspect_media, generate_image, edit_video, animate_image, generate_video, mobile_env, speech_to_text, text_to_speech, sound_effect.
 
 Split out of registry.py (round 2026-11-20). registry imports this module at its end and re-exports every name, so registry.X keeps working; import tools from registry, not from here."""
 from __future__ import annotations
@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 from .. import policy
 
+from ..voice import voicefx
 from . import registry
 from .registry import S, ToolResult, _network_gate, _path, _rel, clip, gate, keep_shot, tool  # noqa: F401
 from .shell_tools import _did_you_mean
@@ -156,7 +157,7 @@ async def generate_image(ctx, args, body):
         data, service, clean = await imagegen.generate(prompt, *size, seed)
     except RuntimeError as e:
         # a drawn picture is a full answer (the user, 2026-12-25): no waiting for services that are at their limit
-        return ToolResult(False, f"No picture came back ({e}); the app has already waited and tried again. Do not wait for it: "
+        return ToolResult(False, f"No picture came back ({e}). Do not wait for it or try again: "
                                  "draw the picture yourself as an SVG file.")
     w, h = await asyncio.to_thread(imagegen.save, data, target, size)
     out = _rel(ctx, target)
@@ -167,6 +168,31 @@ async def generate_image(ctx, args, body):
                       {"path": out, "files": [out], "service": service})
 
 
+def _output_of(ctx, base) -> str:
+    """The video a project belongs to: a change of it without "output" went to videos/video.mp4, beside the user's video (2026-12-28)."""
+    if not base:
+        return ""
+    p = _path(ctx, str(base))
+    if not p.name.endswith(".timeline.json"):
+        return str(base)
+    try:
+        out = str(json.loads(p.read_text(encoding="utf-8")).get("output") or "")
+    except (OSError, ValueError, AttributeError):
+        out = ""
+    own = str(base).removesuffix(".timeline.json") + ".mp4"
+    # The project file stands beside its video. One that names a bare "studio.mp4" stands in videos/ all the same: the change
+    # went to a second project in the main folder and the studio showed the old one (2026-12-28).
+    return out if out and _path(ctx, out).with_suffix("") == _path(ctx, own).with_suffix("") else own
+
+
+def _said_output(ctx, spec: dict) -> str:
+    """The "output" of the JSON. A bare file name that is the changed project's own video means that video, where it stands."""
+    out, base = str(spec.get("output") or ""), str(spec.get("base") or spec.get("project") or "")
+    if out and base.endswith(".timeline.json") and out == Path(base).name.removesuffix(".timeline.json") + ".mp4":
+        return ""
+    return out
+
+
 @tool("edit_video", '<tool name="edit_video">{"photos": ["images/a.jpg", "images/b.jpg"], "title": "Kahve Dükkanı", "captions": ["", "Dostlarla bir fincan"], "duration": 10, "music": "ambient", "output": "videos/tanitim.mp4"}</tool>',
       # Sorun 18 (2026-12-09): short; the full options are in the video-studio skill (use_skill video-studio)
       "Make a video from photos/clips with motion, transitions, titles, music and voice-over. Body: ONE JSON object. "
@@ -174,9 +200,11 @@ async def generate_image(ctx, args, body):
       "photo], \"duration\": seconds, \"music\": \"ambient\"|\"upbeat\"|\"calm\"|\"cinematic\" or a file, \"look\", "
       "\"aspect\": \"16:9\"|\"9:16\"|\"1:1\", \"logo\": {\"src\"}, \"subtitles\": true, \"output\"}. Full control "
       "(scenes, layers, styled text, effects, animate): the video-studio skill. To change a made video send only the "
-      "changes: {\"base\": \"videos/x.timeline.json\", \"scenes\": {\"2\": {\"caption\": \"...\"}}}.",
+      "changes: {\"base\": \"videos/x.timeline.json\", \"scenes\": {\"2\": {\"caption\": \"...\"}}}. \"render\": \"no\" only saves "
+      "the project: the open Video Studio shows it at once.",
       {"timeline": S("ONE JSON object as described (photos + title is enough for a slideshow)"),
-       "output": S("Output file, default videos/video.mp4")},
+       "output": S("Output file, default videos/video.mp4"),
+       "render": S("no: only save the project, no video file (default yes)", enum=["yes", "no"])},
       main="timeline", required=("timeline",))
 async def edit_video(ctx, args, body):
     from . import video_edit
@@ -191,13 +219,24 @@ async def edit_video(ctx, args, body):
         spec = {"scenes": spec} if spec and isinstance(spec[0], dict) else {"photos": spec}
     if not isinstance(spec, dict):
         return ToolResult(False, "the timeline must be one JSON object (e.g. {\"photos\": [...], \"title\": \"...\"}).")
-    out_rel = str(args.get("output") or spec.get("output") or "videos/video.mp4").strip()
+    only_save = str(spec.pop("render", None) if "render" in spec else args.get("render") or "").strip().lower() in ("no", "false", "0", "off")
+    out_rel = str(args.get("output") or _said_output(ctx, spec) or _output_of(ctx, spec.get("base") or spec.get("project")) or "videos/video.mp4").strip()
     if Path(out_rel).suffix.lower() not in (".mp4", ".mov", ".mkv"):
         out_rel += ".mp4"
     target = _path(ctx, out_rel)
     if msg := await gate(ctx, {"tool": "edit_video", "path": str(target)}, policy.decide_file_write(target, ctx.root, ctx.mode)):
         return ToolResult(False, msg)
     from .video_edit import TimelineError
+    if only_save:
+        try:
+            saved = await asyncio.to_thread(video_edit.save_only, spec, ctx.root, target)
+        except TimelineError as e:
+            return ToolResult(False, f"timeline error: {e}. Nothing was saved. Fix it and call edit_video again.")
+        pj = _rel(ctx, saved["project"])
+        ctx.files_changed.append(pj)
+        return ToolResult(True, f"saved {pj}: {saved['scenes']} scene(s), {saved['clips']} layer(s). The Video Studio shows it now; no video file was "
+                                "rendered." + (f" NOT APPLIED - unknown fields: {', '.join(saved['ignored'][:12])}." if saved["ignored"] else ""),
+                          {"path": pj, "files": [pj], "project": pj})
     try:
         res = await video_edit.render(spec, ctx.root, target, ctx.lang or "tr")
     except TimelineError as e:
@@ -352,7 +391,7 @@ async def generate_video(ctx, args, body):
 
 @tool("mobile_env", '<tool name="mobile_env" action="status"></tool>',
       # Sorun 18: short
-      "Android emulator and Maestro UI tests (iOS simulator only on macOS). Call status first: it returns every path "
+      "Android emulator, iPhone simulator (platform=ios, only on a Mac with Xcode) and Maestro UI tests. Call status first: it returns every path "
       "(SDK, Java, gradle, adb), installed versions and the rules - no disk search needed. setup installs the SDK, "
       "emulator and Maestro once (no admin); java a portable JDK 17; start boots the emulator; install path=app.apk; "
       "launch package=; screenshot path=; flow path=flow.yaml (Maestro: 'appId: PACKAGE', a line '---', then one step per line: - launchApp, - tapOn: \"TEXT\" or {id: \"VIEW_ID\"}, - inputText: \"...\", - assertVisible: \".*PART.*\", - back, - takeScreenshot: shots/NAME); adb args=; gradle; sdk args=\"platforms;android-36\". "
@@ -361,9 +400,12 @@ async def generate_video(ctx, args, body):
       "wrapper path=PROJECT gradle_version=8.13 creates and checks Gradle wrapper files. "
       "generate_icons source=icon.svg project=PROJECT adaptive=true round=true creates launcher resources. "
       "calculator_check package=... checks buttons (btn_* / display) and hardware keys on a foreground emulator app. "
+      "open_studio project=... opens the project for the user in Android Studio (platform=ios: Xcode). "
+      "platform=ios: status, start, build (scheme=), test, install path=X.app, launch package=<bundle id>, screenshot, flow. "
       "Web-based apps test faster in the browser tools.",
       {"action": S("Action", enum=["status", "setup", "java", "start", "install", "launch", "screenshot", "flow", "adb",
-                                   "gradle", "sdk", "scaffold", "preflight", "ready", "wrapper", "generate_icons", "calculator_check"]),
+                                   "gradle", "sdk", "scaffold", "preflight", "ready", "wrapper", "generate_icons", "calculator_check", "open_studio", "build", "test"]),
+       "platform": S("ios = the iPhone simulator on a Mac; default android", enum=["android", "ios"]), "scheme": S("ios build / test: the Xcode scheme"),
        "compact": {"type": "boolean", "description": "status only: JDK, Gradle and SDK build tools without device probes"},
        "project": S("Android project or application module folder"),
        "ui": S("Starter UI", enum=["xml", "compose"]), "api": S("Starter SDK level (36)"),
@@ -380,6 +422,13 @@ async def mobile_env(ctx, args, body):
     action = (args.get("action") or body or "status").strip().lower()
     budgets = {"start": 150, "ready": 120, "install": 120, "launch": 30, "flow": 300,
                "calculator_check": 240, "screenshot": 30, "adb": 60}
+    if action == "open_studio" or str(args.get("platform") or "").strip().lower() == "ios":
+        try:
+            return await _open_studio(ctx, args) if action == "open_studio" else await _ios_action(ctx, args, action)
+        except Exception as e:  # noqa: BLE001 - every failure is reported with its reason
+            return ToolResult(False, f"{action} failed: {str(e)[:900]}")
+    if action in ("build", "test"):
+        return ToolResult(False, f"action={action} is for platform=ios; an Android project is built with the run tool: gradlew assembleDebug (flutter build apk --debug)")
     if action not in budgets:
         return await _mobile_action(ctx, args, action, body=body)
     try:
@@ -390,6 +439,78 @@ async def mobile_env(ctx, args, body):
         return ToolResult(False, f"{action} timed out after {limit}s ({args.get('serial') or 'device'})")
     except ValueError as exc:
         return ToolResult(False, str(exc))
+
+
+async def _open_studio(ctx, args) -> ToolResult:
+    """The project in the program the user develops with: Android Studio, or Xcode for its iOS side."""
+    import subprocess
+    import sys
+
+    from .. import find_tools
+    project = _path(ctx, args.get("project") or args.get("path") or ".")
+    if not project.is_dir():
+        return ToolResult(False, f"no such folder: {args.get('project')}")
+    if msg := await gate(ctx, {"tool": "mobile_env", "command": f"open {project}"}, policy.decide_file_write(project / "x", ctx.root, ctx.mode)):
+        return ToolResult(False, msg)
+    if str(args.get("platform") or "").lower() == "ios":
+        from . import ios
+        if sys.platform != "darwin" or not find_tools.xcodes():
+            return ToolResult(False, ios.NOT_HERE if sys.platform != "darwin" else ios.NO_XCODE)
+        _, target = ios.project_of(project)
+        subprocess.Popen(["open", "-a", str(find_tools.xcodes()[0]), str(target)])
+        return ToolResult(True, f"Xcode opens {target.name}")
+    studio = next((s for p in find_tools.studios() if (s := find_tools.studio_info(p))["exe"]), None)
+    if not studio:
+        return ToolResult(False, "Android Studio is not installed (developer.android.com/studio); the app builds and tests without it")
+    if not any((project / f).is_file() for f in ("settings.gradle", "settings.gradle.kts", "build.gradle", "build.gradle.kts", "pubspec.yaml")):
+        project = next((d for d in (project / "android",) if (d / "settings.gradle").is_file() or (d / "settings.gradle.kts").is_file()), None) or project
+    subprocess.Popen([studio["exe"], str(project)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     **({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == "win32" else {"start_new_session": True}))
+    return ToolResult(True, f"Android Studio {studio['version']} opens {project}")
+
+
+async def _ios_action(ctx, args, action: str) -> ToolResult:
+    """The iPhone simulator with the same words as the Android device."""
+    from . import ios
+    st = await ios.status()
+    if action == "status":
+        return ToolResult(True, json.dumps(st, ensure_ascii=False))
+    if not st["available"]:
+        return ToolResult(False, st["why"])
+    if action not in ("start", "ready", "build", "test", "install", "launch", "screenshot", "flow"):
+        return ToolResult(False, f"platform=ios has no {action}: status, start, build, test, install, launch, screenshot, flow")
+    serial, name = str(args.get("serial") or getattr(ctx, "ios_target", "") or ""), str(args.get("avd") or "")
+    dev = await ios.start(serial, name)
+    ctx.ios_target = dev["udid"]
+    who = f"{dev['name']}, iOS {dev['ios']}, {dev['udid']}"
+    if action in ("start", "ready"):
+        return ToolResult(True, f"simulator running: {who}", {"serial": dev["udid"]})
+    if action in ("build", "test"):
+        project = _path(ctx, args.get("project") or ".")
+        if msg := await gate(ctx, {"tool": "mobile_env", "path": str(project)}, policy.decide_file_write(project / "build" / "x", ctx.root, ctx.mode)):
+            return ToolResult(False, msg)
+        ok, said, app = await ios.build(project, dev, str(args.get("scheme") or ""), action == "test")
+        return ToolResult(ok, (f"{action} passed on {who}" if ok else f"{action} FAILED:\n{said}") + (f"\napp: {_rel(ctx, app)} ({ios.bundle_id(app)})" if app and ok else ""))
+    if action == "install":
+        app = _path(ctx, args.get("path") or "")
+        if not (app / "Info.plist").is_file():
+            return ToolResult(False, f"{args.get('path')}: no .app folder for the simulator (an .ipa for a phone does not run in it)")
+        ok, said = await ios.install(dev, app)
+        return ToolResult(ok, f"installed {said} on {who}" if ok else said)
+    if action == "launch":
+        ok, said = await ios.launch(dev, str(args.get("package") or "").strip())
+        return ToolResult(ok, said)
+    if action == "flow":
+        return await _run_flows(ctx, str(args.get("path") or ""), dev["udid"], 300)
+    target = _path(ctx, args.get("path") or "shots/iphone.png")
+    if msg := await gate(ctx, {"tool": "mobile_env", "path": str(target)}, policy.decide_file_write(target, ctx.root, ctx.mode)):
+        return ToolResult(False, msg)
+    await ios.screenshot(dev, target)
+    rel = _rel(ctx, target)
+    ctx.files_changed.append(rel)
+    from .visual import describe_for
+    seen = await describe_for(ctx.model, target, ctx.goal)
+    return ToolResult(True, f"saved {rel}" + (f"\n{seen[0]} looked at the screen:\n{seen[1]}" if seen else ""), {"path": rel, "files": [rel], "screenshot": rel})
 
 
 def _flow_files(ctx, wish: str) -> list[Path]:
@@ -643,8 +764,8 @@ async def _mobile_action(ctx, args, action, limit=0, body=""):
         if action == "flow":
             return await _run_flows(ctx, str(args.get("path") or ""), serial, limit)
         if action == "gradle":
-            if msg := await gate(ctx, {"tool": "mobile_env", "path": str(mobile.GRADLE_DIR)}, policy.decide_file_write(
-                    mobile.GRADLE_DIR / "x", ctx.root, ctx.mode)):
+            if msg := await gate(ctx, {"tool": "mobile_env", "path": str(mobile.gradle_dir())}, policy.decide_file_write(
+                    mobile.gradle_dir() / "x", ctx.root, ctx.mode)):
                 return ToolResult(False, msg)
             ver = (args.get("args") or mobile.GRADLE_VERSION).strip()
             path = await mobile.install_gradle(ver)
@@ -730,6 +851,8 @@ async def speech_to_text(ctx, args, body):
                                                      "tender", "serious"]),
        "pause": {"type": "number", "description": "Seconds between sentences"},
        "studio": S("Finish", enum=["natural", "podcast", "broadcast", "video", "warm", "none"]),
+       "effect": S("A character over the voice", enum=["", *voicefx.FX]),
+       "effect_amount": {"type": "number", "description": "0..1, default 0.6"},
        "speakers": {"type": "object", "description": "Dialog: {speaker name: voice id | female | male}"},
        "srt": {"type": "boolean", "description": "Also write a .srt subtitle file with the real timings"}},
       main="text", required=("text",))
@@ -763,7 +886,7 @@ async def text_to_speech(ctx, args, body):
             voice, (args.get("gender") or "").strip(), num("rate"),
             pitch=num("pitch"), emotion=num("emotion"), pause=num("pause"),
             mood=(str(args.get("mood")).strip().lower() if args.get("mood") else None),
-            preset=(args.get("studio") or None), speakers=speakers,
+            preset=(args.get("studio") or None), speakers=speakers, effect=str(args.get("effect") or "").strip().lower(), effect_amount=num("effect_amount"),
             srt=str(args.get("srt", "")).lower() in ("true", "1", "yes"))
     except Exception as e:  # offline, unknown voice...
         return ToolResult(False, f"text to speech failed: {str(e)[:200]}")
@@ -773,11 +896,13 @@ async def text_to_speech(ctx, args, body):
     if res.get("srt"):
         ctx.files_changed.append(_rel(ctx, res["srt"]))
         extra += f", subtitles {_rel(ctx, res['srt'])}"
+    from ..voice import emotion as acting
+    how = f" {acting.note(res['voice'])}" if args.get("mood") or acting.has_cues(text) else ""
     if len(res.get("voices") or []) > 1:
         extra += f", voices {', '.join(res['voices'])}"
     return ToolResult(True, f"saved {out} ({res['bytes'] // 1024} KB, {res['duration']} s, voice {res['voice']}"
                             f"{extra}, {res['chars']} characters). The user plays it in the chat and can pick another "
-                            "voice there (with previews)."
+                            "voice there (with previews)." + how
                             + (f" Note: {speech.swap_note(res['swaps'])}" if res["swaps"] else ""),
                       {"path": out, "tts": {"text": text[:20000], "voice": res["voice"], "lang": res["lang"],
                                             "voice_name": await speech.voice_name(res["voice"]),
@@ -787,3 +912,58 @@ async def text_to_speech(ctx, args, body):
                                                                  ("studio", args.get("studio")), ("srt", bool(res.get("srt"))),
                                                                  ("speakers", (speakers or {}) if res["dialog"] and not voice
                                                                   else None)) if v not in (None, "", False)}}})
+
+
+@tool("sound_effect", '<tool name="sound_effect" path="sounds/whoosh.wav">whoosh</tool>',
+      "Get a sound effect as a file. sound: the name of a built-in one (made here in a moment, free, any length): whoosh, riser, impact, pop, ding, typing, boing, "
+      "drum-roll, sad-trombone, applause, rain, night ...; call without sound to see all. Any other sound: describe it in English; ElevenLabs makes "
+      "it when the user has it (credits), else a free recording is searched and credited. In a video: edit_video add_clips "
+      "{\"type\": \"audio\", \"src\": path, \"start\": seconds, \"volume\": 0.6}.",
+      {"sound": S("Built-in name, or what is heard, in English"), "path": S("Output file (default sounds/<name>.wav or .mp3)"),
+       "seconds": {"type": "number", "description": "Length; default the sound's own"},
+       "source": S("Where from; empty = built-in name, then ElevenLabs, then free recordings", enum=["", "built-in", "elevenlabs", "free"]),
+       "loop": {"type": "boolean", "description": "ElevenLabs: ends as it begins, for a bed under a scene"},
+       "seed": {"type": "integer", "description": "Built-in: another number gives a variation"}},
+      main="sound")
+async def sound_effect(ctx, args, body):
+    from . import sfx, sound
+    want = str(args.get("sound") or body or "").strip()
+    if not want:
+        return ToolResult(True, "Built-in sounds:\n" + sound.table())
+    try:
+        secs, seed = float(args.get("seconds") or 0), int(args.get("seed") or 0)
+    except (TypeError, ValueError):
+        return ToolResult(False, "seconds and seed are numbers")
+    source, key = str(args.get("source") or "").strip().lower(), want.lower().replace(" ", "-").replace("_", "-")
+    made = key in sfx.SOUNDS and source in ("", "built-in")
+    if source == "built-in" and not made:
+        return ToolResult(False, f"No built-in sound {want!r}.\n{sound.table()}")
+    rel = str(args.get("path") or "").strip() or f"sounds/{key if made else sound._name(want)}.wav"
+    target = _path(ctx, rel).with_suffix(".wav" if made else ".mp3")
+    if msg := await gate(ctx, {"tool": "sound_effect", "path": str(target)}, policy.decide_file_write(target, ctx.root, ctx.mode)):
+        return ToolResult(False, msg)
+    try:
+        if made:
+            res = await sound.built_in(key, target, secs, seed)
+        else:
+            cloud = source == "elevenlabs" or (not source and sound.eleven_ready())
+            if msg := await registry._network_gate(ctx, {"tool": "sound_effect", "url": "https://api.elevenlabs.io" if cloud else "https://api.openverse.org"}):
+                return ToolResult(False, msg)
+            if cloud:
+                res = await sound.eleven(want, target, secs, str(args.get("loop", "")).lower() in ("true", "1", "yes"))
+            else:
+                rows = await sound.nearest(want)
+                if not rows:
+                    return ToolResult(False, f"No free recording of {want!r}: use fewer, plainer English words, or a built-in sound:\n{sound.table()}")
+                fits = [r for r in rows if r["duration"] and r["duration"] <= (secs * 3 if secs else 20)] or rows
+                res = await sound.recording(fits[0], target)
+    except (sound.SoundError, OSError) as e:
+        return ToolResult(False, f"no sound: {str(e)[:300]}\nThe built-in sounds need no network:\n{sound.table()}")
+    except Exception as e:  # noqa: BLE001 - the network
+        return ToolResult(False, f"no sound: {type(e).__name__}: {str(e)[:200]}")
+    if "duration" not in res:
+        from .video_edit import _probe_sync
+        res["duration"] = round((await asyncio.to_thread(_probe_sync, target)).get("duration") or 0, 2)
+    out = _rel(ctx, target)
+    ctx.files_changed.append(out)
+    return ToolResult(True, f"saved {out} ({res['duration']} s, {res['source']})", {"path": out})

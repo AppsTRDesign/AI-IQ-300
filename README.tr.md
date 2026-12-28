@@ -18,9 +18,9 @@
 
 <p align="center"><sub>Ücretsiz ve açık kaynak (MIT) · telemetri yok · 8 dil</sub></p>
 
-<p align="center"><img src="screenshots/media/demo-tr.gif" alt="28 saniyede AI IQ 300: tek cümle denenmiş bir dükkân sayfasına dönüşür, sanal ofis işi paylaşır, otomasyonlar kendi kendine çalışır, belge ve video hazırlanır, modelleri siz seçersiniz" width="100%"></p>
+<p align="center"><img src="screenshots/media/film-tr.gif" alt="AI IQ 300 iş başında: tek cümle, sanal ofis işi paylaşır, dalış okulunun sitesi kurulur, Codex Android uygulaması yazıp telefonda dener, görseller çizilir ve video stüdyosunda film kurgulanır" width="100%"></p>
 
-<p align="center"><sub>Ofis uygulamadan kaydedildi; öteki sahneler örnek içerikle çizildi.</sub></p>
+<p align="center"><sub>Uygulamanın gerçek kayıtları, hızlandırılmış.</sub></p>
 
 <p align="center">
   <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest"><img src="https://img.shields.io/github/v/release/AppsTRDesign/AI-IQ-300?logo=github&label=s%C3%BCr%C3%BCm&color=2563eb" alt="son sürüm"></a>
@@ -49,6 +49,33 @@ Aynı zamanda bir MCP sunucusudur. Codex, Claude Desktop, Cursor ve diğer yapay
 - *Altı içeceği ve sepeti olan bir kahve dükkânı sayfası yap. Tarayıcıda dene.*
 - *Bu projeyi incele, girişi bozan hatayı bul ve düzelt.*
 - *40.000 TL altında üç dizüstü bilgisayar araştır, karşılaştırmayı Word dosyası olarak ver.*
+
+## 🧩 Kullandığınız programlarla çalışır
+
+<p align="center">
+  <img src="screenshots/logos/claude-code-tr.svg" alt="Claude Code" width="49%">
+  <img src="screenshots/logos/codex-tr.svg" alt="Codex" width="49%">
+  <img src="screenshots/logos/antigravity-tr.svg" alt="Antigravity" width="49%">
+  <img src="screenshots/logos/chatgpt-tr.svg" alt="ChatGPT" width="49%">
+  <img src="screenshots/logos/claude-tr.svg" alt="Claude Desktop" width="49%">
+  <img src="screenshots/logos/cursor-tr.svg" alt="Cursor" width="49%">
+  <img src="screenshots/logos/vscode-tr.svg" alt="VS Code" width="49%">
+  <img src="screenshots/logos/gemini-cli-tr.svg" alt="Gemini CLI" width="49%">
+</p>
+
+<p align="center"><b>Yerel modeller</b><br><img src="screenshots/logos/local.svg" alt="Yerel modeller" width="100%"></p>
+
+<p align="center"><b>29 bulut sağlayıcı</b><br><img src="screenshots/logos/cloud.svg" alt="29 bulut sağlayıcı" width="100%"></p>
+
+<p align="center"><b>Kod, sunucu ve web</b><br><img src="screenshots/logos/code.svg" alt="Kod, sunucu ve web" width="100%"></p>
+
+<p align="center"><b>Android ve iPhone uygulamaları: Android Studio ya da Xcode'un kurdukları kendiliğinden bulunur</b><br><img src="screenshots/logos/mobile.svg" alt="Android ve iPhone uygulamaları: Android Studio ya da Xcode'un kurdukları kendiliğinden bulunur" width="100%"></p>
+
+<p align="center"><b>Video, ses, resim ve belgeler</b><br><img src="screenshots/logos/media.svg" alt="Video, ses, resim ve belgeler" width="100%"></p>
+
+<p align="center"><b>Bağlayıcılar: bunlar ve 50 tane daha, her biri tek girişle</b><br><img src="screenshots/logos/connect.svg" alt="Bağlayıcılar: bunlar ve 50 tane daha, her biri tek girişle" width="100%"></p>
+
+<p align="center"><sub>iPhone derlemesi Xcode'lu bir Mac ister. Adlar ve logolar sahiplerinindir; ortaklığı değil, uygulamanın nelerle çalıştığını gösterir.</sub></p>
 
 ## 🏆 Neden AI IQ 300
 
@@ -113,7 +140,7 @@ flowchart LR
   You -- "MCP · tek adres · tek token" --> S["AI IQ 300"]
   U --> S
   D["Claude · Claude Duet<br/>başka bilgisayardaki programlar"] -- "gizli https adresi" --> S
-  S --> T["69 araç<br/>dosyalar · komutlar · web · tarayıcı<br/>belgeler · medya · hafıza"]
+  S --> T["70 araç<br/>dosyalar · komutlar · web · tarayıcı<br/>belgeler · medya · hafıza"]
   S --> P["Bulut model havuzu<br/>paralel parçalar · denetim · kota"]
   S --> L["Yerel modeller<br/>Ollama · LM Studio · llama.cpp · Colibri"]
   S --> A["Kodlama ajanları<br/>Codex · Claude Code · Antigravity"]
@@ -121,7 +148,33 @@ flowchart LR
   S --> M["MCP bağlayıcılarınız<br/>GitHub · Google · Notion · 70 tane daha"]
 ```
 
-## 🆕 v1.7.7'de yeni
+## 🆕 v1.7.8'de yeni
+
+| | |
+|---|---|
+| 🧰 | **27 beceri ve 10 rol yeniden yazıldı,** kendi 101 aracıyla: 22 hazır site, 6 yönetim paneli, uygulama ekranları, SEO, güvenlik ve kod denetimi; her model, takım ve kodlama ajanı kullanır |
+| 🎬 | **19 video şablonu,** 54 ses efekti, 26 ses karakteri; HyperFrames, Remotion ve OpenMontage video stüdyosunun içinde |
+| 🎞️ | **Zaman çizelgesinin yanında sohbetli Video Stüdyosu:** modeli ve çabasını orada seçin, sahnelerin, yazıların ve müziğin değişmesini çalışırken izleyin |
+| 👥 | **Birden çok ofis ekibi:** kişilerinizden adlı ekipler kurun, her sohbette ve her ofis işinde birini seçin; kişiyi ve ekibi silebilirsiniz |
+| 🔗 | **Bağlantılar'da sosyal hesaplar:** Instagram, TikTok, YouTube, LinkedIn ve X'e kendi sayfalarında giriş yapın; bütün modeller hangilerinin bağlı olduğunu bilir |
+| ⚡ | **Codex ve Claude Code canlı yazar:** düşünme, adımlar ve yanıt geldikçe görünür |
+| 🎨 | **Yerel resim modelleri:** Ayarlar'da arayın, kurun, seçin, deneyin |
+| 📱 | **Android Studio ve Xcode:** kurdukları bulunur ve kullanılır; Mac'te iPhone simülatörü ve derlemesi |
+| 🔑 | **Codex, Claude Code ve Antigravity** görsel ve yedek model olabilir; hesapları ve planları yazar |
+| 🧩 | **Kurulum eksiksiz biter:** PHPStan ve Seda TTS ilk kurulumda kurulur, SearXNG eski bir kapsayıcının üzerinde de yanıt verir |
+| ⏱️ | **Kurulum ilerlemesi eşzamanlı:** yüzde, inen miktar ve kalan süre birlikte ilerler, hız dalgalanınca süre zıplamaz |
+| 📱 | **Android parçaları ayrı ayrı bulunur:** SDK, JDK, Gradle, Kotlin, cmdline-tools, emülatör, AVD |
+| 🧹 | **Temiz kaldırma:** Windows kaldırıcısı uygulamanın hiçbir dosyasını geride bırakmaz |
+| 🔌 | **Fetch, ElevenLabs ve öteki `uvx` MCP sunucuları** uygulama kurulum programından açılınca da başlar |
+| 🔷 | **.NET SDK ve yerel resim motoru** kurulum sihirbazında adı ve açıklamasıyla; güncellemeleri Ayarlar > Modüller'de |
+
+Her sürüm: [CHANGELOG.tr.md](CHANGELOG.tr.md)
+
+<p align="center"><img src="screenshots/media/demo-tr.gif" alt="28 saniyede AI IQ 300: tek cümle denenmiş bir dükkân sayfasına dönüşür, sanal ofis işi paylaşır, otomasyonlar kendi kendine çalışır, belge ve video hazırlanır, modelleri siz seçersiniz" width="100%"></p>
+
+<p align="center"><sub>Ofis uygulamadan kaydedildi; öteki sahneler örnek içerikle çizildi.</sub></p>
+
+## 🏢 Sanal ofis ve çalışırken konuşabildiğiniz ekip
 
 **Sanal ofis, çalışırken konuşabildiğiniz ekip ve kendi tasarımı olan belgeler.** Gerçek modellerle yapılan son fabrika koşusunda ekip 57 saniyede başladı, site 19 dakikada paketlendi.
 
@@ -138,8 +191,6 @@ flowchart LR
 | 🧠 | **Unutmak yok:** model yazdığı her dosyayı, penceresi dolana kadar bütün görür |
 | 🐞 | **Satırıyla gelen hatalar:** PHP, Python, JavaScript, TypeScript, Java, Kotlin, C# ve Dart; formlar ve sayfalar da denenir |
 | 🖥️ | **Sohbetin yanında düzenleyici ya da tarayıcı,** becerilerde hazır araçlar, video için HyperFrames, Remotion ve OpenMontage |
-
-Her sürüm: [CHANGELOG.tr.md](CHANGELOG.tr.md)
 
 ## 🔒 Gizlilik ve güvenlik
 

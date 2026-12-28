@@ -32,7 +32,8 @@ COQUI = ["coqui-tts", "torch>=2.4,<2.9", "torchaudio>=2.4,<2.9", "six",  # six: 
          "transformers>=4.57,<5"]  # XTTS's GPT breaks on transformers 5 (no legacy past_key_values)
 PACKS: dict[str, dict] = {
     "seda": dict(name="Seda TTS", tier="light", env="seda", mb=420, needs="cpu", license="Apache-2.0",
-                 commercial=True, repo="atasoglu/seda-tts-v0.1", pip=["sedalib[tts]>=1.4"], torch=False,
+                 commercial=True, repo="atasoglu/seda-tts-v0.1", torch=False,
+                 pip=["sedalib[tts]>=1.4", "tokenizers<1"],  # 1.0 dropped the enable_truncation() sedalib 1.4 calls
                  emotion=True, sr=22050, gender="female",
                  note="8 emotions + whisper, real time on one CPU thread"),
     "clarvia": dict(name="Clarvia Tiny", tier="light", env="clarvia", mb=120, needs="cpu", license="Apache-2.0",

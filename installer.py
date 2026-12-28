@@ -81,9 +81,9 @@ T = {
     "ffmpeg": ("ffmpeg (video ve ses)", "ffmpeg (video and audio)"),
     "ngrok": ("ngrok (MCP internet adresi)", "ngrok (MCP internet address)"),
     "lmstudio": ("LM Studio (yerel modeller, ~675 MB)", "LM Studio (local models, ~675 MB)"),
-    "packs": ("Beceri paketleri ve video araçları", "Skill packs and video tools"),
+    "packs": ("Video programları", "Video programs"),
     "colibri": ("Colibri motoru (dev MoE modelleri, deneysel)", "Colibri engine (huge MoE models, experimental)"),
-    "dotnet": (".NET SDK 10 + C# kod denetimi (~230 MB)", ".NET SDK 10 + C# code check (~230 MB)"),
+    "dotnet": (".NET SDK 10 + C# kod denetimi (~300 MB)", ".NET SDK 10 + C# code check (~300 MB)"),
     "imagegen": ("Yerel resim motoru (stable-diffusion.cpp + SD-Turbo, ~5,2 GB)", "Local image engine (stable-diffusion.cpp + SD-Turbo, ~5.2 GB)"),
     "tools": ("PHP ve eklentileri", "PHP and extensions"),
     "venv": ("Python sanal ortamı", "Python virtual environment"),
@@ -470,8 +470,7 @@ class UI:
             overall, left = clock.eta, clock.cur_left
             if overall is not None and left is not None:
                 left = min(left, overall)  # the step's time is part of the whole
-            spent = now - self.t0
-            f = clock.shown = max(clock.shown, min(0.995, spent / (spent + max(0.0, overall))) if overall is not None and spent >= 2 else 0.0)
+            f = clock.shown  # moves with the step's bar and the time left (setup_kit/eta.py, account)
             width = max(24, min(104, shutil.get_terminal_size((90, 20)).columns - 2))
             spin = SPIN[int(now * 8) % len(SPIN)]
             pending = "hesaplanıyor" if LANG == "tr" else "estimating"
@@ -982,11 +981,14 @@ def step_tools(ui: UI) -> str:
     if not _php_exe():
         ui.cur.note = "PHP"
         return "warn"
+    # just installed: php may be only in winget's package folder, and checkers_setup.py looks for it on the PATH
+    if not shutil.which("php"):
+        os.environ["PATH"] = os.pathsep.join([str(Path(_php_exe()).parent), os.environ.get("PATH", "")])
     note = _php_extensions(ui) or "PHP"
     if not OFFLINE and (bad := checkers(ui, ["php"])):  # the PHP module is not complete without its code check
         ui.cur.note = f"{note} · PHPStan: {bad}"
         return "warn"
-    ui.cur.note = f"{note} + PHPStan"
+    ui.cur.note = f"{note} + PHPStan" if (_data() / "bin/phpstan.phar").is_file() else note
     return "ok"
 
 
@@ -996,6 +998,21 @@ def _php_exe() -> str:
         return found
     base = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Packages"
     return next((str(p) for p in sorted(base.glob("PHP.PHP.*/php.exe"), reverse=True)), "") if base.is_dir() else ""
+
+
+def php_ready(data: Path) -> bool:
+    """PHP counts with its extensions and its code check (PHPStan): the module installs all three. The step is skipped by
+    this same test; it looked at PHP alone, so a missing PHPStan was never installed by running the setup again."""
+    return bool(_php_exe()) and ((data / "bin/php.ini").is_file() or os.name != "nt") and (data / "bin/phpstan.phar").is_file()
+
+
+def dotnet_sdk(data: Path) -> str:
+    """The .NET SDK the app uses (toolchain.dotnet_exe makes the same choice): its own, else one on this computer."""
+    name = "dotnet.exe" if os.name == "nt" else "dotnet"
+    for exe in (data / "bin" / "dotnet" / name, Path(shutil.which("dotnet") or "")):
+        if exe.name and exe.is_file() and any((Path(os.path.realpath(exe)).parent / "sdk").glob("*/Roslyn/bincore/csc.dll")):
+            return str(exe)
+    return ""
 
 
 def _php_extensions(ui: UI) -> str:
@@ -1053,7 +1070,7 @@ def step_pip(ui: UI) -> str:
                                  total_lines=len(reqs), count=re.compile(r"^(Collecting|Requirement already satisfied)\b")))
     if code != 0:
         raise _fail(ui, "pip install -r requirements.txt")
-    ui.steps[2].note = f"{len(reqs)}" + (f" · {tr('offline')}" if OFFLINE else "")
+    ui.cur.note = f"{len(reqs)}" + (f" · {tr('offline')}" if OFFLINE else "")
     return "ok"
 
 
@@ -1079,7 +1096,7 @@ def _chromium_dirs() -> list[Path]:
 
 def step_browser(ui: UI) -> str:
     if OFFLINE:
-        ui.steps[3].note = tr("offline")
+        ui.cur.note = tr("offline")
         return "ok" if _chromium_ready() else "warn"
     if sh(ui, [str(VENV_PY), "-m", "playwright", "install", "chromium"]) == 0:
         if not _chromium_lacks():
@@ -1092,9 +1109,9 @@ def step_browser(ui: UI) -> str:
             pass  # no password at hand: the line below says what to run
         if not _chromium_lacks():
             return "ok"
-        ui.steps[3].note = "sudo " + " ".join(f"'{a}'" if " " in a else a for a in deps)
+        ui.cur.note = "sudo " + " ".join(f"'{a}'" if " " in a else a for a in deps)
         return "warn"
-    ui.steps[3].note = (ui.err or "")[:120]
+    ui.cur.note = (ui.err or "")[:120]
     return "warn"
 
 
@@ -1105,7 +1122,7 @@ def _npm() -> str:
 def step_npm(ui: UI) -> str:
     if OFFLINE:
         if (ROOT / "frontend" / "node_modules" / "vite").is_dir():
-            ui.steps[4].note = tr("offline")
+            ui.cur.note = tr("offline")
             return "ok"
         raise StepError(tr("need_net", what="frontend/node_modules"))
     if _again(ui, lambda: sh(ui, [_npm(), "install", "--no-fund", "--no-audit"], cwd=ROOT / "frontend",
@@ -1478,11 +1495,11 @@ def step_imagegen(ui: UI) -> str:
     return "ok"
 
 
-PACKS_PICK: list[str] = []  # the chosen skill packs / video programs (setup_kit/catalog.py PACKS)
+PACKS_PICK: list[str] = []  # the chosen video programs (setup_kit/catalog.py PACKS)
 
 
 def step_packs(ui: UI) -> str:
-    """Skill packs into data/skill_packs, the video programs whole into data/video (backend/app/skillpacks.py). One that fails is a warning."""
+    """The video programs whole into data/video (backend/app/skillpacks.py). One that fails is a warning."""
     me = next(s for s in ui.steps if s.key == "packs")
     if OFFLINE:
         me.note = tr("offline")
@@ -1494,7 +1511,7 @@ def step_packs(ui: UI) -> str:
 
 
 def packs_here() -> set[str]:
-    return {p.parent.name for d in ("skill_packs", "video") for p in (_data() / d).glob("*/index.json")} & set(catalog.PACKS)
+    return {p.parent.name for p in (_data() / "video").glob("*/index.json")} & set(catalog.PACKS)
 
 
 # --- Docker + SearXNG (optional) -----------------------------------------------------------------------------------
@@ -1887,10 +1904,11 @@ def mobile_check() -> dict:
                 images += [f"{api};{tag};{abi}" for abi in _dirs(sdk / "system-images" / api / tag)]
     return {"sdk": str(sdk) if sdk else None, "sdk_found": bool(sdk), "jdk": jdk, "gradle": str(gradle) if gradle else None,
             "platforms": _dirs(sdk / "platforms") if sdk else [], "build_tools": _dirs(sdk / "build-tools") if sdk else [],
-            "images": images,
+            "images": images, "avds": ft.avds(),
+            "cmdline": str(cl) if sdk and ((cl := ft.cmdline(sdk)) / "bin").is_dir() else None,
             "maestro": str(m / "bin") if (m := ft.first("maestro")) else None,
             "flutter": str(f) if (f := ROOT / "data/mobile/flutter/bin").is_dir() else str(f) if (f := ft.first("flutter")) else None,
-            "kotlinc": (ROOT / "data/bin/kotlinc/lib/kotlin-compiler.jar").is_file() or bool(ft.first("kotlin"))}
+            "kotlinc": str(k) if (k := ROOT / "data/bin/kotlinc") and (k / "lib/kotlin-compiler.jar").is_file() else str(k) if (k := ft.first("kotlin")) else None}
 
 
 # --- setup profiles -----------------------------------------------------------------------------------------------
@@ -1899,9 +1917,9 @@ def mobile_check() -> dict:
 CORE = {"tools", "venv", "pip", "browser", "npm", "build", "llamacpp", "agents"}
 PROFILES = {
     "chat": {"steps": CORE | {"searxng"}, "tools": ("git",)},
-    "developer": {"steps": CORE | {"mobile", "wsl", "searxng"}, "tools": ("git", "gh", "php")},
+    "developer": {"steps": CORE | {"mobile", "wsl", "searxng"}, "tools": ("git", "gh", "php", "dotnet")},
     "creator": {"steps": CORE | {"voices", "tts", "searxng"}, "tools": ("ffmpeg", "git")},
-    "ultimate": {"steps": CORE | {"voices", "tts", "mobile", "wsl", "searxng"}, "tools": ("ffmpeg", "git", "gh", "php", "ngrok")},
+    "ultimate": {"steps": CORE | {"voices", "tts", "mobile", "wsl", "searxng"}, "tools": ("ffmpeg", "git", "gh", "php", "dotnet", "ngrok")},
 }
 PROFILE_ORDER = ["chat", "developer", "creator", "ultimate"]
 PROFILE_FILE = ROOT / "data" / "install_profile.json"
@@ -1958,8 +1976,7 @@ def detect() -> dict:
     java_env = java_env_ok()
     # core brings the Python / JS / TS code check (npm: pyright, typescript)
     return {"core": VENV_PY.exists() and all((FRONT / "node_modules" / n).is_dir() for n in ("vite", "pyright", "typescript")),
-            # PHP counts with its code check (PHPStan): the module installs both
-            "php": bool(_php_exe()) and ((data / "bin/php.ini").is_file() or not nt) and (data / "bin/phpstan.phar").is_file(),
+            "php": php_ready(data),
             "php_exe": bool(_php_exe()), "wsl": (wsl_check() or {}) if nt else {},
             "searxng": sx_installed(), "searxng_backend": sx_backend(),
             "docker": bool(docker), "docker_up": bool(docker) and _docker_up(docker),
@@ -1968,7 +1985,7 @@ def detect() -> dict:
             "voices": any((data / "tts/piper").glob("*.onnx")), "tts": marked, "ngrok": nt and bool(dep_version("ngrok")),
             "llamacpp": (data / "bin/llama.cpp/llama-server.exe").is_file(), "agents": agents_here(),
             "packs": packs_here(), "lmstudio": bool(_lmstudio()), "colibri": (data / "bin/colibri/coli").is_file(),
-            "dotnet": any((data / "bin/dotnet/sdk").glob("*/Roslyn/bincore/csc.dll")),
+            "dotnet": bool(dotnet_sdk(data)),
             "imagegen": (data / "bin/sdcpp/sd_turbo.safetensors").is_file()}
 
 
@@ -2011,7 +2028,7 @@ def _legacy(mods: set[str], names: list[str]) -> tuple[set[str], bool]:
             elif x in names:
                 want.add(x)
         mods |= {f"tts.{n}" for n in want}
-    for env, group in (("AIIQ_MOBILE", {"mobile.sdk", "mobile.emulator", "mobile.maestro", "mobile.flutter"}), ("AIIQ_WSL", {"wsl"}),
+    for env, group in (("AIIQ_MOBILE", {*catalog.MOBILE_BASE, "mobile.emulator", "mobile.avd", "mobile.maestro", "mobile.flutter"}), ("AIIQ_WSL", {"wsl"}),
                        ("AIIQ_SEARXNG", {"searxng"})):
         v = os.environ.get(env, "").strip().lower()
         if v in yes:
@@ -2126,18 +2143,18 @@ def intact(key: str) -> bool:
         return _chromium_ready()
     data = Path(os.getenv("AIIQ_DATA") or ROOT / "data")
     if key == "tools":
-        return bool(_php_exe()) and (data / "bin/php.ini").is_file()
+        return php_ready(data)
     if key == "llamacpp":
         return (data / "bin/llama.cpp/llama-server.exe").is_file()
     if key == "colibri":
         return (data / "bin/colibri/coli").is_file()
     if key == "dotnet":
-        return any((data / "bin/dotnet/sdk").glob("*/Roslyn/bincore/csc.dll"))
+        return bool(dotnet_sdk(data))
     if key == "imagegen":
         return (data / "bin/sdcpp/sd_turbo.safetensors").is_file()
     if key == "mobile":
         m = mobile_check()
-        return m["sdk_found"] and ("emulator" not in MOBILE_PARTS or bool(m["images"])) and (
+        return bool(m["sdk_found"] and m["jdk"] and m["gradle"] and m["kotlinc"] and m["cmdline"]) and ("emulator" not in MOBILE_PARTS or bool(m["images"] and m["avds"])) and (
             "maestro" not in MOBILE_PARTS or bool(m["maestro"]))
     if key == "voices":
         return any((data / "tts/piper").glob("*.onnx")) and any((data / "tts/kokoro").glob("*.onnx"))
@@ -2192,7 +2209,7 @@ def restore(steps, choices):
 # What each module removes. Folders are deleted only inside this app's data folder; a program the module installed
 # with a package manager is uninstalled with the same one. Never removable here: core, deps (the app itself) and wsl
 # (the Ubuntu distro holds the user's databases and sites - Windows' own "wsl --unregister" is the user's call).
-REMOVABLE = ("ffmpeg", "php", "searxng", "docker", "mobile.sdk", "mobile.emulator", "mobile.maestro", "mobile.flutter", "java.env",
+REMOVABLE = ("ffmpeg", "php", "searxng", "docker", *catalog.MOBILE_BASE, "mobile.emulator", "mobile.avd", "mobile.maestro", "mobile.flutter", "java.env",
              "voices", "llamacpp", "ngrok", "lmstudio", "colibri", "dotnet", "imagegen")
 
 
@@ -2201,6 +2218,17 @@ def removable(mid: str, agents: dict | None = None) -> bool:
     if mid.startswith("agent."):
         return agents is None or agent_removable(agents.get(mid[6:]))
     return mid in REMOVABLE or mid.startswith(("tts.", "pack."))
+
+
+def not_ours(mob: dict) -> dict[str, str]:
+    """The mobile parts this computer had before (Android Studio's SDK, a JDK of another program): {module id: path}. The
+    app uses them and never deletes them, so the module manager shows them without a way to remove them."""
+    at = {"mobile.sdk": mob.get("sdk"), "mobile.cmdline": mob.get("cmdline"), "mobile.jdk": mob.get("jdk"), "mobile.gradle": mob.get("gradle"), "mobile.kotlin": mob.get("kotlinc"),
+          "mobile.emulator": mob.get("images") and mob.get("sdk"), "mobile.flutter": mob.get("flutter")}
+    out = {m: str(p) for m, p in at.items() if p and not _inside(p, _data())}
+    if (avds := mob.get("avds")) and not any(a["name"] == "aiiq_pixel" for a in avds):
+        out["mobile.avd"] = avds[0]["path"]
+    return out
 
 
 def _data() -> Path:
@@ -2288,6 +2316,9 @@ def remove_module(ui, mid: str) -> str:
         return "ok"
     if mid == "dotnet":
         _rmtree(ui, data / "bin" / "dotnet")
+        if left := dotnet_sdk(data):
+            me.note = f"dotnet is still on the PATH: {left} (not installed by this app)"
+            return "warn"
         return "ok"
     if mid == "imagegen":
         _rmtree(ui, data / "bin" / "sdcpp")
@@ -2368,19 +2399,35 @@ def remove_module(ui, mid: str) -> str:
             return "warn"
         for sub in ("system-images", "emulator"):
             _rmtree(ui, Path(sdk) / sub) if sdk else None
-        avd = Path.home() / ".android" / "avd"
+        return "ok"
+    if mid == "mobile.cmdline":
+        if sdk and _inside(sdk, data):
+            _rmtree(ui, Path(sdk) / "cmdline-tools")
+        return "ok"
+    if mid == "mobile.avd":  # only the device this app made
+        avd = find_tools().avd_home()
         for p in (avd / "aiiq_pixel.avd", avd / "aiiq_pixel.ini"):
             if p.is_dir():
                 shutil.rmtree(p, ignore_errors=True)
             elif p.is_file():
                 p.unlink(missing_ok=True)
         return "ok"
-    if mid == "mobile.sdk":
-        jdk = app_jdk()
-        if jdk:
+    if mid == "mobile.jdk":
+        if jdk := app_jdk():
             _user_env(drop_var="JAVA_HOME", drop_path=str(Path(jdk) / "bin"))
-        _rmtree(ui, data / "mobile")
-        _rmtree(ui, data / "bin" / "kotlinc")  # its Kotlin code check goes with it
+        _rmtree(ui, data / "mobile" / "jdk")
+        return "ok"
+    if mid == "mobile.gradle":
+        _rmtree(ui, data / "mobile" / "gradle")
+        return "ok"
+    if mid == "mobile.kotlin":
+        _rmtree(ui, data / "bin" / "kotlinc")
+        (data / "mobile" / "paths.json").unlink(missing_ok=True)  # with it the app fetches Kotlin again at its next start
+        return "ok"
+    if mid == "mobile.sdk":
+        _rmtree(ui, data / "mobile" / "android-sdk")
+        if not any((data / "mobile" / d).is_dir() for d in ("jdk", "gradle", "flutter")):
+            _rmtree(ui, data / "mobile")  # its download leftovers and settings too
         if sdk and not _inside(sdk, data):
             me.note = f"the Android SDK at {sdk} is not this app's: left as it is"
             return "warn"
@@ -2453,7 +2500,8 @@ def remove_agent(ui, cmd: str) -> str:
 def removal_steps(mods: list[str]) -> list:
     """Steps for the module manager, dependents first (the emulator before the SDK it lives in)."""
     # SearXNG before Docker: its container is removed with Docker's own command
-    order = {"mobile.emulator": 0, "mobile.maestro": 0, "mobile.flutter": 0, "java.env": 0, "searxng": 0, "mobile.sdk": 1, "docker": 1}
+    order = {"mobile.emulator": 0, "mobile.avd": 0, "mobile.cmdline": 1, "mobile.maestro": 0, "mobile.flutter": 0, "java.env": 0, "searxng": 0, "mobile.jdk": 1,
+             "mobile.gradle": 1, "mobile.kotlin": 1, "docker": 1, "mobile.sdk": 2}
     out = []
     for mid in sorted((m for m in mods if removable(m)), key=lambda m: (order.get(m, 0), m)):
         out.append(Step(f"rm:{mid}", 120 if mid in ("docker", "ffmpeg", "php") else 40 if mid.startswith("agent.") else 20,
@@ -2469,13 +2517,16 @@ def build_plan(chosen: set[str], profile: str = "ultimate") -> tuple[list, dict,
     notes: list[str] = []
     steps = [Step("deps", 90, step_deps), Step("ffmpeg", 60, step_ffmpeg),
              Step("ngrok", 20, step_ngrok),
-             Step("tools", 60, step_tools), Step("venv", 15, step_venv), Step("pip", 240, step_pip),
-             Step("browser", 90, step_browser), Step("npm", 120, step_npm), Step("build", 45, step_build),
+             Step("venv", 15, step_venv), Step("pip", 240, step_pip),
+             Step("browser", 90, step_browser), Step("npm", 60, step_npm), Step("build", 30, step_build),
+             # after the Python packages: PHPStan is downloaded by the app's own code, which runs in that environment. PHP
+             # came first, so on a new install its code check always ended in "file not found" (2026-12-28)
+             Step("tools", 60, step_tools),
              Step("llamacpp", 30, step_llamacpp), Step("voices", 90, step_voices), Step("tts", 900, step_tts), Step("mobile", 600, step_mobile),
              Step("java", 2, step_java), Step("wsl", 600, step_wsl), Step("docker", 600, step_docker),
-             Step("lmstudio", 180, step_lmstudio), Step("colibri", 40, step_colibri), Step("packs", 30, step_packs),
-             Step("dotnet", 60, step_dotnet), Step("imagegen", 900, step_imagegen),
-             Step("searxng", 300, step_searxng),
+             Step("lmstudio", 180, step_lmstudio), Step("colibri", 15, step_colibri), Step("packs", 30, step_packs),
+             Step("dotnet", 60, step_dotnet), Step("imagegen", 540, step_imagegen),
+             Step("searxng", 120, step_searxng),
              *(Step(AGENT_MOD[a[1]], 45, lambda ui, c=a[1]: step_agent(ui, c)) for a in AGENTS)]
     wanted = catalog.steps_for(chosen)
     if os.name != "nt":  # PHP ("tools") is installed with brew / the distribution's packages there
@@ -2510,16 +2561,16 @@ def build_plan(chosen: set[str], profile: str = "ultimate") -> tuple[list, dict,
     tts_step = next(s for s in steps if s.key == "tts")
     if not TTS_PICK:
         tts_step.state = "skip"
-    else:  # the weight follows the download (~3 s per 10 MB)
-        tts_step.weight = max(300, sum(catalog.TIER_MB[catalog.tts_tiers(names)[n]] for n in TTS_PICK if n in names) * 0.3)
+    else:  # the weight follows the download (~2 s per 10 MB with its install)
+        tts_step.weight = max(60, sum(catalog.TIER_MB[catalog.tts_tiers(names)[n]] for n in TTS_PICK if n in names) * 0.2)
     # only what is not here yet: a pack that is here is renewed on the Modules page, with the other updates
     PACKS_PICK[:] = [k for k in catalog.PACKS if f"pack.{k}" in chosen and k not in packs_here()]
     packs_step = next(s for s in steps if s.key == "packs")
     if not PACKS_PICK:
         packs_step.state = "skip"
     else:
-        packs_step.weight = sum(420 if catalog.PACKS[k].get("program") else 6 for k in PACKS_PICK)
-    MOBILE_PARTS[:] = [p for p in ("sdk", "emulator", "maestro", "flutter") if f"mobile.{p}" in chosen]
+        packs_step.weight = sum(120 if catalog.PACKS[k].get("program") else 6 for k in PACKS_PICK)
+    MOBILE_PARTS[:] = [p for p in ("sdk", "emulator", "maestro", "flutter") if f"mobile.{p}" in catalog.expand(chosen)]
     info = mobile_check() if "mobile" in wanted and os.name == "nt" else None
     mobile = "mobile" in wanted
     mobile_step = next(s for s in steps if s.key == "mobile")

@@ -183,7 +183,7 @@ function Timeline({ steps, texts, live, timing, model, ...rest }) {
   const cut = parts.length > 1;
   const lastSteps = parts.findLastIndex((p) => p.steps);
   const n = parts.length - 1;
-  return parts.map((p, i) => (p.user ? <SteerBubble key={p.id} text={p.user.detail} attachments={p.user.data?.attachments} at={p.user.data?.received_at} said={p.user.data?.said} />
+  return parts.map((p, i) => (p.user ? <SteerBubble key={p.id} text={p.user.detail} attachments={p.user.data?.attachments?.filter((a) => !a.studio)} at={p.user.data?.received_at} said={p.user.data?.said} />
     : p.steps ? <ActivityTrace key={p.id} steps={p.steps} part={cut} all={i === lastSteps ? steps : undefined} model={model} timing={i === lastSteps ? timing : undefined}
       live={live && i === n} {...(live && i === n ? rest : {})} />
       : p.text ? <div key={p.id} className="msg-body my-3"><Markdown text={p.text} /></div> : null));
@@ -270,7 +270,7 @@ function ResumeBar({ m }) {
 
 const Message = memo(function Message({ m, last }) {
   const t = useT();
-  if (m.role === "user" && m.meta?.steer) return <SteerBubble m={m} text={m.content} attachments={m.meta.attachments} at={m.meta.received_at} />;
+  if (m.role === "user" && m.meta?.steer) return <SteerBubble m={m} text={m.content} attachments={m.meta.attachments?.filter((a) => !a.studio)} at={m.meta.received_at} />;
   if (m.role === "user" && m.meta?.app_event) {
     // A background job (download, install) ended and woke the chat: written by the app, not by the user
     return (
@@ -281,7 +281,7 @@ const Message = memo(function Message({ m, last }) {
     );
   }
   if (m.role === "user") {
-    const atts = m.meta?.attachments || [];
+    const atts = (m.meta?.attachments || []).filter((a) => !a.studio);
     const chips = m.meta?.chips?.length ? m.meta.chips : chipsFromText(t, m.content);
     const strip = chips.find((c) => c.strip)?.strip;
     const body = strip && m.content?.startsWith(strip) ? m.content.slice(strip.length).trim() : m.content;
@@ -763,7 +763,8 @@ function SafeRun({ sid }) {
   return <Broken on={step}><LiveRun sid={sid} /></Broken>;
 }
 
-export default function ChatView() {
+// studio: the narrow chat of the Video Studio, with its own first words
+export default function ChatView({ studio }) {
   const t = useT();
   const sessionId = useStore((s) => s.sessionId);
   const messages = useStore((s) => s.messages);
@@ -847,6 +848,11 @@ export default function ChatView() {
             <WifiOff size={22} className="text-warn" />{t("chat_load_failed")}
             <button onClick={() => useStore.getState().openSession(sessionId)} className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-fg hover:bg-hover"><RotateCw size={13} />{t("rc_retry")}</button>
           </div>
+        ) : empty && studio ? (
+          <div className="flex h-full flex-col justify-end gap-2 p-3">
+            <p className="text-[13px] leading-relaxed text-muted">{t("vs_chat_hello")}</p>
+            {["1", "2", "3"].map((k) => <button key={k} onClick={() => dispatchEvent(new CustomEvent("aiiq:back", { detail: { text: t(`vs_chat_idea_${k}`) } }))} className="rounded-xl border border-line px-3 py-2 text-start text-[12.5px] hover:border-accent hover:bg-hover">{t(`vs_chat_idea_${k}`)}</button>)}
+          </div>
         ) : empty ? (
           <div className="flex h-full flex-col items-center justify-center gap-5 px-4 pb-8 text-center">
             <Logo size={52} />
@@ -860,7 +866,7 @@ export default function ChatView() {
             <SavedAnswers />
           </div>
         ) : (
-          <div className="mx-auto w-full max-w-[60rem] space-y-7 px-4 py-6 sm:px-6">
+          <div className={`mx-auto w-full max-w-[60rem] ${studio ? "space-y-5 px-3 py-4" : "space-y-7 px-4 py-6 sm:px-6"}`}>
             {hasMore && (
               <div className="flex justify-center">
                 <button onClick={older} disabled={loadingOlder} className="flex items-center gap-1.5 rounded-full border border-line bg-elev px-3 py-1 text-xs text-muted hover:text-fg">

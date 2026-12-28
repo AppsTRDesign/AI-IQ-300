@@ -78,7 +78,7 @@ export function SliderRow({ label, desc, onCommit, ...range }) {
 
 // All models of all usable providers as grouped Select options.
 // vision=true: vision-capable models are listed first and the others are marked "No vision".
-// noAgents: without the subscription programs (a helper job reaches them without pictures and without the app's tools).
+// noAgents: without the subscription programs (the model pool has its own place for them).
 export function useModelOptions(vision = false, cloudOnly = false, noAgents = false) {
   const models = useStore((s) => s.models);
   const t = useT();

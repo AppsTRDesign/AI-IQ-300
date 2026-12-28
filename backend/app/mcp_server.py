@@ -55,7 +55,7 @@ GROUPS = {
     "browser": [],  # every browser_* tool
     "documents": ["make_doc", "doc_template", "render_diagram"],
     "media": ["inspect_media", "generate_image", "edit_video", "animate_image", "generate_video", "speech_to_text",
-              "text_to_speech"],
+              "text_to_speech", "sound_effect"],
     "system": ["app_settings", "health_check", "system_info", "hardware_info", "software_info", "mobile_info", "mobile_env", "wsl_env"],
     "agents": ["list_models", "model_performance", "ask_model", "ask_models", "team", "external_agent"],
     "memory": ["remember", "recall", "use_skill"],
@@ -63,7 +63,7 @@ GROUPS = {
 }
 DESTRUCTIVE = {"external_agent", "delete_file", "run", "start", "stop", "process", "edit_video", "wsl_env", "mobile_env"}
 OPEN_WORLD = {"web_search", "fetch_url", "research", "places", "browser_check", "web_screenshot", "stock_photo", "mcp",
-              "mcp_search", "ask_model", "ask_models", "team", "external_agent", "generate_image", "generate_video", "animate_image"}
+              "mcp_search", "ask_model", "ask_models", "team", "external_agent", "generate_image", "generate_video", "animate_image", "sound_effect"}
 
 
 def group_of(name: str) -> str:
@@ -89,11 +89,11 @@ _local = {"base": ""}  # http://127.0.0.1:<port>/connect, told by main.py with e
 
 def card_base(via: str) -> str:
     """Where the links of the cards lead: the internet address, or the app itself for a program on this computer."""
-    from . import duet
-    return duet.file_base() if via else _local["base"]
+    from . import aiiq_connect
+    return aiiq_connect.file_base() if via else _local["base"]
 
 
-INTERNET = "ngrok"  # how a call arrived: over the secret internet address (duet.py), not from this computer
+INTERNET = "ngrok"  # how a call arrived: over the secret internet address (aiiq_connect.py), not from this computer
 
 # These draw a tool's card while the tool works, so asking a model opens the live card by itself there (VS Code's own code,
 # 2026-12-20). Claude draws it after the call; there and everywhere else gate() holds the work back until a card is open.
@@ -970,7 +970,7 @@ async def handle(msg, session_id: str = "", access: str | None = None, via: str 
 
 async def _handle(msg, session_id: str = "", access: str | None = None, via: str = "") -> dict | None:
     """One JSON-RPC message -> its answer (None for a notification). access: the level of a connection that has its own
-    (duet.py), else the one set for the programs on this computer. via: shown with the program's name in Activity."""
+    (aiiq_connect.py), else the one set for the programs on this computer. via: shown with the program's name in Activity."""
     if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0" or not isinstance(msg.get("method"), str):
         return _err(msg.get("id") if isinstance(msg, dict) else None, -32600, "Invalid request")
     rid, method, params = msg.get("id"), msg["method"], msg.get("params") or {}

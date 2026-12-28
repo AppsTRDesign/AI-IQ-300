@@ -265,7 +265,7 @@ export function AboutView() {
       </section>
 
       <section className="mt-8">
-        <h2 className="mb-3 text-lg font-semibold">{a.news_title.replace("{v}", VERSION)}</h2>
+        <h2 className="mb-3 text-lg font-semibold">{a.news_title}</h2>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {a.news.map(([title, desc], i) => <AboutCard key={title} icon={NEWS[i]} title={title} desc={desc} strong />)}
         </div>

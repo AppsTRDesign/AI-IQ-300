@@ -299,6 +299,9 @@ async def _busy_alternative(model: str, exclude: set[str], need_tokens: int) -> 
     Models, the pool's most available model, or the provider's own router (evren:auto) - never a local model (a
     cloud task moved onto the CPU would fill the RAM). Waiting 15-30 s again and again on the same busy model was the
     slowest possible answer."""
+    from . import backup
+    if (fb := router.fallback()) and router.is_program(fb) and fb not in exclude and router.availability(fb)[0]:
+        raise backup.TakesOver(fb)  # its own loop runs the task: this one ends here and the chat goes on with it
     s = load_settings()
     # The fallback model only with the user's explicit switch (Settings > Models > cloud fallback): it used to be
     # taken here even when that switch was off.
@@ -491,7 +494,7 @@ def _sees(run: "Run", model: str) -> bool:
     return router.supports_images(model) and model not in run.__dict__.get("blind", ())
 
 
-LOOK_SECONDS = 60  # for one picture
+LOOK_SECONDS = 60  # for one picture (a program starts first and opens the file with a tool: four times as long)
 
 
 def _for_looking(b64: str, side: int = 1400) -> str:
@@ -535,7 +538,7 @@ async def _see_images(run: "Run", msg: dict, model: str, settings: dict, sdir, r
                 small = await asyncio.to_thread(lambda: [_for_looking(b) for b in msg["images"]])
                 parts = await asyncio.gather(*(router.complete(vision, [{"role": "user", "images": [b],
                     "content": f"{router.LOOK}\nThe request: {about[:600]}"}], {"think": False, "max_tokens": 1500},
-                    within=LOOK_SECONDS) for b in small))
+                    within=LOOK_SECONDS * (4 if router.is_program(vision) else 1)) for b in small))
             seen = "\n\n".join(f"Image {n}:\n{p.strip()}" if len(parts) > 1 else p for n, p in enumerate(parts, 1))
             msg["content"] += f"\n\n[Attached image(s), described by the vision model {vision}]\n{seen.strip()}"
             msg.pop("images", None)
@@ -3027,8 +3030,10 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         status = "cancelled"
     except ProviderError as e:
         status = "error"
-        failed = {"error": str(e)[:2000], "errorCode": e.code}
-        _emit(run, "error", code=e.code, message=str(e))
+        from . import backup
+        handed = backup.take_over(run, opts, model, backup.last_error(e), _ui(lang), e)
+        failed = {"error": (handed or str(e))[:2000], "errorCode": e.code}
+        _emit(run, "error", code=e.code, message=handed or str(e))
     except Exception as e:
         status = "error"
         failed = {"error": f"{type(e).__name__}: {e}"[:2000], "errorCode": "internal"}

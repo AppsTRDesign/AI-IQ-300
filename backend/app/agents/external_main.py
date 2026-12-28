@@ -32,7 +32,7 @@ BG_COMPRESS: dict[str, asyncio.Task] = {}  # session id -> the background compre
 HISTORY_CARRY = 30  # messages of the chat (before this program took over) given to it once; 8 of 1,500 characters lost the first request of a ten-page project
 
 
-SENT_SIGS = ("rules_sig", "mem_sig", "wm_sig", "mcp_sig", "map_sig", "team_sig", "mem_text")  # what a program's session was already sent
+SENT_SIGS = ("rules_sig", "mem_sig", "wm_sig", "mcp_sig", "social_sig", "map_sig", "team_sig", "mem_text")  # what a program's session was already sent
 
 
 def _state(sdir: Path) -> dict:
@@ -201,7 +201,7 @@ def _known() -> str:
     sent only with the first message was gone after that (1383, 2026-12-27)."""
     from . import catalog
     try:
-        skills = ", ".join(catalog.skill_list(short=True))
+        skills = "; ".join(catalog.skill_list(short=True))
         roles = ", ".join(sorted(catalog.agents()))
     except Exception:  # noqa: BLE001 - a help, never a failure
         return ""
@@ -300,7 +300,10 @@ def _context(session: dict, project: dict | None, root: Path, user_text: str, fi
             code_map = project_map(root, 6000)
     except Exception:  # noqa: BLE001 - a help, never a failure
         code_map = ""
-    sigs = {"mcp_sig": hashlib.sha1(servers.encode("utf-8", "replace")).hexdigest()[:12],
+    from .. import social
+    accounts = social.note()
+    sigs = {"social_sig": hashlib.sha1(accounts.encode("utf-8", "replace")).hexdigest()[:12],
+            "mcp_sig": hashlib.sha1(servers.encode("utf-8", "replace")).hexdigest()[:12],
             "map_sig": hashlib.sha1(code_map.encode("utf-8", "replace")).hexdigest()[:12],
             "rules_sig": hashlib.sha1((rules + "\0" + folder).encode("utf-8", "replace")).hexdigest()[:12],
             "mem_sig": hashlib.sha1((mem or "").encode("utf-8", "replace")).hexdigest()[:12],
@@ -308,6 +311,8 @@ def _context(session: dict, project: dict | None, root: Path, user_text: str, fi
     old = state or {}
     if (first or old.get("mcp_sig") != sigs["mcp_sig"]) and servers:
         parts.append(f"[{servers.strip()}]\n(Call them with the '{agent_bridge.SERVER}' MCP server's mcp tool.)")
+    if accounts if first else old.get("social_sig") != sigs["social_sig"] and (accounts or old.get("social_sig")):
+        parts.append(f"[{accounts or 'No social account is signed in any more.'}]")
     if (first or old.get("team_sig") != sigs["team_sig"]) and team:
         parts.append(f"[{team}]" if first else f"[Updated - {team}]")
     if (first or old.get("rules_sig") != sigs["rules_sig"]) and (rules or folder):
@@ -366,6 +371,9 @@ class _Turn:
         self.steps: dict[str, str] = {}  # the program's item / tool_use id -> step id
         self.streamed = False
         self.thinking = ""
+        self.phases: dict[str, str | None] = {}  # Codex: a message id -> commentary or final answer
+        self.said: dict[str, str] = {}  # what was shown of an item while it was being written
+        self.shown_at = 0.0
         self.think_step = ""
         self.quota: dict = {}  # Claude Code on a subscription: the plan's 5-hour / weekly use it reports
         self.first_at: float | None = None  # first event of the program after the prompt was sent
@@ -1074,7 +1082,8 @@ async def _execute(run: Run, user_text: str, opts: dict) -> None:
                     break
             if reader.done():
                 reader.result()
-                await proc.wait()
+                from ..procs import ended
+                await ended(proc)
         finally:
             reader.cancel()
             stopper.cancel()
@@ -1138,7 +1147,13 @@ async def _execute(run: Run, user_text: str, opts: dict) -> None:
     except Exception:  # noqa: BLE001 - never breaks the end of a task
         pass
     said = turn.error + ("\n" + answer if len(answer) < 400 else "")  # a long answer may only speak about limits
-    if status == "error" and LIMIT_REPLY.search(said):
+    handed = ""
+    if status == "error":  # out of quota, or it did not get as far as a word: the backup model of Settings > Models goes on
+        from . import backup
+        if LIMIT_REPLY.search(said) or not (answer or run.steps):
+            handed = backup.take_over(run, opts, model_id, turn.error, lang)
+            turn.error = handed or turn.error
+    if status == "error" and not handed and LIMIT_REPLY.search(said):
         # the plan's limit: the task goes on by itself when it resets (same model, same CLI session, the factory's
         # stages kept), instead of waiting for the user to remember and type "continue"
         from . import quota_resume
@@ -1258,10 +1273,11 @@ async def _execute(run: Run, user_text: str, opts: dict) -> None:
                 "wait_ms": (turn.first_at or 0) * 1000, "total_ms": total_s * 1000, "out_tokens": out_tok,
                 "gen_ms": gen_s * 1000, "in_tokens": int(u.get("input") or 0), "cached_tokens": int(u.get("cached") or 0),
                 "fresh_tokens": max(0, int(u.get("input") or 0) - int(u.get("cached") or 0)), "model": model_id})
-        modelstats.record(model_id, status if status in ("ok", "error") else "partial",
-                          (turn.first_at or 0) * 1000 if turn.first_at is not None else None, total_s * 1000,
-                          turn.error[:160] if status == "error" else "", tps=tps, kind=modelstats.task_kind(run.steps),
-                          tokens=int(u.get("input") or 0) + int(out_tok or 0), task_ms=total_s * 1000, what=str(run.session.get("title") or ""))
+        if status != "cancelled":  # stopped by the user: says nothing about the model (it halved its success, 2026-12-28)
+            modelstats.record(model_id, status if status in ("ok", "error") else "partial",
+                              (turn.first_at or 0) * 1000 if turn.first_at is not None else None, total_s * 1000,
+                              turn.error[:160] if status == "error" else "", tps=tps, kind=modelstats.task_kind(run.steps),
+                              tokens=int(u.get("input") or 0) + int(out_tok or 0), task_ms=total_s * 1000, what=str(run.session.get("title") or ""))
         external_agents.plan_note(agent, quota_5h=meter.get("quota_5h"), quota_week=meter.get("quota_week"),
                                   reset_5h=meter.get("reset_5h"), reset_week=meter.get("reset_week"),
                                   cost=turn.cost, window=window or None, model=model)

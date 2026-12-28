@@ -17,7 +17,7 @@ from .mcp_office import LEAF_CSS, TABLE_CSS
 MIME = "text/html;profile=mcp-app"
 # tools whose whole point is a finished file; write_file, run and the test screenshots would put a card under every step
 TOOLS = {"send_file", "make_doc", "generate_image", "render_diagram", "edit_video", "animate_image", "generate_video",
-         "text_to_speech"}
+         "text_to_speech", "sound_effect"}
 PICTURES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
 INLINE = {".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
           ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4", ".webm": "video/webm", ".mp3": "audio/mpeg",

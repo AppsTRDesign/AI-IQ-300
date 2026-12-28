@@ -18,9 +18,9 @@
 
   // forms: the browser's own checks, said in words under the field; what was typed stays
   const say = (f, msg) => {
-    let e = f.parentElement.querySelector(".err");
+    let e = (f.closest(".field") || f.parentElement).querySelector(".err");
     if (!msg) { f.removeAttribute("aria-invalid"); e?.remove(); return; }
-    if (!e) { e = document.createElement("p"); e.className = "err"; e.id = (f.id || f.name) + "-err"; f.after(e); }
+    if (!e) { e = document.createElement("p"); e.className = "err"; e.id = (f.id || f.name) + "-err"; (f.closest('.pw') || f).after(e); }
     e.textContent = msg; f.setAttribute("aria-invalid", "true"); f.setAttribute("aria-describedby", e.id);
   };
   $$("form[data-check]").forEach(form => {
@@ -37,6 +37,13 @@
       if (btn) btn.setAttribute("aria-busy", "true");
     });
   });
+
+  // sign-in pages: show the password, send again after a while
+  $$("[data-show-pw]").forEach(b => b.addEventListener("click", () => { const i = $("input", b.parentElement), on = i.type === "password"; i.type = on ? "text" : "password"; b.setAttribute("aria-pressed", String(on)); }));
+  $$("[data-again]").forEach(b => { const text = b.textContent; let n = +b.dataset.again; b.disabled = true; const t = setInterval(() => { b.textContent = `${text} (${--n})`; if (n < 1) { clearInterval(t); b.textContent = text; b.disabled = false; } }, 1000); });
+
+  // monthly / yearly switch of a price list
+  $$("[data-price-switch]").forEach(s => s.addEventListener("change", e => $$("[data-month]").forEach(b => { b.textContent = b.dataset[e.target.value] || b.textContent; })));
 
   // toast("Saved", {undo: () => ...})
   window.toast = (text, { undo, ms = 4000 } = {}) => {

@@ -37,7 +37,6 @@ export function useModelTrouble() {
     if (!id) return "";
     const p = models[id.split(":")[0]];
     if (!p) return Object.values(models).some((x) => x.loading) || !Object.keys(models).length ? "" : "helper_off";
-    if (p.subscription) return "helper_agent";
     if (p.loading) return "";
     if (p.error) return "helper_down";
     return p.models.some((m) => `${id.split(":")[0]}:${m.id}` === id) ? "" : "model_unavailable";
@@ -95,12 +94,12 @@ export default function Models() {
       <ModelProfiles active={active} />
       <Card title={t("helper_models")} desc={t("helper_models_desc")}>
         <Row stack label={t("vision_model")} desc={t("vision_model_desc")}>
-          <ModelSelect value={s.vision_model} allowEmpty emptyLabel={t(eyes.length ? "helper_auto" : "helper_none")} vision noAgents onChange={(v) => st.updateSettings({ vision_model: v })} />
+          <ModelSelect value={s.vision_model} allowEmpty emptyLabel={t(eyes.length ? "helper_auto" : "helper_none")} vision onChange={(v) => st.updateSettings({ vision_model: v })} />
           {visionBad ? <Warn>{t(visionBad)}</Warn> : blind ? <Warn>{t("vision_model_no_vision")}</Warn>
             : !s.vision_model && <Hint>{eyes.length ? t("helper_auto_vision", { model: name(eyes[0]) }) : t("helper_none_vision")}</Hint>}
         </Row>
         <Row stack label={t("fallback_model")} desc={t("fallback_model_desc")}>
-          <ModelSelect value={backup} allowEmpty emptyLabel={t(next.length ? "helper_auto" : "helper_none")} noAgents without={[active]}
+          <ModelSelect value={backup} allowEmpty emptyLabel={t(next.length ? "helper_auto" : "helper_none")} without={[active]}
             onChange={(v) => st.updateSettings({ fallback_model: v, cloud_fallback: !!v })} />
           {backupBad ? <Warn>{t(backupBad)}</Warn> : backup && backup === active ? <Warn>{t("fallback_same")}</Warn>
             : !backup && <Hint>{next.length ? t("helper_auto_backup", { n: next.length }) : t("helper_none_backup")}</Hint>}

@@ -1,5 +1,7 @@
 ---
 name: prompt
+area: content
+short: a precise prompt for a text, code, picture or video model
 title: Prompt builder
 title_tr: Prompt oluşturucu
 title_en: Prompt builder
@@ -28,5 +30,7 @@ Turn the user's idea into a prompt that works on the first try. The finished pro
    - Text / code: context, task, inputs, order of steps when it matters, limits, output format (a tiny example when it is strict), how to tell it is right.
    - Image: subject, composition, style or medium, light, colours, lens when photographic, shape and size, exact words to render; what must not appear only when the model takes a negative prompt.
    - Video: shots in order with their length, camera movement, pace, style, sound and subtitles.
+   `prompt/templates` has a tested frame for each kind (list, then the one that fits): start from it.
 3. Concrete words instead of adjectives, what to do instead of what to avoid, short.
-4. Output: the prompt in one fenced block, in the language the target works best with (say which), then 2-3 points: why it is built so, a shorter or stricter variant. A file only when asked.
+4. `prompt/measure prompt.txt` finds what is still open, vague or contradicts. A prompt that will be used often: try it on three real inputs, one of them awkward.
+5. Output: the prompt in one fenced block, in the language the target works best with (say which), then 2-3 points: why it is built so, a shorter or stricter variant. A file only when asked.

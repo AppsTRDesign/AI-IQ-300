@@ -29,8 +29,8 @@ export default function SteerQueue({ sid }) {
                 <p className="line-clamp-2 whitespace-pre-wrap break-words text-[13.5px] leading-snug" title={h.text}>{h.text}</p>
                 {(h.beside || h.said) && <p className="mt-1 whitespace-pre-wrap break-words border-s-2 border-accent/40 ps-2 text-[12.5px] leading-snug text-muted" dir="auto">{h.said || t("steer_beside")}</p>}
                 {h.said && <p className="mt-0.5 text-[11px] text-subtle">{t("steer_said")}</p>}
-                {h.attachments?.length > 0 && (
-                  <p className="mt-0.5 flex items-center gap-1 truncate text-[11.5px] text-subtle"><Paperclip size={11} className="shrink-0" />{h.attachments.map((a) => a.name).join(", ")}</p>
+                {h.attachments?.some((a) => !a.studio) && (
+                  <p className="mt-0.5 flex items-center gap-1 truncate text-[11.5px] text-subtle"><Paperclip size={11} className="shrink-0" />{h.attachments.filter((a) => !a.studio).map((a) => a.name).join(", ")}</p>
                 )}
               </div>
               <div className="flex shrink-0 items-center">

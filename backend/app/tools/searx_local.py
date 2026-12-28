@@ -151,7 +151,35 @@ def ensure_settings(backend: str) -> Path:
     if not SETTINGS_FILE.is_file():
         port, bind = (8080, "0.0.0.0") if backend == "docker" else (PORT, "127.0.0.1")
         SETTINGS_FILE.write_text(SETTINGS.format(secret=secrets.token_hex(32), port=port, bind=bind), encoding="utf-8")
+    else:
+        repair_settings()
     return SETTINGS_FILE
+
+
+def repair_settings() -> bool:
+    """A settings file SearXNG's container wrote itself: Docker starts the container again on its own, and when the data
+    folder was empty at that moment (a new install over an old container) SearXNG put its template there. JSON is off in
+    it, so every search of the app was refused with 403 (2026-12-28). What the file already says stays."""
+    import yaml
+    conf = read_conf()
+    if not conf or "json" in ((conf.get("search") or {}).get("formats") or []):
+        return False
+    ours = yaml.safe_load(SETTINGS.format(secret="", port=0, bind=""))
+    conf["search"] = conf.get("search") or {}
+    conf["server"] = {**(conf.get("server") or {}), "limiter": False}
+    if not conf.get("engines"):
+        conf["engines"] = ours["engines"]
+    write_conf(conf)
+    return True
+
+
+async def _same_folder(exe: str, d: Path) -> bool:
+    """The container reads this install's settings folder (not that of an older copy of the app)."""
+    code, src = await _run([exe, "inspect", DOCKER_NAME, "--format",
+                            '{{range .Mounts}}{{if eq .Destination "/etc/searxng"}}{{.Source}}{{end}}{{end}}'], 60)
+    norm = lambda x: str(x).strip().replace("\\", "/").rstrip("/").lower()  # noqa: E731
+    src, want = norm(src), norm(d.resolve())
+    return code == 0 and (src == want or (want[1:2] == ":" and src.endswith(f"/{want[0]}{want[2:]}")))  # /run/desktop/mnt/host/d/...
 
 
 async def _docker_setup(meter, note) -> dict:
@@ -163,8 +191,11 @@ async def _docker_setup(meter, note) -> dict:
     d = ensure_settings("docker").parent
     meter(0.1, "docker")
     code, have = await _run([exe, "ps", "-a", "--filter", f"name=^{DOCKER_NAME}$", "--format", "{{.Names}}"], 60)
-    if have.strip():
-        code, out = await _run([exe, "start", DOCKER_NAME], 120)
+    if have.strip() and not await _same_folder(exe, d):
+        await _run([exe, "rm", "-f", DOCKER_NAME], 120)  # only the container: its settings are files in that folder
+        have = ""
+    if have.strip():  # "restart", not "start": one that already runs reads its settings only when it starts
+        code, out = await _run([exe, "restart", DOCKER_NAME], 120)
     else:
         meter(0.15, f"docker pull {DOCKER_IMAGE}")
         code, out = await _run([exe, "pull", DOCKER_IMAGE], 1800, on_line=lambda s: note(s[:120]))
@@ -358,7 +389,8 @@ async def _start(st: dict) -> None:
         # loop - every other search, MCP call and page of the app stood still meanwhile.
         if exe and (await asyncio.to_thread(docker_up, exe)
                     or (st.get("open_desktop") and await asyncio.to_thread(start_docker_desktop))):
-            await _run([exe, "start", DOCKER_NAME], 120)
+            fixed = await asyncio.to_thread(repair_settings)
+            await _run([exe, "restart" if fixed else "start", DOCKER_NAME], 120)
         return
     from . import wsl
     distro = st.get("distro") or wsl.pick(await wsl.distros())

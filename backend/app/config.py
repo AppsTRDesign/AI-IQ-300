@@ -42,7 +42,7 @@ SECRETS_FILE = DATA_DIR / "secrets.json"
 # Sections whose defaults live beside the code that uses them, not here:
 #   voice_cloud, voice.cloud_on / mood / moods: voice/cloud.py, voice/render.py, voice/emotion.py
 #   llamacpp: llm/llamacpp.py (DEFAULTS; internal: the app picks the values itself, Settings does not show them)
-#   colibri: llm/colibri.py - remote: remote.py - duet: duet.py - mcp_server: mcp_server.py
+#   colibri: llm/colibri.py - remote: remote.py - duet: aiiq_connect.py - mcp_server: mcp_server.py
 #   notify: notifier.py, notify_api.py - automation: keepawake.py - app: background.py
 #   limits.command_disk_gb: process_manager.py - places: places.py - module_updates: updates.py - callback_base: main.py
 DEFAULT_SETTINGS: dict[str, Any] = {
@@ -110,7 +110,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "search": {"google_cx": "", "yandex_folder": "", "searxng_url": "", "disabled": []},
     "maps": {"disabled": []},  # place search providers switched off (google, yandex, osm)
     # Image services switched off (ids from tools/services.py) and the Cloudflare account id the FLUX service needs.
-    "media": {"disabled": [], "cloudflare_account": "", "models": {}},
+    "media": {"disabled": [], "cloudflare_account": "", "models": {}, "local_model": "", "local_first": False},
     # Image-to-video services switched off and the model chosen per service (empty: its default, see mediamodels.py)
     "video": {"disabled": [], "models": {}},
     # Voices (backend/app/voice): default voice per language, tone (rate / pitch semitones / emotion / pause between

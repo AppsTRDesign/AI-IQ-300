@@ -22,7 +22,7 @@ export const TYPES = {
   reply: { icon: Reply, tone: "text-emerald-500 bg-emerald-500/10" },
 };
 const TOOL_ICON = { web_search: Globe, research: Globe, fetch_url: Globe, make_doc: FileText, write_file: FileText, read_document: FileText,
-  generate_image: Image, stock_photo: Image, edit_video: Film, generate_video: Film, animate_image: Film, text_to_speech: Volume2, run: Terminal };
+  generate_image: Image, stock_photo: Image, edit_video: Film, generate_video: Film, animate_image: Film, text_to_speech: Volume2, sound_effect: Volume2, run: Terminal };
 export const iconOf = (type, tool) => (type === "tool" && TOOL_ICON[tool]) || (TYPES[type] || TYPES.tool).icon;
 
 export function StepIcon({ type, tool, size = 17, box = "h-9 w-9" }) {

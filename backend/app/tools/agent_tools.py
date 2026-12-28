@@ -2,12 +2,14 @@
 
 Split out of registry.py (round 2026-11-20). registry imports this module at its end and re-exports every name, so registry.X keeps working; import tools from registry, not from here."""
 from __future__ import annotations
+import ast
 import asyncio
 import base64
 import hashlib
 import json
 import re
 import shutil
+import sys
 import uuid
 from pathlib import Path
 from .. import memory as _memory
@@ -1045,7 +1047,7 @@ from ..cli_agents import REGISTRY as _CLI_REGISTRY  # noqa: E402 - the programs 
 
 # What a coding agent has no tool of its own for. With the pictures alone an Antigravity member heard "Unknown tool: mcp" of the server the user
 # had connected, asked three teammates for the prices and made its PDF with a script (2026-12-26).
-MEMBER_APP = {"stock_photo", "generate_image", "text_to_speech", "web_screenshot", "render_diagram", "make_doc", "read_document", "inspect_media", "use_skill", "mcp"}
+MEMBER_APP = {"stock_photo", "generate_image", "text_to_speech", "sound_effect", "web_screenshot", "render_diagram", "make_doc", "read_document", "inspect_media", "use_skill", "mcp"}
 _SUB_TASKS: set = set()  # the accounting of sub-agent runs still going (a reference until each ends)
 
 
@@ -1207,7 +1209,7 @@ async def external_agent(ctx, args, body):
                      "tool and servers with its start tool.")
         if media:
             task += ("\n\nThe 'aiiq' MCP server also has the app's tools: make_doc (finished, designed Word, PDF, PowerPoint and Excel files), read_document, use_skill, "
-                     "stock_photo (real, free photos into the folder), generate_image, render_diagram, text_to_speech (many voices), web_screenshot (a page as a picture) and inspect_media."
+                     "stock_photo (real, free photos into the folder), generate_image, render_diagram, text_to_speech (many voices), sound_effect, web_screenshot (a page as a picture) and inspect_media."
                      + (f" Its `mcp` tool calls the servers the user connected ({', '.join(servers[:12])}): server, tool, arguments." if servers else "")
                      + " Use them when your part needs one; do not write that a picture is missing.")
         if ctx.grant is not None:
@@ -1440,6 +1442,12 @@ def skill_text(name: str, prompt: str, part: str = "", room: int = SKILL_CORE_MA
     """What use_skill returns: a named part (its sections), the whole of a short skill, or the first sections of a long
     one (up to SKILL_CORE_MAX characters) and the headings of the rest. 15K characters of localhost-project in one
     tool result filled a third of a 16K window before any work."""
+    if "{VOICES}" in prompt:  # the skill `sound` names the voices this user has now
+        from ..voice import emotion
+        try:
+            prompt = prompt.replace("{VOICES}", emotion.lines())
+        except Exception as e:  # noqa: BLE001 - the skill is worth reading without the list
+            prompt = prompt.replace("{VOICES}", f"(the voices could not be listed: {str(e)[:120]})")
     secs = skill_sections(prompt)
     if part:
         words = [w for w in re.findall(r"\w+", part.casefold()) if len(w) > 1 or w.isdigit()]
@@ -1454,6 +1462,7 @@ def skill_text(name: str, prompt: str, part: str = "", room: int = SKILL_CORE_MA
     if len(prompt) <= room:
         return prompt
     out, rest = "", []
+    room += sum(len(t) for h, t in secs if h.endswith("(always)"))  # the ready tools and the next skills are no part of the measure
     for h, t in secs:
         if re.search(r"(?i)\balways\b|ask first|\brules?\b|\bnever\b|kural|onay", h):
             out += t  # the skill's rules and "ask first" lists always come with it
@@ -1471,22 +1480,15 @@ def skill_named(name) -> str:
     """The skill a model means ("/web-design", "web design", "webdesign skill"), or ""."""
     from ..agents import catalog
     words = str(name or "").strip().lstrip("/").lower()
-    skills = catalog._Named([v for v in catalog.skills().values() if not v.get("pack")])
+    skills = catalog.skills()
     first = words.split()[0] if words else ""
     return next((skills.old.get(s, s) for s in ("-".join(words.split()), first) if s in skills), "") or \
         next((s for s in skills if len(first) > 2 and (s.startswith(first) or first.startswith(s))), "")
 
 
 def skill_key(name) -> str:
-    """The skill a model means as it is called: "web-design", a pack ("seo") or a part of one ("seo/technical"); "" = none."""
-    from .. import skillpacks as sp
-    from ..agents import catalog
-    text = str(name or "").strip().strip("/").lower()
-    if text and (text not in catalog.skills() or catalog.skills()[text].get("pack")):
-        pid, part = sp.split(text)
-        if pid and not sp.served(pid):
-            return f"{pid}/{part}" if part in sp.parts(pid) else pid
-    return skill_named(text)
+    """The skill a model means as it is called: "web-design"; "seo/technical" (a part of a former pack) is the skill seo; "" = none."""
+    return skill_named(str(name or "").strip().strip("/").lower().split("/")[0])
 
 
 def skill_keys(names, most: int = 2) -> list[str]:
@@ -1500,41 +1502,17 @@ def skill_given(name) -> str:
     real team held the list of 31 skills and use_skill was never called (finding 673, 2026-12-25): a turn of its own is what
     the models save. Chosen in the call they make anyway, it costs none."""
     from ..agents import catalog
-    if "/" in str(name or "").strip().strip("/") or not skill_named(name):
-        got = pack_text(str(name or ""), room=8000)
-        if got and got[0]:
-            return clip(got[1], 9000) + (f"\n(The rest of it: use_skill {got[2]} with part=HEADING.)" if len(got[1]) > 9000 else "")
-    if not (key := skill_named(name)):
+    if not (key := skill_key(name)):
         return ""
     s = catalog.skills()[key]
     return f"# Skill: {s['title']}\n{skill_text(key, s['prompt'], room=8000)}"
 
 
-def pack_text(name: str, part: str = "", file: str = "", room: int = SKILL_CORE_MAX) -> tuple[bool, str, str] | None:
-    """(ok, text, "pack/part") of a skill pack (skillpacks.py) a name points to; None when it points to none."""
-    from .. import skillpacks as sp
-    pid, key = sp.split(name)
-    if not pid:
-        return None
-    if file:
-        text = sp.read_file(pid, key, file)
-        return (True, f"# {pid}: {file}\n{clip(text, 16_000)}", f"{pid}/{key}") if text is not None else (False, f"No file '{file}' in {pid}/{key}", pid)
-    if not key:
-        return True, sp.index_text(pid), pid
-    if key not in sp.parts(pid):
-        if group := sp.group_named(pid, key):
-            return True, sp.index_text(pid, group), pid
-        return False, f"No part '{key}' in the pack {pid}.\n{sp.index_text(pid)}", pid
-    title, text = sp.read(pid, key)
-    return True, f"# Skill: {title}{f' - {part}' if part else ''}\n" + skill_text(f"{pid}/{key}", text, part, max(room, 5000)), f"{pid}/{key}"
-
-
 @tool("use_skill", '<tool name="use_skill">skill-name</tool>',
       "Load the instructions of a skill listed under 'Available skills' when the request matches it; then follow them. "
-      "A long skill comes with its first sections and the headings of the rest: load one with part=. A name with a slash in that "
-      "list (seo/) is a pack of skills: its name alone lists its parts, seo/PART loads one, file= reads a file of it.",
-      {"name": S("Skill name, or PACK, or PACK/PART"), "part": S("Optional: words of a section heading of a long skill to load that section"),
-       "file": S("Optional, packs only: a file the part names (references/x.md)")},
+      "A long skill comes with its first sections and the headings of the rest: load one with part=. Its Ready tools do the work's "
+      "exact steps, and 'Goes on with' names the skill for what comes next.",
+      {"name": S("Skill name"), "part": S("Optional: words of a section heading of a long skill to load that section")},
       main="name", required=("name",))
 async def use_skill(ctx, args, body):
     from ..agents import catalog
@@ -1544,13 +1522,13 @@ async def use_skill(ctx, args, body):
                or next((v for k, v in args.items() if isinstance(v, str) and k != "_raw" and v.strip()), "")).strip()
     skills = catalog.skills()
     part = str(args.get("part") or "").strip()
-    exact = (hit := skills.get(name.strip().lstrip("/").lower())) is not None and not hit.get("pack")
-    if not exact and (got := pack_text(name, part, str(args.get("file") or "").strip())):
-        ok, text, key = got
-        return ToolResult(ok, text, {"skill": key} if ok else None)
-    name = skill_named(name) or name
+    if "/" in name.strip("/ ") and not part:  # seo/technical: the part of that name in the skill
+        name, part = name.strip("/ ").split("/", 1)
+        if (key := skill_key(name)) and skill_text(key, skills[key]["prompt"], part).startswith("No part of"):
+            part = ""
+    name = skill_key(name) or name
     if name not in skills:
-        return ToolResult(False, f"Unknown skill '{name}'. Available: {', '.join(catalog.skill_list(short=True)) or 'none'}")
+        return ToolResult(False, f"Unknown skill '{name}'. Available: {', '.join(catalog.skill_names()) or 'none'}")
     return ToolResult(True, f"# Skill: {skills[name]['title']}" + (f" - {part}" if part else "") + "\n"
                       + skill_text(name, skills[name]["prompt"], part), {"skill": name})
 
@@ -1558,7 +1536,8 @@ async def use_skill(ctx, args, body):
 @tool("save_catalog", '<tool name="save_catalog" kind="skills|agents" name="my-skill">---\nname: ...\n---\ninstructions</tool>',
       "Save a new or improved skill (kind=skills, used with /name) or agent role (kind=agents, used with @name) into "
       "the app's own folders. Content: frontmatter (name, title, title_tr, title_en, description, description_tr, "
-      "description_en, optional tools: comma list) then the instructions. kit: the ready tools that go with it, saved beside it "
+      "description_en, optional tools: comma list; a skill also area: design, code, web, content, research, business or system, short: its one line in "
+      "the skill list, with: other-skill=when;...) then the instructions. kit: the ready tools that go with it, saved beside it "
       "(<kind>/<name>/kit/) and listed with their exact command under 'Ready tools' wherever the skill or role is used. The user approves the write.",
       {"kind": S("skills or agents", enum=["skills", "agents"]), "name": S("lowercase-name"),
        "content": S("The whole .md file"),
@@ -1593,6 +1572,11 @@ async def save_catalog(ctx, args, body):
                 compile(str(text), fname, "exec")
             except SyntaxError as e:
                 return ToolResult(False, f"not saved: kit/{fname} line {e.lineno}: {e.msg}")
+            if not fname.rsplit("/", 1)[-1].startswith("_") and "/" not in fname:
+                if "Usage:" not in (ast.get_docstring(ast.parse(str(text))) or ""):
+                    return ToolResult(False, f"not saved: kit/{fname} must open with a docstring: what it does, then 'Usage: <arguments>'")
+                if fname[:-3] in sys.stdlib_module_names:
+                    return ToolResult(False, f"not saved: kit/{fname} has the name of a module of Python itself; another name")
     decision = policy.Decision("allow" if ctx.mode == "full" else "ask", "catalog")
     preview = lambda: change_preview("overwrite" if exists else "new", _text_of(target) if exists else None,  # noqa: E731
                                      content + "".join(f"\n--- kit/{f}\n{t}" for f, t in kit.items()), f"{kind}/{name}.md")

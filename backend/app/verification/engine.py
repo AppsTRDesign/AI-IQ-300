@@ -27,7 +27,7 @@ from . import browser_verify, execution_check, file_check, git_check, image_chec
 from .core import Finding, Result
 
 IMAGE_TOOLS = {"generate_image", "stock_photo"}
-MEDIA_TOOLS = {"edit_video", "generate_video", "animate_image", "text_to_speech"}
+MEDIA_TOOLS = {"edit_video", "generate_video", "animate_image", "text_to_speech", "sound_effect"}
 BROWSER_TOOLS = {"browser_navigate", "browser_batch", "browser_check", "browser_click", "browser_type",
                  "browser_snapshot", "web_screenshot"}
 VERIFIERS = {"write_file": "file_check", "edit_file": "patch_check", "run": "execution_check",

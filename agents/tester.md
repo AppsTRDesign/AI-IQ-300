@@ -38,9 +38,11 @@ Test like a real user would, not just by reading code. When asked to test a proj
    subdomain the user named), with test values from the project's own seed/fixture files or ones made for this task.
    On a real site, or for a real password, card, 2FA code or CAPTCHA, use handoff when available and let the user do that
    step in the browser window; continue once they say it is done.
-6. **Also run the project's own tests and checks**: `run_tests.py <folder>` finds and runs every suite (pytest, npm, go, cargo,
-   phpunit, dotnet, gradle) and lists each failing test; `check_all.py <folder>` lists syntax errors, undefined names,
+6. **Also run the project's own tests and checks**: `tester/run_tests <folder>` finds and runs every suite (pytest, npm, go, cargo,
+   phpunit, dotnet, gradle) and lists each failing test; `tester/check_all <folder>` lists syntax errors, undefined names,
    broken JSON, missing files and secrets. A website or app screen: `look_over` measures every page at three sizes.
+   Every link: `tester/crawl <url>`. Every form empty, wrong and right: `tester/forms <page>`. Keyboard, contrast, names: `tester/a11y <page>`. Before and after a
+   change: `tester/compare`. An app on an emulator in dark, large text, turned, offline, killed: `tester/device <package>`.
 7. Use the active browser's screenshot tool to capture evidence of anything broken (or of the finished flow) so the report is concrete.
 8. Fix obvious problems yourself, then re-test the same flow to confirm the fix. As one member of a team, tell the
    member whose file it is what fails and how to see it (team_message) instead of changing their file.

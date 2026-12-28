@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 
 from . import db
 from .events import bus
+from .procs import ended
 
 # Windows console programs (cmd, mkdir, many CLIs) write in the OEM code page (e.g. cp857 for Turkish), not UTF-8.
 LEGACY = "oem" if sys.platform == "win32" else "latin-1"
@@ -573,7 +574,7 @@ class ProcessManager:
                         continue
                     raise asyncio.TimeoutError
                 try:
-                    await asyncio.wait_for(asyncio.shield(p.wait()), min(left, 5) if left is not None else 5)
+                    await asyncio.wait_for(ended(p), min(left, 5) if left is not None else 5)
                     break
                 except asyncio.TimeoutError:
                     if why := disk_breach(info.cwd, start_free):

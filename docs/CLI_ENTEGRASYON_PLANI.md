@@ -96,5 +96,5 @@ backend/app/cli_agents/
 
 ## 5. Açık işler / Open items
 
-- TR: B8, B9 ve B11 tamamlandı: agy salt okuma kipinde tam komut kuralları, SearXNG bu makinede canlı, B11 iki koşuda ölçüldü. Açık: agy L5/L6 benchmark'ı (agy kotası dolu, yenilenince).
-- EN: B8, B9 and B11 are done: exact command rules for agy read mode, SearXNG live on this machine, B11 measured in two runs. Open: agy L5/L6 benchmark (agy quota exhausted, after the reset).
+- TR: B8, B9 ve B11 tamamlandı: agy salt okuma kipinde tam komut kuralları, SearXNG bu makinede canlı, B11 iki koşuda ölçüldü. Açık: agy L5/L6 denemesi (agy kotası dolu, yenilenince).
+- EN: B8, B9 and B11 are done: exact command rules for agy read mode, SearXNG live on this machine, B11 measured in two runs. Open: agy L5/L6 trial (agy quota exhausted, after the reset).

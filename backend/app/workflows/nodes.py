@@ -82,7 +82,7 @@ TIME = r"(?:[01]?\d|2[0-3]):[0-5]\d"
 # The palette groups tools by what they do (the editor shows the group as a heading).
 GROUPS = {
     "web": ("web_search", "fetch_url", "research", "web_screenshot", "browser_check", "places", "my_location"),
-    "media": ("generate_image", "stock_photo", "edit_video", "animate_image", "generate_video", "text_to_speech",
+    "media": ("generate_image", "stock_photo", "edit_video", "animate_image", "generate_video", "text_to_speech", "sound_effect",
               "speech_to_text", "inspect_media", "render_diagram"),
     "files": ("write_file", "edit_file", "read_file", "list_dir", "delete_file", "read_document", "make_doc",
               "doc_template", "search_code"),

@@ -20,51 +20,91 @@ MAX_SIZE = 200_000
 
 def _parse(path: Path) -> dict:
     meta = _parse_text(path.read_text(encoding="utf-8"), path.stem)
-    if kit := kit_text(path.with_suffix("") / "kit"):
-        meta["prompt"] = meta["prompt"].rstrip() + kit
+    # The tools and the skills that follow stand before the first heading: a model sees at once what is ready, and a text cut for a
+    # small window or a team part never loses them (the user, 2026-12-28).
+    if front := kit_text(path.with_suffix("") / "kit"):
         meta["kit"] = True
+    front += _with_text(meta)
+    if front:
+        intro, mark, rest = ("\n" + meta["prompt"]).partition("\n## ")
+        if len(intro) > 1500:
+            intro, mark, rest = "", "", intro + mark + rest
+        meta["prompt"] = (intro.strip() + front + "\n\n" + (mark.strip("\n") + rest).strip()).strip()
+        meta["front"] = front.strip()
     return meta
 
 
+KIT_RUN = ROOT / "skills" / "kit.py"  # the one command every ready tool is run with
+_DOCS: dict[str, tuple[float, str, str]] = {}
+
+
+def _tool_line(f: Path) -> tuple[str, str]:
+    """(what it takes, what it does) from a tool's docstring: its first line and its usage. Kept until the file changes: the
+    catalog is read for every request, and a kit of ten tools would be parsed each time."""
+    import ast
+    try:
+        at = f.stat().st_mtime
+        if (hit := _DOCS.get(str(f))) and hit[0] == at:
+            return hit[1], hit[2]
+        doc = ast.get_docstring(ast.parse(f.read_text(encoding="utf-8"))) or ""
+    except (SyntaxError, OSError, UnicodeDecodeError, ValueError):
+        return "", ""
+    lines = [x.strip() for x in doc.splitlines() if x.strip()]
+    use = next((" ".join(x.split(":", 1)[1].split()) for x in lines if x.lower().startswith("usage:")), "")
+    _DOCS[str(f)] = (at, use, lines[0] if lines else "")
+    return use, lines[0] if lines else ""
+
+
+def _cut(text: str, most: int) -> str:
+    """The first ways to call a tool, or the first clause of what it does: the whole usage comes when it is run without arguments."""
+    for mark in ("  |  ", ": ", "; ", ", "):
+        while len(text) > most and mark in text:
+            text = text.rpartition(mark)[0]
+    return text if len(text) <= most else text[:most - 3].rstrip() + "..."
+
+
 def kit_text(kit: Path) -> str:
-    """The ready tools beside a skill or a role (skills/<name>/kit/, agents/<name>/kit/), as the model reads them: one line each with
-    the exact command. Every way a model works (alone, in a team, in the office, a coding agent, an MCP program) reads skills and roles
-    through this catalog, so a tool put in a kit folder reaches all of them (the user, 2026-12-27)."""
+    """The ready tools beside a skill or a role (skills/<name>/kit/, agents/<name>/kit/), as the model reads them: one line each, run by
+    a short name with one command (skills/kit.py). Every way a model works (alone, in a team, in the office, a coding agent, an MCP
+    program) reads skills and roles through this catalog, so a tool put in a kit folder reaches all of them (the user, 2026-12-27).
+    The long usage of a tool comes when it is called without arguments (2026-12-28: full paths and usages were half of a skill's text)."""
     if not kit.is_dir():
         return ""
-    import ast
     import sys
-    py = sys.executable or "python"
-    rows = []
+    name, rows, files = kit.parent.name, [], {}
     for f in sorted(kit.rglob("*")):
-        if not f.is_file() or f.name.startswith(("_", ".")) or "__pycache__" in f.parts or f.suffix == ".pyc":
+        rel = f.relative_to(kit)
+        if not f.is_file() or any(x.startswith(("_", ".")) for x in rel.parts) or f.suffix == ".pyc":
             continue
+        real = f
         if f.suffix == ".link":  # one tool shared by several kits: the file holds the tool's path, relative to the .link
-            f = (f.parent / f.read_text(encoding="utf-8").strip()).resolve()
-            if not f.is_file():
+            real = (f.parent / f.read_text(encoding="utf-8").strip()).resolve()
+            if not real.is_file():
                 continue
-        if f.suffix == ".py":
-            try:
-                doc = ast.get_docstring(ast.parse(f.read_text(encoding="utf-8"))) or ""
-            except (SyntaxError, OSError, UnicodeDecodeError, ValueError):
-                doc = ""
-            lines = [x.strip() for x in doc.splitlines() if x.strip()]
-            raw = doc.splitlines()
-            at = next((i for i, x in enumerate(raw) if x.strip().lower().startswith("usage:")), -1)
-            use = ""
-            if at >= 0:  # the usage line and the indented lines that go on with it (several commands)
-                more = [" ".join(x.split()) for x in raw[at + 1:at + 6] if x.startswith((" ", "\t")) and x.strip()]
-                use = raw[at].strip()[6:].strip() + "".join(f" | {x}" for x in more)
-            call = "& " if sys.platform == "win32" else ""  # the run tool's PowerShell needs & before a quoted program
-            rows.append(f'- `{call}"{py}" "{f}" {use}'.rstrip() + "`" + (f" - {lines[0]}" if lines else ""))
+        if real.suffix == ".py" and len(rel.parts) == 1:
+            use, what = _tool_line(real)
+            rows.append(f"- {name}/{f.stem} {_cut(use, 150)}".rstrip() + (f" - {_cut(what, 120)}" if what else ""))
+        elif len(rel.parts) > 1:  # a folder of templates: its tool lists them
+            files[rel.parts[0]] = files.get(rel.parts[0], 0) + 1
         else:
-            what = next((x.strip(" /*#<!->") for x in f.read_text(encoding="utf-8", errors="replace").splitlines()[:3] if x.strip(" /*#<!->")), "") \
-                if f.suffix in (".css", ".js", ".html", ".md", ".txt", ".svg") else ""
-            rows.append(f"- `{f}` - {what[:160] or 'a ready file'}")
+            files[rel.name] = 1
+    if not rows and not files:
+        return ""
+    run = f'"{sys.executable or "python"}" "{KIT_RUN}"'
+    call = f"& {run} TOOL ARGUMENTS` (PowerShell; bash and cmd: without the &)" if sys.platform == "win32" else f"{run} TOOL ARGUMENTS`"
+    have = ", ".join(f"{k}/ ({n} files)" if n > 1 else k for k, n in files.items())
+    return (f"\n\n## Ready tools (always)\nTested tools: use them before writing a script of your own. Each runs with the run tool as `{call}, "
+            "in the project's folder; without arguments it prints its whole usage.\n" + "\n".join(rows)
+            + (f"\nReady files in {kit}: {have}" if files else ""))
+
+
+def _with_text(meta: dict) -> str:
+    """Which other skills this one goes on with, and when (`with:` in its head): the model that works with one skill finds the next one
+    itself, and the list every request carries can stay short (2026-12-28)."""
+    rows = [x.partition("=") for x in (meta.get("with") or "").split(";") if x.strip()]
     if not rows:
         return ""
-    return ("\n\n## Ready tools (always)\nTested tools for this work. Run a .py with the run tool exactly as written here (it prints what it "
-            "did, and its usage when called without arguments); copy a ready file into the project and change what the work needs.\n" + "\n".join(rows))
+    return "\n\n## Goes on with (always)\n" + "\n".join(f"- use_skill {k.strip()}: {v.strip()}" for k, _, v in rows)
 
 
 def _parse_text(text: str, stem: str = "") -> dict:
@@ -98,8 +138,8 @@ def _parse_text(text: str, stem: str = "") -> dict:
                 meta["kind"] = v.strip().strip("'\"").lower()
             elif k.strip() == "aliases":  # older names that still mean this one (/web-summary -> web-research)
                 meta["aliases"] = [t for t in re.split(r"[,\s]+", v.strip().strip("[]")) if t]
-            elif k.strip() == "pack":  # written by skillpacks.place: a collection of skills by others
-                meta["pack"] = v.strip()
+            elif k.strip() in ("area", "with", "short"):  # its field of work; the skills it goes on with; its line in the list
+                meta[k.strip()] = v.strip()
             elif k.strip() == "source":  # where an imported skill came from (owner/repo/path/SKILL.md)
                 meta["source"] = v.strip()
             # (a `triggers:` regex line is ignored: skills are chosen by the model from their descriptions since
@@ -168,23 +208,34 @@ def uses(item: dict | None) -> set[str]:
     return (listed | named) & set(TOOLS)
 
 
-def skill_list(short: bool = False, width: int = 100) -> list[str]:
-    """What a model may load with use_skill: the app's own skills one by one, each installed pack as one line. short: names."""
-    from .. import skillpacks
+AREAS = {"design": "Design", "code": "Code", "web": "Sites and search", "content": "Documents and media", "research": "Research",
+         "business": "Marketing and social", "system": "Computer and services"}
+
+
+def skill_list(short: bool = False, width: int = 90) -> list[str]:
+    """What a model may load with use_skill, one line per field of work: "Design: web-design (sites, panels ...); app-design (...)".
+    short: the names only, by field. A skill of the user's without a field stands under "Your own"."""
     from .prompting import _short_desc
-    own = {k: v for k, v in skills().items() if not v.get("pack")}  # a pack is one line of its own below
-    return ([*own] if short else [f"{k}: {_short_desc(v, width)}" for k, v in own.items()]) + skillpacks.lines(short)
+    rows: dict[str, list[str]] = {}
+    for k, v in skills().items():
+        area = AREAS.get(v.get("area") or "", "Your own")
+        rows.setdefault(area, []).append(k if short else f"{k} ({v.get('short') or _short_desc(v, width)})")
+    order = [*AREAS.values(), "Your own"]
+    return [f"{a}: " + (", " if short else "; ").join(rows[a]) for a in order if a in rows]
+
+
+def skill_names() -> list[str]:
+    return list(skills())
 
 
 def called(name: str) -> dict | None:
-    """The skill /name means: the app's own, a pack (/seo: its parts) or one part of it (/seo/technical)."""
-    if (own := skills().get(name)) and not own.get("pack"):
-        return own
-    from .. import skillpacks as sp
-    from ..tools.agent_tools import pack_text
-    if (got := pack_text(name, room=8000)) and got[0] and name.split("/")[0] in sp.installed():
-        return {"name": name, "title": sp.PACKS[got[2].split("/")[0]]["name"], "description": "", "prompt": got[1]}
-    return None
+    """The skill /name means."""
+    return skills().get(name) or skills().get(name.split("/")[0])  # /seo/technical, a part of a former pack
+
+
+def role_text(spec: dict, room: int = 6000) -> str:
+    """A role's instructions for a member of a team: cut in its own words when long, never in the tools it works with."""
+    return spec["prompt"][:max(room, room + len(spec.get("front") or ""))]
 
 
 def agents() -> dict[str, dict]:
@@ -196,7 +247,7 @@ def skills() -> dict[str, dict]:
 
 
 def public(items: dict[str, dict], kind: str = "") -> list[dict]:
-    return [{**{k: v for k, v in i.items() if k != "prompt"},
+    return [{**{k: v for k, v in i.items() if k not in ("prompt", "front")},
              "core": kind == "agents" and i["name"] in CORE_AGENTS} for i in items.values()]
 
 

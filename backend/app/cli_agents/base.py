@@ -178,6 +178,11 @@ class CliAgent:
     async def quota(self, run_short, find) -> dict:
         return {}
 
+    async def account(self, path: str, run_short) -> dict:
+        """Who is signed in, as the program itself says: {"account": e-mail or name, "tier": the plan's name}; {} when unknown.
+        Shown on this computer only."""
+        return {}
+
     quota_costs_request = False  # True: reading the quota costs a tiny request (only on the user's Sync)
 
     # ---- helpers

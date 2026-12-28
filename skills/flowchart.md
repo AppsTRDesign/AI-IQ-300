@@ -1,5 +1,8 @@
 ---
 name: flowchart
+area: design
+short: flow, architecture, sequence, data and time diagrams
+with: docs=the diagram goes into a document
 title: Flowcharts and diagrams
 title_tr: Akış şeması ve diyagram
 title_en: Flowcharts and diagrams
@@ -25,7 +28,8 @@ Draw the diagram as Mermaid code in a ```mermaid block in your answer. The chat 
 generate_image or matplotlib for a diagram: an image model writes unreadable fake text.
 
 ## 1. Understand before drawing
-- Find the real steps first: for a codebase read the entry points (search_code / read_file), for a process the
+- Find the real steps first. A codebase: `flowchart/from_code modules|routes|tables|function <folder>` writes the Mermaid from the code itself;
+  shorten and name it, invent nothing. A process: the
   user's own words. Never invent steps, systems or numbers. Name things the way the user / the code does.
 - Pick the right type:
   - process, algorithm, decision logic, "how it works" -> `flowchart TD` (long chains) or `flowchart LR` (wide, few steps)
@@ -107,6 +111,7 @@ mindmap
 ```
 
 ## 4. Check before you answer
+`flowchart/check <file.md | code>` draws it with the real Mermaid and names the line that is wrong. What it checks:
 - Every `subgraph` has `end`, every `alt/loop/opt` in a sequence has `end`.
 - Node ids are unique; each id's label is written once (later references use the bare id).
 - Every label with special characters or non-ASCII letters is in double quotes.

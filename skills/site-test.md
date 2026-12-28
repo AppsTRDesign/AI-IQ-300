@@ -1,5 +1,8 @@
 ---
 name: site-test
+area: web
+short: try a site in a real browser: links, forms, phone, speed
+with: security=holes, not faults;seo=being found;web-design=the look has to change
 title: Website test
 title_tr: Web sitesi testi
 title_en: Website test
@@ -27,8 +30,11 @@ List the flows to test from the request: home, navigation, key pages, search, fo
 (stop before paying), language switch, 404 page. A local project: start it first (start), then test its URL.
 
 ## 2. Crawl and check (fast, no browser)
-`crawl.py <url>` (under Ready tools) walks the whole site in one call: every page, link, picture, style and script, with
+`site-test/crawl <url>` walks the whole site in one call: every page, link, picture, style and script, with
 status, redirect chains, time, missing or duplicate titles and descriptions, http:// parts on https. Its FAULTS list is the bug list.
+
+`site-test/forms <page>` fills every form empty, wrong and right and says what it takes that it should not (nothing is sent). `site-test/a11y <page>`:
+names, contrast as drawn, keyboard way, focus, zoom.
 
 ## 3. Real browser flows
 For every flow: browser_navigate, read the page once (browser_snapshot), plan the steps, then
@@ -39,8 +45,11 @@ real messages to other people.
 
 ## 4. Layout and speed
 `look_over` opens every page at computer, tablet and phone size and measures overflow, contrast, small text, broken parts
-and script errors, each tied to its file and line (see=true adds a vision model's look). `speed.py <url>` and `speed.py <url> --phone`
+and script errors, each tied to its file and line (see=true adds a vision model's look). `site-test/speed <url>` and `... --phone`
 give the real load numbers (LCP, CLS, TBT), the heaviest files, oversized pictures and what blocks the first paint.
+
+Pictures of every page at three sizes on one sheet: `site-test/shots`. A change to a site that was fine: `site-test/compare keep <url>` before it,
+`site-test/compare before <url>` after it, frames what became different.
 
 ## 5. Report
 make_doc (pdf or html) or a Markdown answer: summary score, a table of bugs (severity, page, steps to reproduce,

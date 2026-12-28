@@ -4,6 +4,65 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](docs/PROJECT_STATE.tr.md) dosyasında.
 
+## v1.7.8 ile gelenler (güçlü araçlı beceriler, video şablonları ve sesler, Android Studio ve Xcode, kurulum düzeltmeleri)
+
+### Beceriler ve roller
+
+- **27 becerinin ve 10 rolün tamamı yeniden yazıldı, kendi 101 aracını getiriyor:** hepsi tek komutla (`python skills/kit.py`) çalışır. Tek model, takım, ofis, Codex / Claude Code / Antigravity, bulut ve yerel modeller ve bağlanan MCP programları aynı araçları alır.
+- **web-design:** 22 hazır site (fırın, lokanta, mağaza, çiçekçi, klinik, otel, emlakçı, hukuk bürosu, yazılım, düğün ...), 6 yönetim paneli, 9 görünüm ve 21 tekil parça (pencere, yükleme, tarih aralığı, kaydırma ...); erişim, form ve hız denetimleriyle.
+- **Yeni: app-design** (dokunularak gezilen uygulama ekranları) ve **sound**. seo, security, code-review, docs, git, marketing ve ötekiler öğüt yerine gerçek denetleyici ve üreticiler taşıyor.
+- **Başkalarının beceri paketleri kurulumdan kalktı:** öğrenmeye değer olanlar bu uygulama için baştan yazıldı; kaynaklar [SKILLS.tr.md](docs/SKILLS.tr.md) dosyasında.
+- **Daha hafif liste:** model her beceri için tek kısa satır görür, kendisi seçer, tam metni ve araç listesini o zaman alır; beceriler birlikte çalıştıklarının adını verir.
+
+### Video, ses ve resim
+
+- **19 video şablonu** (dikey ve yatay): uygulama tanıtımı, ürün lansmanı, indirim, gezi, haber, müşteri yorumu, önce / sonra, ilk 5 listesi, rakamlar, nasıl yapılır, mesajlaşma hikâyesi, YouTube açılışı ve kapanışı, çöp adam hikâyesi. Kısa bir formu doldurun, stüdyo düzenleyebileceğiniz bir proje oluşturur.
+- **HyperFrames, Remotion ve OpenMontage** kuruluysa video stüdyosunun içinde çalışır.
+- **54 ses efekti** bilgisayarınızda üretilir; ücretsiz kayıtlarda arama (yapımcının adı saklanır) ve anahtarınızla ElevenLabs ses efektleri.
+- **26 ses karakteri** (telefon, robot, canavar, stadyum ...) ve kendisi oynayamayan sesler için **13 duygu**. `[sighs]`, `[whispers]` gibi işaretler artık Piper, Kokoro ve öteki yerel seslerde de çalışır.
+- **Yerel resim modelleri:** Ayarlar > Web ve medya > Görsel ve video, kurulu modelleri gösterir, Hugging Face'te uygun olanları arar, kurar, kaldırır; resim, süre ve ayrıntılarla dener.
+
+- **Video Stüdyosu'nun içinde sohbet:** zaman çizelgesinin yanında; model, çaba ve düşünme ana sohbetteki gibi seçilir. Modelin değiştirdiği her şey, çalışırken zaman çizelgesinde görünür.
+- **Medya kutusunda** sağ tık menüsü var: önizle, birkaçını işaretle, sil (dosyanın nerede kullanıldığını söyler). Bir sohbette birden çok video projesi olabilir.
+- **HyperFrames efektlerinin** önizleme resmi doğru; tek başına bir şey göstermeyen yapı parçaları bunu yazar.
+- **Yanıtın altındaki birden çok ses tek listede:** her ses için ayrı büyük oynatıcı yerine çal, ileri sar, indir, sesi değiştir; birden çok video yan yana durur.
+- **Pollinations kapatılabilir;** kapalıyken oraya hiçbir şey gitmez.
+- **Yerinde sayan video yeniden başlatılır:** ffmpeg 150 saniye ilerlemezse kapatılıp bir kez daha çalıştırılır. Birden çok video içeren HyperFrames filmleri artık eksik kare hatasıyla durmaz.
+
+### Ekipler ve bağlantılar
+
+- **Birden çok ofis ekibi:** kişilerinizden adlı ekipler kurun, her sohbette ve her ofis işinde birini seçin. Kişi ve ekip silinebilir; silinen kişi geri gelmez.
+- **Sosyal hesaplar (Ayarlar > Bağlantılar):** Instagram, TikTok, YouTube, LinkedIn ve X'e uygulamanın tarayıcısında, sitenin kendi sayfasında giriş yaparsınız. Modeller bağlı hesapları bilir, paylaşmadan önce sorar. Parola saklanmaz. Google, uygulama içindeki tarayıcıda girişi reddedebilir.
+- **MCP sunucuları:** kişiye araç eklerken kurulu olanların adı ve açıklaması görünür.
+
+### Telefonlar
+
+- **Android Studio ile birlikte çalışır:** SDK'sı, JDK'sı, Gradle'ı, Flutter'ı ve sanal telefonları devralınır, Ayarlar > Modüller bulduğu sürümü yazar, proje Studio'da açılır.
+- **Xcode ile iPhone uygulamaları (Mac'te):** simülatör, derleme, test, kurma, açma ve ekran görüntüsü aynı araçtan. Gerçek bir Mac'te henüz denenmedi.
+
+### Kodlama ajanları
+
+- **Codex, Claude Code ve Antigravity görsel ve yedek model olabilir;** kartlarında oturum açılan hesap ve plan yazar.
+- **Senkron et'e basınca kota** yeniden okunur.
+- **Canlı yazarlar:** Codex ve Claude Code'un düşünmesi, adımları ve yanıtı geldikçe görünür; sohbette, takımda ve ofiste.
+- **Codex'in kendi uygulaması oturumu tutuyorsa iş durmaz:** konuşmanın bir kopyasında sürer.
+- **Durdurduğunuz iş modelin notunu düşürmez** (Model performansı sayfası).
+
+### Kurulum ve modüller
+
+- **PHPStan ilk kurulumda kuruluyor:** PHP adımı, kullandığı Python ortamından önce çalışıyordu. Eksik kalmışsa kurulumu yeniden çalıştırmak da artık onu kuruyor.
+- **.NET SDK ve yerel resim motorunun adı ve açıklaması** kurulum sihirbazında 8 dilde görünüyor (`m.dotnet`, `m.imagegen` yazıyordu). .NET, Geliştirici ve Hepsi seçimlerine girdi.
+- **Ayarlar > Modüller** PHPStan, .NET SDK ve stable-diffusion.cpp güncellemelerini de gösterip kuruyor.
+- **SearXNG** eski bir kapsayıcının üzerine kurulunca her aramayı 403 ile geri çeviriyordu; ayar dosyası kendiliğinden onarılıyor.
+- **Fetch, ElevenLabs ve öteki `uvx` MCP sunucuları** uygulama kurulum programının içinden açılınca da başlıyor (`os error 448`).
+- **Seda TTS** yeniden kuruluyor (`tokenizers` 1.0 ile çalışmıyordu).
+- **Kurulum ilerlemesi tek hesaptan:** genel yüzde, adım çubuğu, inen miktar ve kalan süre birlikte ilerler. SD-Turbo inerken adım %100, genel %77 göstermez. Kısa hız düşüşleri kalan süreyi büyütmez; hız kalıcı düşerse süre bir kez düzeltilir.
+- **Android parçaları ayrı ayrı görünür:** SDK, JDK, Gradle, Kotlin, cmdline-tools, emülatör ve sanal telefon (AVD) kendi satırında bulunur ve işaretlenir; birbirine bağlı olanlar birlikte seçilir ve kaldırılır. Bilgisayarda önceden var olanın yolu yazar, uygulama onu silmez.
+- **cmdline-tools her sürüm klasöründe bulunur** (yalnız `latest` aranıyordu). Yeni değişkenler: `AIQ_CMDLINE_TOOLS`, `AIQ_AVD_HOME`.
+- **Gereksiz Gradle inmez:** SDK'daki `android-37` yüzünden otomatik güncelleme Gradle 9.6.0'ı indiriyor ve sizin 8.13'ünüzün yerine geçiriyordu. Artık yalnız yeni projelerin kullandığı ya da sizin açtığınız seviyeninki iner; Gradle klasörünüz varsa oraya, yoksa `data/mobile/gradle` içine kurulur.
+- **Modeller bütün Android seviyelerini görür:** `paths.json` kurulu her Gradle'ı ve SDK'daki her seviyeyi (35, 36, 37) hedef SDK'sı, derleme araçları ve Gradle'ıyla yazar. Android 35 için denenmiş bir sürüm seti eklendi.
+- **Windows kaldırıcısı artık bırakmaz:** `backend`, `setup_kit`, önbellek klasörleri ve kurduğu beceri paketleri silinir, uygulamanın açık bıraktığı programlar kapatılır. Sizin eklediğiniz dosyalar kalır; sohbet ve ayarlar yalnız "evet" derseniz silinir.
+
 ## v1.7.7 ile gelenler (iş sürerken ulaşan mesajlar, kendi tasarımı olan belgeler, sesli konuşma)
 
 v1.7.6 ayrıca yayımlanmadı: bu sürüm, alttaki bölümle birlikte ikisini de getirir. Denetimin 809–1442 arası bulgularından üçü kaldı; biri emülatör, ikisi oturumu açık bir ElevenLabs hesabı istiyor. 1.060 test geçiyor. Fabrikalar ve ofis gerçek modellerle denendi; mesajlardaki ve durdurmadaki son değişiklikler, Claude Code programının yerine geçen bir deneme programıyla uçtan uca sınandı.
@@ -455,7 +514,7 @@ Bunları GitHub'daki ilk kod taraması (CodeQL ve Dependabot) ile uygulamanın k
 - **Docker ile SearXNG:** Docker kuruluysa SearXNG Docker'a kuruluyor, sihirbaz Docker motorunun açılmasını bekliyor ve eksik WSL 2 çekirdeği ("WSL 2 çekirdek dosyası bulunamadı") hata vermek yerine önce `wsl --update` ile (yönetici izniyle) güncelleniyor; dağıtımlar ve verileri yerinde kalıyor.
 - **Sekiz uygulama dili:** uygulama Türkçe ve İngilizceye ek olarak Almanca, Fransızca, Portekizce, Arapça, Japonca ve Çince ile geliyor: arayüzün bütün metinleri (her dilde 3.030, yer tutucular denetlendi) ve 41 ajan ile becerinin başlık ve açıklamaları; kurulum sihirbazı yedi dilinin yanına Almancayı ekliyor.
 - **Sağdan sola Arapça:** Arapçada (ve sonradan eklenen her sağdan sola dilde) uygulamanın tamamı aynalanıyor: kenar çubuğu sağda, metin, menüler, kartlar ve oklar ters yönde. Kod, terminaller, düzenleyiciler, dosya yolları, video zaman çizelgesi, iş akışı tuvali ve çizim alanı soldan sağa kalıyor; Arapça metnin içindeki İngilizce bir yanıt ya da dosya adı kendi yönünü koruyor. Dilin yönü ilk çizimden önce ayarlanıyor, sayfa bir an bile yanlış yöne dönmüyor.
-- **Temiz zip:** kurulu bir kopyanın kaldırıcısı (`unins000.exe`, `unins000.dat`) hiçbir zaman girmiyor. `eval/` benchmark ve test düzeneği artık depoda, zipte ya da kurulum paketlerinde yok: geliştiricinin bilgisayarında kalıyor.
+- **Temiz zip:** kurulu bir kopyanın kaldırıcısı (`unins000.exe`, `unins000.dat`) hiçbir zaman girmiyor.
 
 ## v1.4.2 ile gelenler (kurulum paketleri, kurulum sihirbazı, modül yöneticisi, kodlama ajanları canlı ölçülüyor)
 
@@ -479,7 +538,6 @@ Bunları GitHub'daki ilk kod taraması (CodeQL ve Dependabot) ile uygulamanın k
 - **Giriş sonuç sayfası:** uygulamanın kodlama ajanı için açtığı giriş sekmesi uygulamanın kendi dilindeki sayfasında bitiyor.
 - **Bu bilgisayarda SearXNG:** Docker çalışıyorsa Docker'a, değilse WSL2 Ubuntu servisi olarak kuruluyor, kendi çözümleyici listesiyle (WSL'in DNS vekili 0 sonuç döndürüyordu); Ayarlar > Web araştırması > SearXNG durumu, kurulumu, güvenli aramayı, dili, zaman aşımlarını, DNS'i ve 258 kaynağın her birini yönetiyor. SearXNG ve anahtarlı API'ler ana arama grubu; DDGS, DuckDuckGo / Bing sayfaları ve Wikipedia hata, zaman aşımı ya da 5'ten az sonuçta devreye giriyor.
 - **Senkronize etmeden Claude Code kotası**, uygulamanın Python'u ve araç zinciriyle çalışan kodlama ajanları, artık boş bitmeyen Antigravity salt okuma çalışmaları, yalnız yanıt verdiğinde hazır gösterilen uzaktan kontrol tüneli ve artık tüm ekrana yayılmayan pencereler.
-- **Benchmark düzeneği:** terminal ajanları için dört görevli `cli` takımı (git gerilemesi, SQL raporu, kullanımdan kalkma uyarılarını hata sayan CI, grafikli PDF raporu), `native` ajanı (tek başına abonelik ajanı), her ajan için `--effort` ve koşudaki ajanları adlandıran rapor başlıkları. Koşular sorun bulmak için kullanılıyor ve yayımlanmıyor.
 - 1149 test geçiyor.
 
 ## v1.4.1 ile gelenler (abonelik ajanları tam senkron: seçici, çaba, resimler, sıkıştırma)
@@ -546,7 +604,7 @@ Bağlantılar ve Uzaktan kontrol sayfalarının kullanımından çıkan düzeltm
 
 ## v1.3.2 ile gelenler (görevin yanında çalışan arka plan işleri; araştırma cevapları kaynaklarına göre denetleniyor; her sağlayıcıda ilk istekten itibaren istem önbelleği)
 
-Gerçek bir görev (AI IQ 300'ün GitHub'daki kendi benchmark'ını Cline ile karşılaştırıp PDF yazmak) ve Nemotron 3.5 Super 120B ile uygulamada yapılan canlı denetimler eksikleri gösterdi; her madde yeni `f4` eval paketiyle ve uygulamada ölçüldü. Ayrıntılar: `FINDINGS4.tr.md`.
+Gerçek bir görev (GitHub'da araştırma ve PDF rapor) ve Nemotron 3.5 Super 120B ile uygulamada yapılan canlı denetimler eksikleri gösterdi; her madde uygulamada ölçüldü.
 
 - **Arka plan işleri:** uzun bir indirme, kurulum ya da derleme artık görevi bekletmiyor. Uygulamanın süre sınırını geçen ya da modelin `notify` ile başlattığı komut arka plan işi olarak sürüyor (en çok 6 saat). Görev bu sırada başka işe devam ediyor, gönderdiğiniz mesaj hemen işleniyor. İşi çalışan görev bitmiyor: bekliyor ve aynı görevde sonuçla devam ediyor. Yeni `process` aracı bir işin durumunu ve ilerlemesini gösteriyor ve onu bekliyor.
 - **Durdur ve Devam et:** Durdur modeli durduruyor, arka plan işlerini değil (onları Süreçler panelinden durdurun). Sohbette "Devam et" ya da yeni bir mesaj hangi işin hâlâ çalıştığını öğreniyor; model indirmeyi yeniden başlatmak yerine onu bekliyor. Görevi hatayla bittikten sonra biten iş sohbeti uyandırıyor, sohbet kendiliğinden devam ediyor.
@@ -561,16 +619,15 @@ Gerçek bir görev (AI IQ 300'ün GitHub'daki kendi benchmark'ını Cline ile ka
 
 ## v1.3.1 ile gelenler (teslim edilmiş bir sonucun üstünde yanlış "son komut başarısız" yok; uzun komutlar çalışırken kesilmiyor)
 
-Gerçek bir görevden iki düzeltme: AI IQ 300'ü web'de ve GitHub'da araştırıp rakip analiziyle bir PDF rapor yazmak. Ayrıntılar: `FINDINGS3.tr.md §20`.
+Gerçek bir görevden iki düzeltme: AI IQ 300'ü web'de ve GitHub'da araştırıp rakip analiziyle bir PDF rapor yazmak.
 
 - **Yanlış "son komut başarısız" yok:** model daha fazla bağlam için `git clone` denedi; komut başarısız oldu, model okuduklarıyla devam etti ve doğrulanmış bir PDF yazdı. Uygulama yine de klonu "düzeltmesini" istedi, çıktı dosyasının bozuk olduğunu söyledi ve doğru yanıtın üstüne "son komut hâlâ başarısız" koydu. Yalnızca okunacak malzeme getiren başarısız bir komut (git clone / fetch / pull, curl, wget, Invoke-WebRequest, pip download ve benzerleri), iş başka yoldan teslim edildiğinde artık açık sayılmıyor; istek o klonu ya da indirmeyi kendisi istemişse sayılmaya devam ediyor. Not artık bakmadan bozuk çıktı dosyası iddia etmiyor.
 - **Uzun komutlar çalışırken kesilmiyor:** modelin bir komuta koyduğu süre sınırı (`timeout="60"`) artık yumuşak. Klasörüne hâlâ yazan ya da çıktı veren bir komut, uygulamanın komut sınırına (varsayılan 300 sn) kadar her seferinde 15 sn daha alıyor; hiçbir şey yapmayan bir komut yine modelin sınırında bitiyor. 41 MB'lık bir deponun sığ `git clone`'u 60 sn'de kesiliyordu; artık yaklaşık 100 sn'de bitiyor. Windows'ta yazılmakta olan bir dosyanın boyutu dosyanın kendisinden okunuyor, çünkü klasör listesi eski boyutu tutuyor.
 
-## v1.3.0 ile gelenler (dört ajana karşı benchmark: Cline, OpenCode, Roo Code ve Continue; 2. ve 3. turun bulgularının hepsi onarıldı; 429 beklemeleri sunucuya uyuyor)
+## v1.3.0 ile gelenler (güvenilirlik düzeltmeleri; 429 beklemeleri sunucuya uyuyor)
 
-Bu sürüm AI IQ 300'ü dört kodlama ajanıyla ölçüyor ve turların bulduğu her şeyi onarıyor. 3. turda (hiçbir düzeltmenin göre ayarlanmadığı 20 görev, 200 çalıştırma) AI IQ 300 iki Nemotron modelinde de en yüksek ortalama puanı aldı: 120B ile 95,2 (sonraki Cline 88,7), 550B ile 89,3 (sonraki Roo Code 87,6). Sonuçlar: [README benchmark bölümü](README.tr.md#-benchmark-ai-iq-300-cline-opencode-roo-code-ve-continue); her onarım: `FINDINGS2.tr.md` ve `FINDINGS3.tr.md`. Ayrı yayınlanmayan v1.2.0'ın (aşağıda) hepsini de içeriyor.
+Bu sürüm güvenilirlik düzeltmeleri getiriyor. Ayrı yayınlanmayan v1.2.0'ın (aşağıda) hepsini de içeriyor.
 
-- **Beş ajanlı benchmark:** `eval/agents-benchmark` artık AI IQ 300 ve Cline'ın yanında OpenCode, Roo Code ve Continue'yu da her görevde sırayla koşuyor. Yeni görev takımları: `r3` (12 yeni görev ve 8 gizli görev), `simple`, `web`, `full`. Raporlar koşunun başlangıcını ve bitişini gösteriyor; ölçülemeyen tek bir adım artık bütün bir sütunu gizlemiyor.
 - **Araç çağrıları artık kaybolmuyor:** karışık biçimde yazılan, çıplak bir `<tool>` etiketine sarılan ya da çalışan çağrıların yanında gönderilen bir çağrı atılmak yerine çalıştırılıyor; atılan bir çağrı yanıta dönüşmek yerine bildiriliyor. Birkaç satırlık komutla `shell="python"` komut olarak çalışıyor.
 - **Adım sınırına varan koşu bir yanıtla biter:** sessizce durmak yerine yapılanı ve kalanı bildiriyor. Sağlayıcı tekrarları (429, 503, kopan akış) artık adım harcamıyor.
 - **Hata testleri başarısızlık değil:** bilerek hatayla çıkan bir komut (kötü girdiyle denenen bir CLI) artık başarısız komut sayılmıyor ve hata ayıklama turu başlatmıyor. Çok bloklu bir düzenlemede sonraki blok önceki bloğun metnini yeniden yazınca düzenleme yapılmış sayılıyor. Uygulamanın kendi denetleyicisi bakamadığında (Pillow / ffprobe yok, dosya çok büyük) iş yine "bitmedi" sayılmıyor.
@@ -601,11 +658,10 @@ CPU'da yerel modelin beklemesinin çoğu, istemi yeniden okumaktır. Bu sürüm 
 - **Her istek modelin okuduğu haliyle saklanıyor:** Yerel sohbetin geçmişi önceki istekleri gönderildikleri haliyle aynen tekrarlıyor. Böylece sunucu o isteğin bittiği yere geri dönebiliyor. llama.cpp'de yeni görev artık önceki görevin istemini (3-5K token) yeniden kullanıyor ve yalnız yeni kısmı okuyor. Ollama bunu Cyber Coder gibi hibrit modellerde yapamıyor; uzun sohbetlerde onlar için llama.cpp önerilir.
 - **Aynı cevap tekrarı durur:** Art arda üç aynı cevapta araçlar kapanır, altıncısında görev biter. Bir model bir keresinde, hiçbir şey olmadan aynı 23 token'ı 60 kez yazmıştı.
 
-## v1.1.0 ile gelenler (Cline'a karşı ajan benchmark'ı, benchmark bulgularının hepsi onarıldı, başarılı görevler artık bitmedi sayılmıyor)
+## v1.1.0 ile gelenler (güvenilirlik düzeltmeleri, başarılı görevler artık bitmedi sayılmıyor)
 
-Bu sürüm, AI IQ 300'ü Cline ile karşılaştıran bir benchmark ekliyor. Benchmark'ın ve 9 Aralık denetiminin bulduğu her şey de onarıldı. Onarımların listesi `eval/agents-benchmark/FINDINGS.md` dosyasında, 1-35. maddelerde.
+Bu sürümde 9 Aralık denetiminin bulduğu her şey onarıldı.
 
-- **Ajan benchmark'ı:** `eval/agents-benchmark`, AI IQ 300 ile Cline'a aynı 12 görevi (L1-L6 seviyeleri) aynı anda, aynı modelle ve aynı ölçüm proxy'si üzerinden veriyor. İlk deneme sayılıyor; hiçbir şey tekrar denenmiyor ya da düzeltilmiyor. Her koşu sonuçlarını ve raporunu `runs/` altında kendi klasöründe tuttu, `runs/INDEX.tr.md` bütün koşuları listeledi (yalnızca yerelde: koşu klasörleri onarımlardan sonra silindi). Son koşuda AI IQ 300, Nemotron 3 Ultra 550B ile 87,9'a karşı 97,1, Nemotron 3.5 Super 120B ile 91,4'e karşı 99,8 puan aldı. İki modelde de 12 görevin 11'ini kazandı ve %44-67 daha az token kullandı.
 - **Başarılı görev artık "bitmedi" sayılmıyor:** tek bir yanlış açık kayıt (yapılacak madde, denetim ya da durum satırı) biten bir görevi artık devam düğmesi ve geri al kartıyla "budget" durumuna düşürmüyor. Gerçek bir eksik kalmadıysa unutulan işaretler kapanıyor. Cevapta ters tırnak içinde geçen bir komut, eksik dosya sanılmıyor.
 - **Daha güvenli dosya düzenleme:** modelin kendi çağrı biçimi artık dosya içeriğine sızmıyor. Yarım bir SEARCH/REPLACE bloğu silmeye dönüşmüyor; iki çağrıya bölünmüş blok birleştiriliyor. Önceden hatasız olan bir Python ya da JSON dosyasını bozan düzenleme kaydedilmiyor ve başarısız düzenlemelerin dosya içeriği geçmişte kalmıyor.
 - **Model aileleri:** her çağrıda tek bir aile profili kullanılıyor (tek sohbet, ekipler, çoklu model, beceriler ve MCP). Qwen 3.5-4, Gemma 4, GLM, MiMo, GPT-6, Claude, Gemini 3, Kimi, MiniMax, DeepSeek ve Devstral profilleri yeni ya da güncel. NVIDIA modellerinde yerel araçlar açılıyor ve ailenin gerektirdiği yerde düşünme geri gönderiliyor.
@@ -643,7 +699,7 @@ v1.0.0, v0.26.0'dan bu yana yapılan stabilizasyon turlarını (aşağıda) ve 8
 
 ### v0.26.0 sonrası stabilizasyon turları (dosya bütünlüğü, dürüst bitiş, döngüler, bağlam bütçeleri, tüm sağlayıcılar)
 
-Yeni özellik yok: ajan benchmark'ının ortaya çıkardığı güvenilirlik düzeltmeleri, yerel ve bulut modellerin hepsi için.
+Yeni özellik yok: güvenilirlik düzeltmeleri, yerel ve bulut modellerin hepsi için.
 
 - **Dosyalar:** yarıda kesilen bir yazım, hash'iyle birlikte bir hazırlık dosyasına (`.aiiq/partial`) gider ve devamı geldiğinde çalışma dosyasıyla tek bir atomik yazımda birleşir; çalışma dosyasının üstüne asla yarım içerik yazılmaz. Geçmiş kısaltıldıktan sonra dosyayı yeniden okumaya yine izin var; okuma aralıkları `a:b`, `a..b`, `L40-L120` biçimlerini de kabul eder; eklemeler birleşmiş dosya üzerinde sözdizimi kontrolünden geçer.
 - **Dürüst bitiş:** test sonuçları komut ve kapsam başına tutulur (PENDING / PASSED / FAILED / STALE / BLOCKED); bir hata yalnızca onu kapsayan geçen bir çalıştırmayla kapanır, geçtikten sonra değişen dosyalar sonucu STALE yapar. Hiçbir şey toplu işaretlenmez (bu turun yapılacaklar etiketleri v1.0.0'da yeniden kaldırıldı, yukarıya bakın). Başarısız kontroller, sözdizimi hataları, eksik dosyalar veya yarım dosyayla biten bir cevaba uygulamanın kendi "bitmedi" durum bloğu eklenir.
@@ -798,9 +854,9 @@ Yeni özellik yok: ajan benchmark'ının ortaya çıkardığı güvenilirlik dü
 - **İlk ses listesi daha hızlı:** son bulut ses listeleri saklanır; yeniden başlatmadan sonra seçiciler onlarla hemen açılır, taze listeler arka planda gelir.
 - **Telefonda Video Stüdyosu:** sahne, kendisi oluşmadan önce ölçülüyordu; telefonda önizleme ekrandan taşıyordu. Artık göründüğü anda ölçülür ve ekranın içinde kalır.
 
-## v0.21.0 ile gelenler (18 yerel Türkçe ses paketi, bulut sesleri, ses klonlama stüdyosu, sonuna kadar çalışan dil çevirici, ölçülmüş ses benchmark'ı)
+## v0.21.0 ile gelenler (18 yerel Türkçe ses paketi, bulut sesleri, ses klonlama stüdyosu, sonuna kadar çalışan dil çevirici)
 
-- **Ses paketleri (`eval/TTS_BENCHMARK.tr.md`, v1.1.0'da kaldırıldı):** 18 açık kaynak Türkçe TTS motoru Ayarlar > Sesler'den ya da kurulumdan kurulabiliyor:
+- **Ses paketleri:** 18 açık kaynak Türkçe TTS motoru Ayarlar > Sesler'den ya da kurulumdan kurulabiliyor:
   - hafif (CPU): Seda, Clarvia Tiny, Supertonic 3, EMA Lightning, Ahenk Cep, Pocket-TTS Türkçe
   - orta: MMS-TTS (Meta), Türkçe VITS, VITS-OpenBible, XTTS v2, Anka-TTS, Freya-TTS, Drifting-TTS
   - GPU: Kızagan, Trendyol-TTS, Ahenk (VoxCPM), Nefes 0.5, Fish S2 Pro
@@ -827,12 +883,11 @@ Yeni özellik yok: ajan benchmark'ının ortaya çıkardığı güvenilirlik dü
 - **Ses modelleri için bellek koruması:** aynı anda en fazla üç model yüklü kalıyor. Yeni model yüklenmeden önce en uzun süredir boşta duran kapatılıyor; yine sığmayan model açık bir mesajla reddediliyor. Aynı anda yüklenen büyük modeller 32 GB'lık bir bilgisayarın belleğini bitirip mavi ekrana yol açmıştı. Boştaki modeller 10 dakika sonra arka planda da kapanıyor.
 - **Dil çevirici sonuna kadar çalışıyor:** dil eklemek ~2.000 metni tek istekte çeviriyordu ve istek zaman aşımına uğruyordu. Artık sunucuda parça parça, aynı anda üç parça çevriliyor. Ayarlar > Diller'de ilerleme çubuğu ve alt alta parçalar görünüyor (sırada / çevriliyor / tamam / başarısız), sonunda "Çeviri tamamlandı" yazıyor. Sürekli başarısız olan parça tüm dili bozmak yerine İngilizce kalıyor (Almanca: 44 parça, 2.000 metin, 35 sn).
 - **Paket başına bir işçi:** paketin modeli cümleler arasında yüklü kalıyor. Seslendirme ya da `text_to_speech` onu diğer sesler gibi kullanıyor (`seda:v03`, `pocket:female_1`, `supertonic:M1`, `xtts:ref-<ad>`).
-- **TTS benchmark:** `eval/tts_bench.py` kurulu her sesle aynı beş cümleyi okutuyor. Doğruluğu (faster-whisper CER), hızı (RTF), ilk cümleyi ve perdeyi ölçüyor; `eval/tts_report.py` tabloları yazıyor.
 - **Sürüm notları taşındı:** README'ler her sürümü taşımak yerine CHANGELOG.md / CHANGELOG.tr.md'ye bağlantı veriyor.
 
-## v0.20.1 ile gelenler (modeller uygulamaya uyuyor: başıboş tur yok, tahmin edilen yol yok, dokuz görevli benchmark)
+## v0.20.1 ile gelenler (modeller uygulamaya uyuyor: başıboş tur yok, tahmin edilen yol yok)
 
-İki NVIDIA modeliyle yapılan dört benchmark turunun bulduğu sorunlar aşağıda. Hepsi düzeltildi; son turda iki model de 9/9 görevi geçti.
+İki NVIDIA modeliyle çalışırken bulunan sorunlar aşağıda. Hepsi düzeltildi.
 - **Başıboş tur yok:** bir model tek turda bir araç çağrısının içine 131.072 token boş çıktı yazdı (995 sn). Sonraki istek bunun hepsini taşıdı (141K token'lık istem) ve görev "unutkan" göründü. Artık:
   - boş akış denetimi araç çağrısı argümanlarına da bakıyor
   - tekrar denetimi her büyük argümana bakıyor
@@ -846,26 +901,13 @@ Yeni özellik yok: ajan benchmark'ının ortaya çıkardığı güvenilirlik dü
 - **Nemotron 3.5'in kendi çağrı biçimi** (`argument key=… type=…`, köşeli ayraçları yolda kaybolmuş) ayrıştırılıyor. Önceden hiçbir şey çalışmıyor, görev bu metni cevap sayıp "ok" bitiyordu.
 - **Öğrenen hız sınırı:** hız denetimi altındayken gelen 429, aynı anahtarı başka bir şey de kullandığı için sağlayıcının dakikalık hızını 10 dakikalığına düşürüyor. Tek anahtarla iki koşu, bir görevde 1.171 sn geri çekilme beklemişti.
 - **Henüz commit'i olmayan git:** ilk commit'ten önce `git branch` hiçbir şey yazmaz, `git checkout main` de hata verir. Artık uygulama bunu söylüyor; model de git branch/log'u 60 kez çalıştırıp durmuyor.
-- **Benchmark:**
-  - dokuz görev (yeni olanlar: atıf yapılan her sayfası açılan web araştırması, kod incelemesi, Mermaid akış şeması, git)
-  - üç ayrı puan
-  - sürenin nereye gittiği (sağlayıcı beklemesi, üretim, araçlar, hata sonrası bekleme, uygulama)
-  - model başına bir değerlendirme satırı
-  - grafikler ve etkileşimli bir HTML rapor
-  - koşuları birleştiren `--merge`, bir denetleyici düzeltmesinden sonra saklanmış bir koşuyu yeniden puanlayan `--rescore`
 
-## v0.20.0 ile gelenler (ajan değerlendirmesi, görev iz kayıtları, temiz belge başlıkları)
+## v0.20.0 ile gelenler (görev iz kayıtları, temiz belge başlıkları)
 
-- **Ajan Değerlendirmesi (`eval/README.tr.md`, v1.1.0'da kaldırıldı):**
-  - Beş görev her model için aynı şekilde çalışır: bir web uygulaması, düzeltilecek bozuk Python, beş dosyaya yayılan bir değişiklik, Word + PDF rapor ve görev ortasında bağlantı kopması.
-  - Her görev yalnızca gerçek çıktıya göre puanlanır: diskteki dosyalar, çalışan testler, sayfaya tıklayan gerçek bir tarayıcı, kendi okuyucularıyla açılan belgeler ve görevin iz kaydı. Modelin söylediği asla sayılmaz.
-  - Bağlantı kopması görevinde runner modelin bağlantısını 8 saniye gerçekten keser, sonra görevin biten dosyaları yeniden yazmadan devam ettiğini denetler.
-  - `python eval/run_eval.py --models "a:x,b:y"` seninkinin yanında ayrı bir uygulama örneğinde çalışır (verilerin yalnızca okunur) ve `report.md`, `report.json` ile iz kayıtlarını yazar. Senaryolu bir çözücü model (`--models mock`) CI'da düzeneğin kendisini denetler.
-  - İlk sonuçlar (`eval/BENCHMARK.tr.md`, v1.1.0'da kaldırıldı): `evren:auto` beş görevin hepsini geçiyor, 31/31 kontrol. Çalıştırmalar aşağıdaki iki uygulama düzeltmesini de buldu.
 - **Görev iz kayıtları:** her görev `chat/<id>/.session/traces/<görev>.jsonl` yazar; model turları (bekleme, süre, çıktı token'ı, hız) ve adımlar sırasıyla (araç, argümanlar, süre, hata) içindedir. Bunu model değil uygulama yazar; `GET /api/sessions/<id>/traces/<görev>` onu sayılarıyla döndürür.
 - **Temiz belge başlıkları:** boşluksuz yazılan başlık (`###Ekranlar`, zayıf modellerin yaptığı gibi) PDF'te `###` basılı bir metin satırı oluyordu. Artık PDF, Word, PowerPoint ve HTML'de gerçek başlık; `#etiket`, `#1` ve kod olduğu gibi kalır. HTML içeriğindeki `<p>### Başlık</p>` de başlık olur.
-- **İlk gerçek değerlendirmenin bulduğu:** `browser_key` tuşu `key` ya da `ref` alanından da alır. Zayıf bir modelin `{"key": "F5", "keys": ""}` çağrısı üst üste üç kez reddedilmişti.
-- **Dosyalar adlandırdığın klasöre gider:** "`todo/` klasöründe: index.html, style.css ve app.js", `todo/index.html` demektir. Bunları sohbetin köküne yazan model görevin sonunda bunu duyar ve dosyaları taşır (değerlendirmede iki kez oldu).
+- **Tarayıcı tuşları:** `browser_key` tuşu `key` ya da `ref` alanından da alır. Zayıf bir modelin `{"key": "F5", "keys": ""}` çağrısı üst üste üç kez reddedilmişti.
+- **Dosyalar adlandırdığın klasöre gider:** "`todo/` klasöründe: index.html, style.css ve app.js", `todo/index.html` demektir. Bunları sohbetin köküne yazan model görevin sonunda bunu duyar ve dosyaları taşır.
 
 ## v0.19.0 ile gelenler (iş kaybı yok: güvenli paralel yazım, geri alma, belgelenmiş uç durumlar, CI)
 

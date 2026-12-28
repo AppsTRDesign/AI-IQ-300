@@ -1,5 +1,8 @@
 ---
 name: place-research
+area: research
+short: places, competitors and demand on a map
+with: marketing=what to do with the finding;docs=the result as a file
 title: Places and area research
 title_tr: Mekân ve bölge araştırması
 title_en: Places and area research
@@ -26,6 +29,7 @@ Work like a local guide who checks facts.
 ## Rules
 - Ratings, review counts, prices and hours come only from a tool result or a source; unknown stays "unknown". Prices with currency and date.
 - `places` with `near` = the location, a radius that fits (walking 800-1500 m, city 3000-8000 m) and `map: true`. Too few results: a wider radius or a broader word. No location given: ask for it in one short question.
+- How far on foot or by car, a round trip in the best order: `place-research/distance`. A map of your own choice of places with notes: `place-research/map`.
 - Answer with the map page's path (`maps/...html`) and the sources. A file (`make_doc`: docx / pdf, xlsx for a list) only when wanted.
 
 ## Find

@@ -34,7 +34,7 @@ MEMBER_TOOLS = {"read_file", "list_dir", "search_code", "symbols", "impact", "wr
                 "software_info"} | BROWSER_TOOLS  # software_info: @debugger looks a missing program up with it (2026-12-27)
 # What makes pictures, voices and videos: no member had it, so a team could not give its film a voice (user, 2026-12-25). A media part
 # is told about all of them, any other opens them with one call: 1,300 tokens in every request, and most never need one.
-MEDIA_TOOLS = {"generate_image", "text_to_speech", "speech_to_text", "edit_video", "animate_image", "generate_video", "render_diagram"}
+MEDIA_TOOLS = {"generate_image", "text_to_speech", "sound_effect", "speech_to_text", "edit_video", "animate_image", "generate_video", "render_diagram"}
 MEMBER_TOOLS |= MEDIA_TOOLS
 OPEN = "more_tools"
 
@@ -1230,7 +1230,8 @@ async def _external_member(ctx: ToolContext, m: dict, card: dict, push, agent: s
         announce()
         if thought := acc.pop("mind", ""):
             minds.append(thought)
-            del minds[:-20]
+            if len(minds) > 200:  # pieces of a few letters or whole thoughts, as its program gives them
+                minds[:] = ["".join(minds)[-3000:]]
             member_log.think(card["id"], thought)
             if tell:
                 tell("", {}, mind=thought)
@@ -1493,7 +1494,7 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
             # The lead model chose a specialist for this part (team member role=NAME): its instructions go along.
             from . import catalog
             if (spec := catalog.agents().get(role)) and spec.get("prompt") and fits_role(m, role):
-                system += f"\n\n# You act as the specialist @{role}\n" + spec["prompt"][:6000]
+                system += f"\n\n# You act as the specialist @{role}\n" + catalog.role_text(spec)
         if given := skill_part(m, card):
             system += "\n\n" + given
         if servers := mcp_part(m, card):
@@ -2039,7 +2040,7 @@ def _schemas(shown: set[str], ctx: ToolContext, task: str, window: int, servers=
     return out
 
 
-MAKERS = ("generate_image", "stock_photo", "render_diagram", "edit_video", "generate_video", "animate_image", "text_to_speech")
+MAKERS = ("generate_image", "stock_photo", "render_diagram", "edit_video", "generate_video", "animate_image", "text_to_speech", "sound_effect")
 
 
 async def _run_tool(ctx: ToolContext, name: str, arguments: dict) -> ToolResult:

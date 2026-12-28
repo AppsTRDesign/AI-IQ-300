@@ -6,6 +6,7 @@ import { api } from "../../lib/api";
 import { Button, Toggle, inputCls } from "../ui";
 import Select from "../Select";
 import { Advanced, Card, Page, Row, Segmented } from "./parts";
+import LocalImageCard from "./LocalImageCard";
 import { ServiceList, useServicesOn } from "./ServiceCard";
 
 // Settings page: Web and media. Two views: what the agent searches and browses with, and what makes pictures and video.
@@ -231,6 +232,7 @@ export default function Web() {
         <ServicesCard key="maps" icon={MapPin} title={t("maps_services")} desc={t("maps_services_desc")} list={MAP_SERVICES} section="maps" kind="maps" />
       </Page> : <Page key="media">
         <ServicesCard key="media" icon={Image} title={t("image_services")} desc={t("image_services_desc")} list={MEDIA_SERVICES} section="media" kind="media" {...media} />
+        <LocalImageCard key="local-image" />
         <ServicesCard key="video" icon={Film} title={t("video_services")} desc={t("video_services_desc")} list={VIDEO_SERVICES} section="video" kind="video" {...media} />
         <ServicesCard key="stock" icon={Camera} title={t("stock_services")} desc={t("stock_services_desc")} list={STOCK_SERVICES} section="stock" kind="stock" {...media} />
       </Page>}

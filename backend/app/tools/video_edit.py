@@ -29,12 +29,16 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import re
 import shutil
 import subprocess
 import tempfile
 import textwrap
+import time
 from pathlib import Path
+
+from ..procs import ended
 
 TYPES = ("video", "image", "audio", "text")
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
@@ -222,7 +226,7 @@ SCENE_KEYS = {"src", "dur", "in", "out", "motion", "transition", "transition_dur
               "motion_prompt", "animated_src", "stretch"}
 CLIP_KEYS = {"type", "src", "start", "dur", "in", "out", "x", "y", "scale", "volume", "fade_in", "fade_out", "text",
              "style", "size", "size_pct", "color", "box", "bold", "animation", "opacity", "fit", "_logo", "font",
-             "outline", "shadow", "align", "wrap", "delay", "name"}
+             "outline", "shadow", "align", "wrap", "delay", "name", "fx", "fx_amount"}
 LOGO_POS = {"top_right": ("{r}", "{m}"), "top_left": ("{m}", "{m}"), "bottom_right": ("{r}", "{b}"),
             "bottom_left": ("{m}", "{b}"), "center": ("center", "center")}
 
@@ -262,7 +266,7 @@ TEXT_KEYS = ("title", "subtitle", "caption", "lower_third", "text")
 def _merge_item(item: dict, change: dict) -> dict:
     out = dict(item)
     for ck, cv in (change or {}).items():
-        if ck == "#":  # the number a model saw in numbered_view, not a field
+        if ck == "#":  # a number a model wrote along, not a field
             continue
         if cv is None:
             out.pop(ck, None)
@@ -297,18 +301,6 @@ def _numbered(items: list, change: dict, what: str) -> list:
 
 # Fields only a text layer has: sent to an image / video / audio layer they mean the wrong clip number was picked.
 TEXT_ONLY = {"text", "color", "font", "size_pct", "bold", "box", "outline", "shadow", "align", "animation"}
-
-
-def numbered_view(spec: dict) -> dict:
-    """The project as a model should see it: every scene and clip carries its patch number ("#") and clip type."""
-    out = dict(spec)
-    if isinstance(spec.get("scenes"), list):
-        out["scenes"] = [{"#": i + 1, **x} if isinstance(x, dict) else {"#": i + 1, "src": x}
-                         for i, x in enumerate(spec["scenes"])]
-    if isinstance(spec.get("clips"), list):
-        out["clips"] = [{"#": i + 1, "type": "text", **x} if isinstance(x, dict) else x
-                        for i, x in enumerate(spec["clips"])]
-    return out
 
 
 def merge_patch(base: dict, spec: dict) -> dict:
@@ -688,7 +680,7 @@ def plan(spec: dict, probes: dict[str, dict], root: Path, textdir: Path, font: s
                     motion = AUTO_MOTIONS[k % len(AUTO_MOTIONS)]
                 if motion not in MOTIONS:
                     raise TimelineError(f"{where}: motion must be one of {', '.join(MOTIONS)} or auto")
-                inputs.append(["-i", str(path)])
+                inputs.append([*_see_through(pr), "-i", str(path)])
                 i = len(inputs) - 1
                 frames = int(round(dur * FPS))
                 chains.append(f"[{i}:v]{_fit_chain(fit, W, H, up, str(k))},setsar=1,{_zoompan(motion, frames, W, H, FPS)},"
@@ -705,7 +697,7 @@ def plan(spec: dict, probes: dict[str, dict], root: Path, textdir: Path, font: s
                 # an AI-animated photo (a few seconds) fills a longer scene by playing slower; other clips are cut
                 slow = min(2.5, want / avail) if sc.get("stretch") and want > avail else 1.0
                 dur = min(want, avail * slow)
-                inputs.append(["-i", str(path)])
+                inputs.append([*_see_through(pr), "-i", str(path)])
                 i = len(inputs) - 1
                 fitc = _fit_chain(fit, W, H, 1, str(k))
                 chains.append(f"[{i}:v]trim=start={in_:.3f}:duration={dur / slow:.3f},setpts=(PTS-STARTPTS)*{slow:.4f},"
@@ -832,7 +824,7 @@ def plan(spec: dict, probes: dict[str, dict], root: Path, textdir: Path, font: s
             if avail <= 0.05 or in_ >= total > 0:
                 raise TimelineError(f"{where}: 'in' is past the end of {path.name} ({total:.1f} s long)")
             dur = min(_num(c.get("dur", avail), f"{where} dur", 0.05, MAX_SECONDS, avail), avail)
-            inputs.append(["-i", str(path)])
+            inputs.append([*_see_through(pr), "-i", str(path)])
         i = len(inputs) - 1
         end = max(end, start + dur)
         if kind in ("video", "image"):
@@ -848,7 +840,8 @@ def plan(spec: dict, probes: dict[str, dict], root: Path, textdir: Path, font: s
             else:
                 fit = (f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}"
                        if str(c.get("fit") or "contain").lower() == "cover"
-                       else f"scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:color=black")
+                       else f"scale={W}:{H}:force_original_aspect_ratio=decrease," + ("format=rgba,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:color=black@0".format(W=W, H=H) if pr.get("alpha")
+                                                                                      else f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:color=black"))
                 default_xy = ("left", "top")
             fades = []
             if fi > 0:
@@ -867,6 +860,13 @@ def plan(spec: dict, probes: dict[str, dict], root: Path, textdir: Path, font: s
             if vol > 0:
                 ms = int(round(start * 1000))
                 af = [f"atrim=start={in_:.3f}:duration={dur:.3f}", "asetpts=PTS-STARTPTS", f"volume={vol:.3f}"]
+                if c.get("fx"):
+                    from ..voice import voicefx
+                    if str(c["fx"]) not in voicefx.FX:
+                        raise TimelineError(f"{where}: no voice effect {c['fx']!r}: {', '.join(voicefx.FX)}")
+                    fx = voicefx.chain(str(c["fx"]), _num(c.get("fx_amount", .6), f"{where} fx_amount", 0, 1, .6), 48000)
+                    # a character made of two voices names its streams: every clip needs its own names
+                    af += ["aresample=48000", re.sub(r"\[([a-z])\]", lambda m: f"[{m[1]}fx{i}]", fx)]
                 if fi > 0:
                     af.append(f"afade=t=in:st=0:d={fi:.3f}")
                 if fo > 0:
@@ -893,7 +893,9 @@ def plan(spec: dict, probes: dict[str, dict], root: Path, textdir: Path, font: s
         voices.append(f"av{n}")
     if extra_audio.get("music"):
         mpath, mvol, m_in, m_at, m_fi, m_fo = (list(extra_audio["music"]) + [0, 0, None, None])[:6]
-        inputs.append(["-stream_loop", "-1", "-i", str(mpath)])
+        # As often as the video needs it: a music without an end kept the filter turning for good after the last picture (2026-12-28)
+        long = _probe_sync(mpath).get("duration") or 0
+        inputs.append(["-stream_loop", str(math.ceil((m_in + T) / long)) if long > 0.05 else "-1", "-i", str(mpath)])
         i = len(inputs) - 1
         span = max(0.5, T - m_at)
         fo_m = min(2.5, span / 3) if m_fo is None else min(m_fo, span)
@@ -990,9 +992,16 @@ def _probe_sync(path: Path) -> dict:
     for s in streams:
         if s.get("codec_type") == "video" and s.get("duration") and s.get("duration") != "N/A":
             duration = max(duration, float(s["duration"]))
-    return {"duration": duration,
+    # a see-through WebM (a part made with HyperFrames): ffmpeg's own VP8/VP9 readers drop the alpha, libvpx keeps it
+    alpha = next((s.get("codec_name") for s in streams if s.get("codec_type") == "video"
+                  and {k.lower(): v for k, v in (s.get("tags") or {}).items()}.get("alpha_mode") == "1"), None)
+    return {"duration": duration, "alpha": alpha if alpha in ("vp8", "vp9") else None,
             "video": any(s.get("codec_type") == "video" and s.get("disposition", {}).get("attached_pic") != 1 for s in streams),
             "audio": any(s.get("codec_type") == "audio" for s in streams)}
+
+
+def _see_through(probe: dict) -> list[str]:
+    return ["-c:v", {"vp8": "libvpx", "vp9": "libvpx-vp9"}[probe["alpha"]]] if probe.get("alpha") else []
 
 
 def _ffmpeg() -> str:
@@ -1030,15 +1039,50 @@ GENERATED = {"corporate", "upbeat", "lofi", "cinematic", "acoustic", "electronic
 async def _run_ffmpeg(args: list[str], cwd: str | None = None, timeout: float = TIMEOUT) -> tuple[int, bytes]:
     """(exit code, stderr). It ends with its caller: after Stop the encoder went on at full load until its last frame."""
     from ..process_manager import kill_tree
-    proc = await asyncio.create_subprocess_exec(*args, cwd=cwd, stdout=asyncio.subprocess.DEVNULL,
-                                                stderr=asyncio.subprocess.PIPE)
+    for last in (False, True):  # ffmpeg can stand still with one core at full load (seen 2026-12-28; the same command took 17 s): begun again once
+        code, err = await _ffmpeg_once(args, cwd, timeout, kill_tree)
+        if code != STILL or last:
+            return (1, b"ffmpeg stopped making progress twice") if code == STILL else (code, err)
+    return 1, b""
+
+
+STILL = -987  # it made nothing for STILL_AFTER seconds
+STILL_AFTER = 150
+
+
+async def _ffmpeg_once(args: list[str], cwd: str | None, timeout: float, kill_tree) -> tuple[int, bytes]:
+    proc = await asyncio.create_subprocess_exec(args[0], "-nostdin", "-progress", "pipe:1", "-stats_period", "2", *args[1:], cwd=cwd,
+                                                stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    at, moved, still = {}, time.monotonic(), False
+
+    async def follow() -> None:
+        nonlocal moved
+        async for raw in proc.stdout:
+            k, _, v = raw.decode("ascii", "replace").strip().partition("=")
+            if k in ("frame", "out_time_us", "total_size") and at.get(k) != v:
+                at[k], moved = v, time.monotonic()
+
+    async def guard() -> None:
+        nonlocal still
+        while proc.returncode is None:
+            await asyncio.sleep(2)
+            if time.monotonic() - moved > STILL_AFTER:
+                still = True
+                await asyncio.to_thread(kill_tree, proc.pid)
+                return
+    watch = asyncio.create_task(guard())
     try:
-        _, err = await asyncio.wait_for(proc.communicate(), timeout)
+        _, err = await asyncio.wait_for(asyncio.gather(follow(), proc.stderr.read()), timeout)
+        await ended(proc)
+        if still:
+            return STILL, b""
     except BaseException as e:
         await asyncio.shield(asyncio.to_thread(kill_tree, proc.pid))
         if isinstance(e, asyncio.TimeoutError):
             raise RuntimeError(f"ffmpeg took longer than {int(timeout) // 60} minutes; shorten the video") from None
         raise
+    finally:
+        watch.cancel()
     return proc.returncode or 0, err
 
 
@@ -1065,7 +1109,7 @@ async def _voice(text: str, target: Path, lang: str, cfg: dict) -> dict:
     from . import speech
     # the video's own mix sets the loudness, so the voice gets the "video" finish unless one is given
     # (an empty mood follows Settings > Voices, like a missing one)
-    tone = {k: cfg[k] for k in ("pitch", "emotion", "pause", "room", "mood") if cfg.get(k) not in (None, "")}
+    tone = {k: cfg[k] for k in ("pitch", "emotion", "pause", "room", "mood", "effect", "effect_amount") if cfg.get(k) not in (None, "")}
     voice = str(cfg.get("voice") or "").strip()
     return await speech.text_to_speech(text, target, speech.reading_lang(cfg.get("language"), voice, lang or "tr"),
                                        voice, str(cfg.get("gender") or ""),
@@ -1315,10 +1359,25 @@ def save_project(spec: dict, root: Path, target: Path) -> Path | None:
     data["output"] = rel
     p = project_path(target)
     try:
+        p.parent.mkdir(parents=True, exist_ok=True)  # the first project of a chat: videos/ is not there yet, nothing was saved (2026-12-28)
         p.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     except OSError:
         return None
     return p
+
+
+def save_only(spec: dict, root: Path, target: Path) -> dict:
+    """The project without its video: what the open Video Studio plays. Files that are not there are said, nothing is saved then."""
+    spec = normalize(spec, root)
+    music = spec.get("music")
+    song = (music.get("src") if isinstance(music, dict) else music) or ""
+    names = [str(c["src"]) for c in (spec.get("scenes") or []) + (spec.get("clips") or []) if isinstance(c, dict) and c.get("src")]
+    names += [str(song)] if song and str(song).lower() not in GENERATED else []
+    if (gone := [n for n in dict.fromkeys(names) if not (Path(n) if Path(n).is_absolute() else root / n).is_file()]):
+        raise TimelineError("no such file: " + ", ".join(gone[:6]))
+    if not (p := save_project(spec, root, target)):
+        raise TimelineError("the project file could not be written")
+    return {"project": p, "scenes": len(spec.get("scenes") or []), "clips": len(spec.get("clips") or []), "ignored": ignored_keys(spec)}
 
 
 async def _preview(video: Path, seconds: float) -> Path | None:

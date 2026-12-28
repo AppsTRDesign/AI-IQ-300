@@ -236,48 +236,13 @@ async def _space(c: httpx.AsyncClient, prompt: str, w: int, h: int, seed: int | 
         raise ServiceError(f"{type(e).__name__}: {said[:160]}") from e
 
 
-LOCAL_MIN_FREE = 7_000_000_000  # bytes of free memory SD-Turbo needs (a 5.2 GB model and its work)
-
-
 async def _local(c: httpx.AsyncClient, prompt: str, w: int, h: int, seed: int | None) -> bytes:
-    """SD-Turbo with stable-diffusion.cpp on this computer: one step, at its own 512 px (save() scales to the size
-    asked for). One picture at a time; not started when memory is short (a local model may be using it)."""
-    import os
-    import tempfile
-    from pathlib import Path
-    import psutil
-    from ..process_manager import kill_tree
-    from ..toolchain import sd_program
-    got = sd_program()
-    if got is None:
-        raise ServiceError("the local image engine is not installed (Settings > Modules)")
-    if psutil.virtual_memory().available < LOCAL_MIN_FREE:
-        raise ServiceError(f"not enough free memory for the local image engine ({psutil.virtual_memory().available / 1e9:.1f} GB free, 7 GB needed)")
-    scale = 512 / max(w, h)
-    sw, sh = (max(256, round(n * scale / 64) * 64) for n in (w, h))
-    async with _local_turn():
-        with tempfile.TemporaryDirectory(prefix="aiiq-sd-") as tmp:
-            out = Path(tmp) / "out.png"
-            proc = await asyncio.create_subprocess_exec(
-                got[0], "-m", got[1], "-p", prompt[:1500], "-o", str(out), "-W", str(sw), "-H", str(sh), "--steps", "1",
-                "--cfg-scale", "1.0", "--sampling-method", "euler_a", "-s", str(seed if seed is not None else -1),
-                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, cwd=tmp,
-                creationflags=0x08000000 if os.name == "nt" else 0)
-            try:
-                said, _ = await asyncio.wait_for(proc.communicate(), 300)
-            except asyncio.TimeoutError:
-                await asyncio.to_thread(kill_tree, proc.pid)
-                raise ServiceError("the local image engine took longer than 5 minutes") from None
-            if proc.returncode != 0 or not out.is_file():
-                raise ServiceError(f"the local image engine stopped: {said.decode('utf-8', 'replace').strip()[-200:]}")
-            return out.read_bytes()
-
-
-_LOCAL_LOCKS: dict = {}
-
-
-def _local_turn() -> asyncio.Lock:
-    return _LOCAL_LOCKS.setdefault(id(asyncio.get_running_loop()), asyncio.Lock())
+    """The chosen model of this computer (image_models.py); save() scales to the size asked for."""
+    from ..image_models import ModelError, draw
+    try:
+        return (await draw(prompt, w, h, seed))[0]
+    except ModelError as e:
+        raise ServiceError(str(e)) from None
 
 
 ADAPTERS = {"hf_flux": _space, "local_sd": _local, "gemini": _gemini, "cloudflare": _cloudflare, "together": _together, "openai": _openai,

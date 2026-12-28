@@ -1,7 +1,7 @@
 import { Paged } from "./Pager";
 import { thumbProps } from "../lib/thumb";
-import { useState } from "react";
-import { Clapperboard, Download, Film, Loader2, Mic2, Music2, RefreshCw, SlidersHorizontal, SquareArrowOutUpRight } from "lucide-react";
+import { useRef, useState } from "react";
+import { ChevronDown, Clapperboard, Download, Film, ListMusic, Loader2, Mic2, Music2, Pause, Play, RefreshCw, SlidersHorizontal, SquareArrowOutUpRight } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
 import { fileType, formatPercent, isAudio, isImage, isVideo, isWebPage } from "../lib/fileTypes";
@@ -67,7 +67,7 @@ function RemakeVoice({ path, tts, onDone }) {
 
 // A generated audio or video file: a card with a real player (like the document cards), open/download, and for
 // speech made by text_to_speech the voice picker.
-function MediaCard({ path, tts }) {
+function MediaCard({ path, tts, fill }) {
   const t = useT();
   const [v, setV] = useState(0);
   const [pick, setPick] = useState(false);
@@ -76,7 +76,7 @@ function MediaCard({ path, tts }) {
   const ft = fileType(path);
   const Icon = video ? Film : Music2;
   return (
-    <div className="w-full max-w-lg rounded-2xl border border-line bg-elev p-2.5 shadow-[0_1px_4px_rgb(0_0_0/0.04)]">
+    <div className={`w-full min-w-0 rounded-2xl border border-line bg-elev p-2.5 shadow-[0_1px_4px_rgb(0_0_0/0.04)] ${fill ? "" : "max-w-lg"}`}>
       <div className="flex items-center gap-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white shadow-sm" style={{ background: ft.color || "#7c3aed" }}><Icon size={20} /></span>
         <span className="min-w-0 flex-1">
@@ -100,18 +100,79 @@ function MediaCard({ path, tts }) {
   );
 }
 
+const clock = (s) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "0:00");
+
+// One line of the sound list: play, name, a bar to seek in, the length. Its name opens the full player (waveform, speed, loop).
+function SoundRow({ path, tts, alone }) {
+  const t = useT();
+  const el = useRef(null);
+  const [v, setV] = useState(0);
+  const [on, setOn] = useState(false);
+  const [time, setTime] = useState(0);
+  const [dur, setDur] = useState(0);
+  const [pick, setPick] = useState(false);
+  const [voice, setVoice] = useState(tts?.voice_name || tts?.voice || "");
+  const icon = "grid h-8 w-8 shrink-0 place-items-center rounded-lg text-subtle hover:bg-hover hover:text-fg";
+  return (
+    <li className="px-2.5 py-1.5">
+      <audio ref={el} src={rawUrl(path, v)} preload="metadata" onPlay={() => { alone(el.current); setOn(true); }} onPause={() => setOn(false)}
+        onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)} onLoadedMetadata={(e) => { setDur(e.currentTarget.duration); setTime(0); }} />
+      <div className="flex items-center gap-2.5">
+        <button type="button" onClick={() => (el.current.paused ? el.current.play() : el.current.pause())} aria-label={`${t(on ? "media_pause" : "media_play")}: ${nameOf(path)}`}
+          className={`grid h-9 w-9 shrink-0 place-items-center rounded-full transition ${on ? "bg-accent text-accent-fg" : "bg-hover text-fg hover:bg-active"}`}>
+          {on ? <Pause size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" className="ms-0.5" />}</button>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline gap-2">
+            <button type="button" onClick={() => { el.current.pause(); useStore.getState().playMedia(path); }} title={path} className="min-w-0 truncate text-start text-[13px] font-medium hover:underline">{nameOf(path)}</button>
+            {voice && <span className="min-w-0 truncate text-[11.5px] text-subtle">{voice}</span>}
+            <span className="ms-auto shrink-0 text-[11.5px] tabular-nums text-subtle">{on || time ? `${clock(time)} / ` : ""}{clock(dur && Math.max(1, dur))}</span>
+          </div>
+          <input type="range" dir="ltr" min={0} max={dur || 1} step={0.01} value={time} aria-label={nameOf(path)} className="slider mt-1 block w-full"
+            onChange={(e) => { el.current.currentTime = +e.target.value; setTime(+e.target.value); }} />
+        </div>
+        {tts && <button type="button" onClick={() => setPick(!pick)} aria-expanded={pick} title={t("voice_change")} aria-label={t("voice_change")} className={pick ? `${icon} !bg-accent !text-accent-fg` : icon}><Mic2 size={14} /></button>}
+        <a href={rawUrl(path) + "&download=true"} download={nameOf(path)} title={t("download")} aria-label={`${t("download")}: ${nameOf(path)}`} className={icon}><Download size={14} /></a>
+        <span className="hidden sm:block"><RevealButton path={path} /></span>
+      </div>
+      {pick && tts && <RemakeVoice path={path} tts={tts} onDone={(x) => { setV((n) => n + 1); setVoice(x.voice_name || x.voice); }} />}
+    </li>
+  );
+}
+
+// Several sounds of one task: one list instead of a tall player for each; starting one stops the one before.
+const SHOWN = 4;
+function SoundList({ paths, ttsOf }) {
+  const t = useT();
+  const [all, setAll] = useState(false);
+  const last = useRef(null);
+  const alone = (a) => { if (last.current && last.current !== a) last.current.pause(); last.current = a; };
+  const cut = paths.length > SHOWN + 1; // one more line is no longer than the button that would hide it
+  return (
+    <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-line bg-elev shadow-[0_1px_4px_rgb(0_0_0/0.04)]">
+      <div className="flex items-center gap-2 border-b border-line px-3 py-2 text-[12.5px] font-semibold"><ListMusic size={15} className="text-accent" />{t("media_sounds", { n: paths.length })}</div>
+      <ul className="divide-y divide-line">{(cut && !all ? paths.slice(0, SHOWN) : paths).map((p) => <SoundRow key={p} path={p} tts={ttsOf(p)} alone={alone} />)}</ul>
+      {cut && <button type="button" onClick={() => setAll(!all)} aria-expanded={all} className="flex w-full items-center justify-center gap-1.5 border-t border-line py-2 text-[12.5px] font-medium text-muted hover:bg-hover hover:text-fg">
+        {all ? t("show_less") : t("media_sounds_more", { n: paths.length - SHOWN })}<ChevronDown size={14} className={all ? "rotate-180" : ""} /></button>}
+    </div>
+  );
+}
+
 // What a task produced: image thumbnails (open the viewer), web pages (open the browser) and audio/video players.
 export default function OutputGallery({ paths, steps }) {
   const t = useT();
   const images = (paths || []).filter(isImage);
   const pages = (paths || []).filter(isWebPage);
-  const media = (paths || []).filter((p) => isAudio(p) || isVideo(p));
-  if (!images.length && !pages.length && !media.length) return null;
+  const videos = (paths || []).filter(isVideo);
+  const sounds = (paths || []).filter((p) => isAudio(p) && !isVideo(p));
+  if (!images.length && !pages.length && !videos.length && !sounds.length) return null;
   const st = useStore.getState();
   const ttsOf = (p) => (steps || []).find((s) => s.data?.tts && s.data?.path === p)?.data.tts;
   return (
     <div className="mt-3 space-y-2">
-      {media.length > 0 && <div className="flex flex-col gap-2">{media.map((p) => <MediaCard key={p} path={p} tts={ttsOf(p)} />)}</div>}
+      {videos.length === 1 && <MediaCard path={videos[0]} tts={ttsOf(videos[0])} />}
+      {videos.length > 1 && <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(min(100%,19rem),1fr))]"><Paged items={videos} size={6}>{(p) => <MediaCard key={p} path={p} tts={ttsOf(p)} fill />}</Paged></div>}
+      {sounds.length === 1 && <MediaCard path={sounds[0]} tts={ttsOf(sounds[0])} />}
+      {sounds.length > 1 && <SoundList paths={sounds} ttsOf={ttsOf} />}
       {images.length > 0 && (
         <div className="flex flex-wrap gap-2">
           <Paged items={images} size={24}>{(p, i) => (

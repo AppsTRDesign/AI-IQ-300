@@ -59,7 +59,8 @@ class Picker:
         if on:
             self.chosen.add(iid)
             for need in item.needs:
-                self.set(need, True)
+                if need not in self.chosen:  # parts that need each other (the Android SDK, JDK, Gradle)
+                    self.set(need, True)
         else:
             self.chosen.discard(iid)
             for other in self.items.values():

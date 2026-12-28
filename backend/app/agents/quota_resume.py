@@ -80,14 +80,16 @@ def _save(data: dict) -> None:
         log.exception("quota resume save")
 
 
-def schedule(session_id: str, when: float, opts: dict, todos: list | None, lang: str, model: str) -> None:
+def schedule(session_id: str, when: float, opts: dict, todos: list | None, lang: str, model: str,
+             note: str = "ai_quota_resumed", **more) -> None:
     """Keeps the plan and starts its timer (one per chat: a newer limit replaces an older plan)."""
     from .auto_resume import KEEP  # a team stays a team
     keep = {k: v for k, v in (opts or {}).items()
             if k in KEEP and v}
     data = _load()
     data[session_id] = {"at": when, "opts": keep, "todos": todos or [], "lang": lang, "model": model,
-                        "made": time.time()}
+                        "made": time.time(), "note": note}
+    data[session_id]["opts"].update(more)
     _save(data)
     _arm(session_id, data[session_id])
 
@@ -118,14 +120,14 @@ async def _wait_and_go(session_id: str, plan: dict) -> None:
         from .checks import ui_text
         from .orchestrator import RUNS, start_run
         while any(r.session["id"] == session_id for r in RUNS.values()):  # the user's own task first
-            await asyncio.sleep(20)
+            await asyncio.sleep(1 if plan.get("note") == "ai_backup_goes_on" else 20)
         if pending(session_id) is None:  # cancelled meanwhile
             return
         rows = db.query("SELECT * FROM sessions WHERE id=?", (session_id,))
         cancel_file_only(session_id)
         if not rows:
             return
-        text = ui_text(plan.get("lang") or "en", "ai_quota_resumed", model=plan.get("model") or "")
+        text = ui_text(plan.get("lang") or "en", plan.get("note") or "ai_quota_resumed", model=plan.get("model") or "")
         opts = {**plan.get("opts", {}), "attachments": [], "images": None, "app_event": True,
                 "carry_todos": plan.get("todos") or []}
         start_run(dict(rows[0]), text, opts)

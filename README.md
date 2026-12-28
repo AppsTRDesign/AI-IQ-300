@@ -18,9 +18,9 @@
 
 <p align="center"><sub>Free and open source (MIT) · no telemetry · 8 languages</sub></p>
 
-<p align="center"><img src="screenshots/media/demo-en.gif" alt="AI IQ 300 in 28 seconds: one sentence becomes a tested shop page, a virtual office shares the work, automations run by themselves, documents and videos are made, and you choose the models" width="100%"></p>
+<p align="center"><img src="screenshots/media/film-en.gif" alt="AI IQ 300 at work: one sentence, the virtual office shares the job, a diving school's site is built, Codex writes an Android app and tests it on a phone, pictures are drawn and a film is cut in the video studio" width="100%"></p>
 
-<p align="center"><sub>The office is recorded in the app; the other scenes are drawn with sample content.</sub></p>
+<p align="center"><sub>Real recordings of the app, sped up.</sub></p>
 
 <p align="center">
   <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest"><img src="https://img.shields.io/github/v/release/AppsTRDesign/AI-IQ-300?logo=github&label=release&color=2563eb" alt="latest release"></a>
@@ -50,6 +50,33 @@ It is also an MCP server. Codex, Claude Desktop, Cursor and your other AI progra
 - *Look through this project, find the bug that breaks the login and fix it.*
 - *Research three laptops under $1,000 and give me a comparison as a Word file.*
 
+## 🧩 Works with the programs you use
+
+<p align="center">
+  <img src="screenshots/logos/claude-code-en.svg" alt="Claude Code" width="49%">
+  <img src="screenshots/logos/codex-en.svg" alt="Codex" width="49%">
+  <img src="screenshots/logos/antigravity-en.svg" alt="Antigravity" width="49%">
+  <img src="screenshots/logos/chatgpt-en.svg" alt="ChatGPT" width="49%">
+  <img src="screenshots/logos/claude-en.svg" alt="Claude Desktop" width="49%">
+  <img src="screenshots/logos/cursor-en.svg" alt="Cursor" width="49%">
+  <img src="screenshots/logos/vscode-en.svg" alt="VS Code" width="49%">
+  <img src="screenshots/logos/gemini-cli-en.svg" alt="Gemini CLI" width="49%">
+</p>
+
+<p align="center"><b>Local models</b><br><img src="screenshots/logos/local.svg" alt="Local models" width="100%"></p>
+
+<p align="center"><b>29 cloud providers</b><br><img src="screenshots/logos/cloud.svg" alt="29 cloud providers" width="100%"></p>
+
+<p align="center"><b>Code, servers and the web</b><br><img src="screenshots/logos/code.svg" alt="Code, servers and the web" width="100%"></p>
+
+<p align="center"><b>Android and iPhone apps: what Android Studio or Xcode already installed is found by itself</b><br><img src="screenshots/logos/mobile.svg" alt="Android and iPhone apps: what Android Studio or Xcode already installed is found by itself" width="100%"></p>
+
+<p align="center"><b>Video, voice, pictures and documents</b><br><img src="screenshots/logos/media.svg" alt="Video, voice, pictures and documents" width="100%"></p>
+
+<p align="center"><b>Connectors: these and 50 more, one sign-in each</b><br><img src="screenshots/logos/connect.svg" alt="Connectors: these and 50 more, one sign-in each" width="100%"></p>
+
+<p align="center"><sub>iPhone builds need a Mac with Xcode. Names and logos belong to their owners; they show what the app works with, not a partnership.</sub></p>
+
 ## 🏆 Why AI IQ 300
 
 | | |
@@ -60,7 +87,7 @@ It is also an MCP server. Codex, Claude Desktop, Cursor and your other AI progra
 | 🏢 **An office you can walk into** | Put your team together and give it a job; see who does what in 3D, write to somebody at work, plan a job for a day and an hour |
 | 👀 **It looks at what it made** | Every page is photographed on a computer, a tablet and a phone, every app screen on the emulator; faults are found with their file and line and repaired before the work ends |
 | 📡 **You see the work** | A live card in the chat shows each step, model, page and file while it happens, and finished files open right there |
-| 🔌 **One MCP server for every AI program** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI and Antigravity get 69 tools, the model pool and the coding agents with one click |
+| 🔌 **One MCP server for every AI program** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI and Antigravity get 70 tools, the model pool and the coding agents with one click |
 | 🧠 **Remembers why** | Each chat and project has its own memory of decisions, reasons and your corrections, shared by every model, team member and coding agent |
 | 🖥️ **Works where your code is** | Commands, files and servers on this computer, in WSL, over SSH, in a Codespace or on a remote Windows machine |
 | 🌐 **Your computer from anywhere** | Claude, Claude Duet, Codex or Cursor on another computer reach the same tools through one secret https address, at the access level you choose |
@@ -113,7 +140,7 @@ flowchart LR
   You -- "MCP · one address · one token" --> S["AI IQ 300"]
   U --> S
   D["Claude · Claude Duet<br/>programs on other computers"] -- "secret https address" --> S
-  S --> T["69 tools<br/>files · commands · web · browser<br/>documents · media · memory"]
+  S --> T["70 tools<br/>files · commands · web · browser<br/>documents · media · memory"]
   S --> P["Cloud model pool<br/>parallel parts · review · quota"]
   S --> L["Local models<br/>Ollama · LM Studio · llama.cpp · Colibri"]
   S --> A["Coding agents<br/>Codex · Claude Code · Antigravity"]
@@ -121,7 +148,33 @@ flowchart LR
   S --> M["Your MCP connectors<br/>GitHub · Google · Notion · 70 more"]
 ```
 
-## 🆕 What's new in v1.7.7
+## 🆕 What's new in v1.7.8
+
+| | |
+|---|---|
+| 🧰 | **27 skills and 10 roles rewritten,** with 101 tools of their own: 22 ready sites, 6 admin panels, app screens, SEO, security and code checks; every model, team and coding agent gets them |
+| 🎬 | **19 video templates,** 54 sound effects, 26 voice effects; HyperFrames, Remotion and OpenMontage inside the video studio |
+| 🎞️ | **Video Studio with a chat beside the timeline:** choose the model and its effort there, and watch scenes, texts and music change while it works |
+| 👥 | **Several office teams:** save named teams from your people, pick one for each chat and each office job, delete people and teams |
+| 🔗 | **Social accounts in Connections:** sign in to Instagram, TikTok, YouTube, LinkedIn and X on their own pages; every model knows which are connected |
+| ⚡ | **Codex and Claude Code write live:** thinking, steps and answer appear as they come |
+| 🎨 | **Local image models:** search, install, choose and try them in Settings |
+| 📱 | **Android Studio and Xcode:** what they installed is found and used; iPhone simulator and builds on a Mac |
+| 🔑 | **Codex, Claude Code and Antigravity** as image and fallback models; their account and plan are shown |
+| 🧩 | **The setup finishes complete:** PHPStan and Seda TTS install on a first setup, SearXNG answers over an old container too |
+| ⏱️ | **Setup progress in step:** percentage, bytes and time left move together, and the time does not jump when the speed varies |
+| 📱 | **Android parts found one by one:** SDK, JDK, Gradle, Kotlin, cmdline-tools, emulator, AVD |
+| 🧹 | **Clean removal:** the Windows uninstaller leaves none of the app's files behind |
+| 🔌 | **Fetch, ElevenLabs and the other `uvx` MCP servers** also start when the app was opened from the setup program |
+| 🔷 | **The .NET SDK and the local image engine** with their name and text in the setup wizard; their updates in Settings > Modules |
+
+Every version: [CHANGELOG.md](CHANGELOG.md)
+
+<p align="center"><img src="screenshots/media/demo-en.gif" alt="AI IQ 300 in 28 seconds: one sentence becomes a tested shop page, a virtual office shares the work, automations run by themselves, documents and videos are made, and you choose the models" width="100%"></p>
+
+<p align="center"><sub>The office is recorded in the app; the other scenes are drawn with sample content.</sub></p>
+
+## 🏢 A virtual office and a team you can talk to while it works
 
 **A virtual office, a team you can talk to while it works, and documents with their own design.** In the last factory run with real models the team started after 57 seconds and the site was packed after 19 minutes.
 
@@ -138,8 +191,6 @@ flowchart LR
 | 🧠 | **Nothing forgotten:** a model sees every file it wrote whole until its window is full |
 | 🐞 | **Errors with their line** in PHP, Python, JavaScript, TypeScript, Java, Kotlin, C# and Dart; forms and pages are tried too |
 | 🖥️ | **Editor or browser beside the chat,** ready tools in the skills, HyperFrames, Remotion and OpenMontage for video |
-
-Every version: [CHANGELOG.md](CHANGELOG.md)
 
 ## 🔒 Privacy and security
 

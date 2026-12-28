@@ -130,9 +130,9 @@ export function flagChips(t, { teamMode, factoryMode, goalMode, planMode }, name
     out.push({ kind: "flag", id, label: t(id) });
   }
   if (teamMode) {
-    const members = teamMode.members || [];
+    const members = teamMode.names || teamMode.members || [];
     out.push({ kind: "flag", id: "team", label: members.length ? `${t("team_mode")} · ${members.length}` : t("team_mode"),
-      title: members.map(names).join(", ") });
+      title: (teamMode.names || members.map(names)).join(", ") });
   }
   if (goalMode) out.push({ kind: "flag", id: "goal", label: t("goal") });
   if (planMode) out.push({ kind: "flag", id: "plan", label: t("plan_mode") });

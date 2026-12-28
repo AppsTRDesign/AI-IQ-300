@@ -181,7 +181,7 @@ GROUP_TOOLS = {
     "mcp_setup": {"mcp_add", "mcp_search"},
     # "foto" opens this group, so the photo search must be offered with it (it was missing: the model then claimed
     # downloads that never happened)
-    "media": {"inspect_media", "speech_to_text", "text_to_speech", "generate_image", "edit_video", "stock_photo",
+    "media": {"inspect_media", "speech_to_text", "text_to_speech", "sound_effect", "generate_image", "edit_video", "stock_photo",
               "animate_image", "generate_video", "render_diagram"},
     "system": {"health_check", "app_settings", "system_info", "hardware_info", "software_info", "mobile_info"},
     "mobile": {"mobile_env"},

@@ -640,6 +640,8 @@ class BrowserAgent:
     async def _reap(self):
         while self.context is not None:
             await asyncio.sleep(30)
+            from .. import social
+            await social.refresh()
             if time.monotonic() - self.last > (300 if self.headless else IDLE) and not self.lock.locked():
                 await self.close()
                 return
@@ -648,6 +650,9 @@ class BrowserAgent:
 
     async def close(self):
         ctx, pw = self.context, self.pw
+        if ctx:
+            from .. import social
+            await social.refresh()  # signed in or out of a social account meanwhile: known also while it is closed
         self._closed()
         self.pw = None
         # each on its own: a window that was already gone raised here, and its driver program stayed for good
@@ -662,6 +667,8 @@ class BrowserAgent:
         """Forget every sign-in: close the window and delete the profile folder."""
         await self.close()
         self._size_at = None
+        from .. import social
+        social.forget()
         await asyncio.sleep(0.3)
         if PROFILE_DIR.exists():
             await asyncio.to_thread(shutil.rmtree, PROFILE_DIR, True)

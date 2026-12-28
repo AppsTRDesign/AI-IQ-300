@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlarmClock, Hand, Loader2, Repeat, SendHorizontal, UserPlus, X } from "lucide-react";
+import { AlarmClock, BookmarkPlus, Hand, Loader2, Repeat, SendHorizontal, UserPlus, X } from "lucide-react";
 import { api } from "../../lib/api";
 import { useStore, useT } from "../../lib/store";
 import { castFor, dutiesOf, roleName, roleOf, workName } from "../../office/state";
@@ -36,8 +36,28 @@ export function WorkTiles({ value, onPick }) {
   );
 }
 
-// The kind of job and its team. value: {work, who, as}
-export function Crew({ value, onChange, able }) {
+// The user's named teams: one click puts its people into this chat or task; the team on screen can be kept under a name
+function SavedCrews({ value, onChange, keep }) {
+  const t = useT(), team = useStore((s) => s.office.team), crews = team?.crews || [], [name, setName] = useState(null);
+  const same = (c) => c.who.length === value.who.length && c.who.every((x) => value.who.includes(x) && (c.as?.[x] || "") === (value.as?.[x] || ""));
+  const save = async () => { try { await api.post("/api/office/crews", { name: name.trim(), who: value.who, as: value.as }); setName(null); } catch (e) { say(e); } };
+  const fresh = keep && value.who.length > 0 && !crews.some(same);
+  if (!crews.length && !fresh) return null;
+  return (
+    <section>
+      <h3 className="mb-1.5 text-[12.5px] font-semibold">{t("ofc_crews")}</h3>
+      <div className="flex flex-wrap gap-1.5">
+        {crews.map((c) => { const on = same(c); return <button key={c.id} type="button" aria-pressed={on} disabled={!c.who.length} onClick={() => onChange(on ? NOBODY : { work: "", who: c.who, as: c.as || {} })} className={`flex h-9 max-w-full items-center gap-2 rounded-full border ps-1.5 pe-3 text-[12.5px] font-medium transition disabled:opacity-50 ${on ? "border-accent bg-accent-soft/60" : "border-line hover:border-accent/60 hover:bg-hover/60"}`}>
+          <span className="flex shrink-0 -space-x-1.5 rtl:space-x-reverse">{c.who.slice(0, 4).map((id) => { const p = team.people.find((x) => x.id === id); return p && <Face key={id} look={p.look} size={24} ring />; })}</span><span className="truncate">{c.name}</span></button>; })}
+        {fresh && (name === null ? <button type="button" onClick={() => setName("")} className="flex h-9 items-center gap-1.5 rounded-full border border-dashed border-line px-3 text-[12.5px] text-muted hover:border-accent hover:text-accent"><BookmarkPlus size={14} />{t("ofc_crew_keep")}</button>
+          : <span className="flex items-center gap-1.5"><input autoFocus value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && name.trim()) { e.preventDefault(); save(); } }} placeholder={t("ofc_crew_name")} aria-label={t("ofc_crew_name")} className={`${inputCls} !h-9 !w-48`} /><Button disabled={!name.trim()} onClick={save}>{t("save")}</Button></span>)}
+      </div>
+    </section>
+  );
+}
+
+// The kind of job and its team. value: {work, who, as}. auto: the words for "nobody chosen"; keep: the team can be saved here
+export function Crew({ value, onChange, able, auto = "ofc_crew_auto", keep = true }) {
   const t = useT(), team = useStore((s) => s.office.team), cli = useStore((s) => s.cliAgents);
   const [add, setAdd] = useState(false), [missing, setMissing] = useState([]);
   const people = team?.people || [], rest = people.filter((p) => !value.who.includes(p.id));
@@ -50,10 +70,11 @@ export function Crew({ value, onChange, able }) {
   const drop = (id) => { const as = { ...value.as }; delete as[id]; onChange({ ...value, who: value.who.filter((x) => x !== id), as }); };
   return (
     <div className="space-y-4">
+      {keep && <SavedCrews value={value} onChange={onChange} keep />}
       <section><h3 className="mb-1.5 text-[12.5px] font-semibold">{t("ofc_work")}</h3><WorkTiles value={value.work} onPick={pick} /></section>
       <section>
         <h3 className="mb-0.5 text-[12.5px] font-semibold">{t("ofc_crew")}</h3>
-        <p className="mb-2 text-[11.5px] text-subtle">{t(value.who.length ? "ofc_crew_hint" : "ofc_crew_auto")}</p>
+        <p className="mb-2 text-[11.5px] text-subtle">{t(value.who.length ? "ofc_crew_hint" : auto)}</p>
         <div className="space-y-2">
           <div className="flex items-center gap-2.5 rounded-2xl bg-hover/60 px-3 py-2"><Face look={team?.lead?.look} size={36} /><span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-medium">{team?.lead?.name}</span><span className="block text-[11.5px] text-muted">{t("office_lead")}</span></span><span className="hidden max-w-[52%] text-end text-[11.5px] leading-snug text-subtle sm:block">{t("ofc_lead_does")}</span></div>
           {value.who.map((id) => { const p = people.find((x) => x.id === id); if (!p) return null; const rid = value.as[id] || p.role, r = roleOf(team, rid), a = able?.[id]; return (
@@ -68,7 +89,7 @@ export function Crew({ value, onChange, able }) {
               {a && !a.ok && <p className="mt-1 ps-[46px] text-[11.5px] text-warn">{t(`ofc_able_${a.why}`)}</p>}
             </div>); })}
           {missing.map((r) => <p key={r} className="rounded-xl bg-warn/10 px-3 py-2 text-[12px] text-warn">{t("ofc_missing_role", { role: roleName(roleOf(team, r), t) })}</p>)}
-          {rest.length > 0 && value.who.length < 6 && (
+          {rest.length > 0 && value.who.length < 8 && (
             <div className="relative">
               <button type="button" onClick={() => setAdd(!add)} className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-line py-2 text-[12.5px] text-muted hover:border-accent hover:text-accent"><UserPlus size={14} />{t("ofc_add_to_crew")}</button>
               {add && <Popover onClose={() => setAdd(false)} className="bottom-full start-0 mb-1 max-h-64 w-full overflow-y-auto">

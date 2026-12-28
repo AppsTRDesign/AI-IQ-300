@@ -277,6 +277,7 @@ async def _check_android() -> dict:
     """The Android SDK is not updated to a newer level: the user switches levels on / off (Settings > Modules). Each
     row: a level the app has a version set for (COMPAT) or one already installed - installed, on, verified, and its
     Gradle / JDK."""
+    from . import find_tools
     from .tools import mobile
     root = mobile.sdk_root()  # no SDK yet: the levels are still listed, switching one on installs it
     have = mobile.installed_levels(root)
@@ -290,7 +291,8 @@ async def _check_android() -> dict:
                      "agp": c.get("agp") or "", "gradle_ok": bool(g and mobile.cached_gradle(g))})
     lv = ", ".join(sorted(on, key=int)) or "-"
     return {"found": True, "installed": f"Android {lv}", "latest": f"Android {lv}", "outdated": False,
-            "managed": "levels", "levels": rows, "primary": mobile.primary_level(root), "source": "sdkmanager"}
+            "managed": "levels", "levels": rows, "primary": mobile.primary_level(root), "source": "sdkmanager",
+            "studio": next((find_tools.studio_info(p) for p in find_tools.studios()), None), "xcode": [p.stem for p in find_tools.xcodes()], "sdk": str(root) if root.is_dir() else ""}
 
 
 LEVEL_NOW: dict = {}  # the level being installed: {"api", "pct", "detail"} (the Modules page shows it on the row)
@@ -470,7 +472,9 @@ def _move_user_java(old: Path, new: Path) -> None:
 
 async def _check_gradle() -> dict:
     """Gradle follows the Android levels that are on: each needs the version its set names (36 -> 8.13, 37 -> 9.6.0).
-    A missing one is the update (automatic: a new app version may change a level's set)."""
+    A missing one is the update (automatic: a new app version may change a level's set), but only for the level new projects
+    use and the ones the user switched on: Android Studio's android-37 alone fetched a Gradle nobody asked for (2026-12-28).
+    A project of another level gets its Gradle when it is built."""
     from .tools import mobile
     if not mobile.existing_sdks() and not mobile.gradle_bin():
         return {"found": False}
@@ -480,6 +484,8 @@ async def _check_gradle() -> dict:
     if not want:
         m = re.search(r"gradle-([\d.]+)", str(g or ""))
         return {"found": bool(g), "installed": m.group(1) if m else "", "latest": m.group(1) if m else "", "outdated": False}
+    on, first = mobile.level_switches(), mobile.primary_level()
+    want = {a: v for a, v in want.items() if a == first or on.get(a) or v in have}
     missing = sorted(set(want.values()) - have, key=_key)
     return {"found": True, "installed": ", ".join(sorted(have, key=_key)) or "-",
             "latest": ", ".join(sorted(set(want.values()), key=_key)), "outdated": bool(missing), "missing": missing,
@@ -594,6 +600,107 @@ async def _update_kotlinc(st: dict) -> tuple[bool, str]:
     return True, v
 
 
+async def _gh_asset(repo: str, tag: str, name: str) -> tuple[str, str]:
+    """(file name, SHA-256) of a release's file: GitHub publishes the digest beside each one. name: a pattern."""
+    rel = await _json(f"https://api.github.com/repos/{repo}/releases/tags/{tag}")
+    for a in rel.get("assets") or []:
+        if re.fullmatch(name, a.get("name") or "") and str(a.get("digest") or "").startswith("sha256:"):
+            return a["name"], a["digest"][7:]
+    return "", ""
+
+
+async def _check_phpstan() -> dict:
+    phar, php = DATA_DIR / "bin" / "phpstan.phar", shutil.which("php")
+    if not phar.is_file() or not php:
+        return {"found": False}
+    code, out = await _run([php, str(phar), "--version"], 60)
+    m = re.search(r"\d+\.\d+\.\d+", out)
+    ver, latest = m.group(0) if m else "", ""
+    try:
+        latest = await _gh_latest("phpstan/phpstan")
+    except Exception:  # noqa: BLE001
+        pass
+    if latest.split(".")[0] != ver.split(".")[0]:
+        latest = ""  # a new major version changes what it reports: it comes with the app
+    return {"found": True, "installed": ver, "latest": latest, "source": "GitHub"}
+
+
+async def _update_phpstan(st: dict) -> tuple[bool, str]:
+    from . import toolchain
+    v = st.get("latest") or ""
+    _name, want = await _gh_asset("phpstan/phpstan", v, r"phpstan\.phar")
+    if not want:
+        return False, "no checksum published"
+    said = await toolchain._phpstan((v, want))
+    return said == "phpstan.phar", v if said == "phpstan.phar" else said
+
+
+DOTNET_LIST = "https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json"
+
+
+async def _check_dotnet() -> dict:
+    from . import toolchain
+    exe = toolchain.dotnet_exe()
+    if not exe:
+        return {"found": False}
+    sdks = [p.parents[2].name for p in (Path(os.path.realpath(exe)).parent / "sdk").glob("*/Roslyn/bincore/csc.dll")]
+    ver = max(sdks, key=_key, default="")
+    if Path(exe).parent != toolchain.DOTNET_HOME:  # the user's own SDK: Visual Studio or Windows keeps it up to date
+        return {"found": True, "installed": ver, "latest": "", "managed": "system", "source": "Microsoft"}
+    latest = ""
+    try:
+        latest = str((await _json(DOTNET_LIST)).get("latest-sdk") or "")
+    except Exception:  # noqa: BLE001
+        pass
+    return {"found": True, "installed": ver, "latest": latest, "source": "Microsoft"}
+
+
+async def _update_dotnet(st: dict) -> tuple[bool, str]:
+    """The newest SDK of the same LTS line, with the SHA-512 of Microsoft's release list."""
+    from . import toolchain
+    v, rid = st.get("latest") or "", toolchain._rid()
+    for rel in (await _json(DOTNET_LIST)).get("releases") or []:
+        for sdk in rel.get("sdks") or [rel.get("sdk") or {}]:
+            if sdk.get("version") != v:
+                continue
+            ext = ".zip" if rid.startswith("win") else ".tar.gz"
+            want = next((f["hash"] for f in sdk.get("files") or [] if f.get("rid") == rid and f.get("name") == f"dotnet-sdk-{rid}{ext}"), "")
+            if want:
+                said = await toolchain._dotnet((v, {rid: want.lower()}))
+                return said == "dotnet", v if said == "dotnet" else said
+    return False, "no checksum published"
+
+
+SD_ASSET = {"win-x64": r"sd-.*-bin-win-cpu-x64\.zip", "linux-x64": r"sd-.*-bin-Linux-Ubuntu-[\d.]+-x86_64\.zip",
+            "osx-arm64": r"sd-.*-bin-Darwin-macOS-[\d.]+-arm64\.zip"}
+
+
+async def _check_sdcpp() -> dict:
+    from . import toolchain
+    if not toolchain.sd_program():
+        return {"found": False}
+    try:
+        tag = json.loads((toolchain.SD_HOME / "install.json").read_text(encoding="utf-8")).get("tag") or ""
+    except (OSError, ValueError):
+        tag = toolchain.SDCPP[0]
+    latest = ""
+    try:
+        latest = await _gh_latest("leejet/stable-diffusion.cpp")
+    except Exception:  # noqa: BLE001
+        pass
+    return {"found": True, "installed": tag, "latest": latest, "source": "GitHub"}
+
+
+async def _update_sdcpp(st: dict) -> tuple[bool, str]:
+    from . import toolchain
+    tag, rid = st.get("latest") or "", toolchain._rid()
+    name, want = await _gh_asset("leejet/stable-diffusion.cpp", tag, SD_ASSET.get(rid, "-"))
+    if not want:
+        return False, f"no build for {rid}"
+    said = await toolchain._sdcpp((tag, {rid: (name, want)}))
+    return said == "sdcpp", tag if said == "sdcpp" else said
+
+
 async def _check_llamacpp() -> dict:
     f = DATA_DIR / "bin" / "llama.cpp" / "install.json"
     try:
@@ -706,13 +813,17 @@ def _pieces() -> dict[str, tuple]:
         "agent.claude": ("agent.claude", "Claude Code", lambda: _check_agent("claude"), lambda s: _update_agent("claude", s), True, False),
         "agent.agy": ("agent.agy", "Antigravity CLI", lambda: _check_agent("agy"), lambda s: _update_agent("agy", s), True, False),
         "android": ("mobile.sdk", "Android SDK", _check_android, _no_update, False, False),
-        "jdk": ("java.env", "JDK", _check_jdk, _update_jdk, True, False),
-        "gradle": ("mobile.sdk", "Gradle", _check_gradle, _update_gradle, True, False),
-        "kotlinc": ("mobile.sdk", "Kotlin", _check_kotlinc, _update_kotlinc, True, False),
+        "jdk": ("mobile.jdk", "JDK", _check_jdk, _update_jdk, True, False),
+        "gradle": ("mobile.gradle", "Gradle", _check_gradle, _update_gradle, True, False),
+        "kotlinc": ("mobile.kotlin", "Kotlin", _check_kotlinc, _update_kotlinc, True, False),
         "flutter": ("mobile.flutter", "Flutter SDK", _check_flutter, _update_flutter, True, False),
         "maestro": ("mobile.maestro", "Maestro", _check_maestro, _update_maestro, True, False),
         "llamacpp": ("llamacpp", "llama.cpp", _check_llamacpp, _update_llamacpp, True, False),
         "colibri": ("colibri", "Colibri", _check_colibri, _update_colibri, True, False),
+        "phpstan": ("php", "PHPStan", _check_phpstan, _update_phpstan, True, False),
+        "dotnet": ("dotnet", ".NET SDK", _check_dotnet, _update_dotnet, True, False),
+        # a new build comes out almost every day: by hand unless switched on
+        "sdcpp": ("imagegen", "stable-diffusion.cpp", _check_sdcpp, _update_sdcpp, False, False),
         "wsl": ("wsl", "WSL", _check_wsl, _update_wsl, False, True),
     }
     from . import skillpacks

@@ -1,5 +1,8 @@
 ---
 name: host-commands
+area: system
+short: right commands for this Windows, Linux or macOS
+with: packages=a program is missing
 title: Version-aware host commands
 title_tr: Sürüme uygun sistem komutları
 title_en: Version-aware host commands
@@ -28,8 +31,8 @@ be precise, fast and verifiable.
   build) comes from `software_info` or the program's own `--version`, when the task needs it.
 - Keep the OS release apart from the shell version. Windows 10 22H2 can run Windows PowerShell 5.1, PowerShell 7,
   cmd and Git Bash, and each has its own syntax.
-- If something important is missing from the list (e.g. the Python a project needs, a database, Docker), check it once:
-  `argv=["where","x"]` on Windows or `argv=["which","x"]` elsewhere, and `x --version`.
+- What a task needs and the list does not show: `host-commands/probe docker psql python` once: path, version, several copies of one program, what a free port is held by.
+- The computer is slow, full or hot: `host-commands/health` (load, memory, disks, what uses them; `big <folder>` finds what fills a disk). Deleting is the user's decision.
 
 ## 2. Pick the right way to run
 | Need | Use |

@@ -46,10 +46,11 @@ function PlanBars({ t, plan, now, onSync }) {
         {busy ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />}{t("quota_sync")}</button>}
     </div>
   );
-  if (!rows.length) return <div className="space-y-1.5 rounded-xl border border-line px-3 py-2.5 text-[12px] text-muted">{head}{t("quota_plan_none")}</div>;
+  const failed = plan.failed && <div className="flex items-start gap-1.5 text-[11.5px] text-warn"><AlertTriangle size={13} className="mt-px shrink-0" /><span>{t("quota_plan_failed")}</span></div>;
+  if (!rows.length) return <div className="space-y-1.5 rounded-xl border border-line px-3 py-2.5 text-[12px] text-muted">{head}{failed}{t("quota_plan_none")}</div>;
   return (
     <div className="space-y-3 rounded-xl border border-line px-3.5 py-3">
-      {head}
+      {head}{failed}
       {rows.map(([n, used, reset]) => {
         const pct = Math.max(0, Math.min(100, Number(used)));
         const color = pct >= 90 ? "bg-danger" : pct >= 75 ? "bg-warn" : "bg-accent";
@@ -99,6 +100,9 @@ function QuotaBrief({ name, p, limits }) {
   );
 }
 
+// Who is signed in, as the program says: "name@mail · Plus"
+const who = (x) => [x?.account, x?.tier && x.tier[0].toUpperCase() + x.tier.slice(1)].filter(Boolean).map((v) => ` · ${v}`).join("");
+
 function QuotaRow({ pid, p, own, applied, now, onLimit, onClear, onSync }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -118,7 +122,7 @@ function QuotaRow({ pid, p, own, applied, now, onLimit, onClear, onSync }) {
           <span className="min-w-0">
             <span className="flex min-w-0 items-center gap-2">{p.local ? <Cpu size={15} className="shrink-0 text-subtle" /> : p.subscription ? <Terminal size={15} className="shrink-0 text-subtle" /> : <Cloud size={15} className="shrink-0 text-subtle" />}
               <span className="truncate text-[13px] font-medium">{p.name}</span></span>
-            <span className="mt-0.5 block ps-[23px] text-[12px] text-muted">{t(p.local ? "local" : p.subscription ? "subscription" : "cloud")}{nLimits > 0 && ` · ${t("quota_limits_set", { n: nLimits })}`}</span>
+            <span className="mt-0.5 block ps-[23px] text-[12px] text-muted">{t(p.local ? "local" : p.subscription ? "subscription" : "cloud")}{who(p.plan)}{nLimits > 0 && ` · ${t("quota_limits_set", { n: nLimits })}`}</span>
           </span>
           <span className="grid grid-cols-2 gap-4 ps-[23px] @xl:contents"><QuotaBrief name="5h" p={p} limits={own} /><QuotaBrief name="week" p={p} limits={own} /></span>
         </span>
@@ -506,7 +510,7 @@ function AgentLogin({ agent, d, apiKey, onChange }) {
       )}
       {!waiting && d.signed_in === true && (
         <div className="flex flex-wrap items-center gap-2 text-[11px] text-subtle">
-          <span className="min-w-0 flex-1 truncate">{d.login}</span>
+          <span className="min-w-0 flex-1 truncate" title={d.login}>{who(d).slice(3) || d.login}</span>
           <button onClick={start} disabled={busy} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-hover hover:text-fg"><LogIn size={12} />{t("ext_relogin")}</button>
           {<button onClick={logout} disabled={busy} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-hover hover:text-danger"><LogOut size={12} />{t("ext_logout")}</button>}
         </div>

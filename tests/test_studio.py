@@ -20,11 +20,12 @@ PROJECT = {"scenes": [{"src": "a.mp4", "dur": 5}, {"src": "b.jpg", "dur": 4}],
                      {"type": "text", "text": "Hello", "start": 0, "dur": 3, "color": "white"}]}
 
 
-def test_numbered_view_shows_patch_numbers_and_types():
-    v = video_edit.numbered_view(PROJECT)
-    assert [s["#"] for s in v["scenes"]] == [1, 2]
-    assert [(c["#"], c["type"]) for c in v["clips"]] == [(1, "image"), (2, "text")]
-    assert "#" not in PROJECT["clips"][0]  # the real project is untouched
+def test_saving_without_rendering_writes_the_project_and_names_missing_files(tmp_path):
+    with pytest.raises(video_edit.TimelineError, match="a.jpg"):
+        video_edit.save_only({"scenes": [{"src": "a.jpg"}]}, tmp_path, tmp_path / "videos/x.mp4")
+    (tmp_path / "a.jpg").write_bytes(b"x")
+    r = video_edit.save_only({"scenes": [{"src": "a.jpg", "dur": 2}], "music": "calm"}, tmp_path, tmp_path / "videos/x.mp4")
+    assert r["scenes"] == 1 and r["project"].is_file()
 
 
 def test_text_style_sent_to_an_image_layer_is_refused_with_the_right_number():

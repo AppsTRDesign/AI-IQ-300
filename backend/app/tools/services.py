@@ -5,7 +5,7 @@ keyed (or free), switched on in Settings, not blocked and inside its local windo
 429 or 402, or a 403 that names a limit) blocks that service until its reset: the Retry-After or reset header when the
 API sends one, otherwise the end of its local window or the next day. The next service is then tried. When none is
 left, the system's own free service runs (Pollinations for pictures; Openverse and Wikimedia Commons for photos). The
-system's own service is never blocked.
+system's own service is never blocked, only switched off by the user: then it is not asked either.
 
 Usage is counted per service (today, this month, the current window); the quota headers are read when present. The
 counters live in data/service_usage.json. API keys are never written there (they stay in secrets.json).
@@ -52,7 +52,7 @@ CATALOG: dict[str, dict] = {
     "hf_flux": {"kind": "image", "name": "FLUX.1 (Hugging Face, free)", "free": True, "space": "black-forest-labs/FLUX.1-schnell"},
     # The free local engine (Settings > Modules > Local image engine): no key, no internet, one picture at a time on the
     # CPU (toolchain._sdcpp). After the web services, which draw better and faster, before the last resort.
-    "local_sd": {"kind": "image", "name": "SD-Turbo (this computer, free)", "free": True, "local": True},
+    "local_sd": {"kind": "image", "name": "Local image model (this computer, free)", "free": True, "local": True},
     "pollinations": {"kind": "image", "name": "Pollinations (FLUX)", "secret": "pollinations_token", "system": True},
     "openverse": {"kind": "stock", "name": "Openverse", "system": True},
     "commons": {"kind": "stock", "name": "Wikimedia Commons", "system": True},
@@ -149,8 +149,8 @@ def _missing_id(sid: str) -> bool:
     """Cloudflare is addressed by an account id besides its key: without one every call fails. The local engine is
     there only when its module is installed."""
     if sid == "local_sd":
-        from ..toolchain import sd_program
-        return sd_program() is None
+        from ..image_models import ready
+        return not ready()
     if sid != "cloudflare":
         return False
     s = load_settings()
@@ -169,7 +169,10 @@ def key_changed(secret: str) -> None:
 
 def ordered(kind: str) -> list[str]:
     """The user-facing services of a kind, in priority order (system services excluded)."""
-    return [sid for sid, s in CATALOG.items() if s["kind"] == kind and not s.get("system")]
+    out = [sid for sid, s in CATALOG.items() if s["kind"] == kind and not s.get("system")]
+    if kind == "image" and (load_settings().get("media") or {}).get("local_first"):  # the user's wish: this computer first
+        out.sort(key=lambda sid: sid != "local_sd")
+    return out
 
 
 def usable(kind: str) -> list[str]:
@@ -279,6 +282,8 @@ async def run(kind: str, make: Callable[[str], Awaitable[T]], system: Callable[[
             return await call(sid, lambda sid=sid: make(sid)), sid
         except (QuotaError, ServiceError) as e:
             tried.append(f"{CATALOG[sid]['name']}: {str(e)[:140]}")
+    if system_id in _disabled(kind):  # off means off, also as the last resort (user, 2026-12-28)
+        raise RuntimeError("; ".join(tried) or f"no {kind} service is switched on and ready (Settings > Web and media)")
     try:
         return await system(), system_id
     except Exception as e:

@@ -21,7 +21,7 @@ const tr = {
   numbers: ["model sağlayıcısı", "MCP aracı", "hazır bağlayıcı", "dil"],
   what_title: "AI IQ 300 nedir?",
   what: "Sohbete ne istediğinizi yazarsınız. AI IQ 300 işi planlar, dosyaları yazar, komutları çalıştırır, sonucu gerçek bir tarayıcıda dener ve size bildirir. İşi tek model de yapabilir, birbirini denetleyen bir ekip de. Yerel bir modelle mesajlarınız bilgisayarınızdan hiç çıkmaz.",
-  news_title: "v{v} ile gelenler",
+  news_title: "Son yenilikler",
   news: [
     ["Sanal ofis", "Ekibinizi kurun ve işi verin. Kimin ne yaptığını 3B ofiste görün; müdüre ya da bir üyeye yazın, işini bırakmadan yanıtlasın."],
     ["İş sürerken yazın", "Mesajınız müdüre sıradaki adımında ulaşır, ekip kesilmez. Codex, Claude Code ve Antigravity müdürken de böyle."],
@@ -64,7 +64,7 @@ const en = {
   numbers: ["model providers", "MCP tools", "ready connectors", "languages"],
   what_title: "What is AI IQ 300?",
   what: "You write what you want in the chat. AI IQ 300 plans the work, writes the files, runs the commands, tries the result in a real browser and reports back. One model can do it, or a team whose members check each other. With a local model your messages never leave your computer.",
-  news_title: "New in v{v}",
+  news_title: "What's new",
   news: [
     ["The virtual office", "Put your team together and give it a job. See who does what in a 3D office; write to the manager or a member and get an answer while the work goes on."],
     ["Write while the work goes on", "Your message reaches the manager at its next step and the team is not cut off, also when Codex, Claude Code or Antigravity leads."],
@@ -107,7 +107,7 @@ const de = {
   numbers: ["Modellanbieter", "MCP-Werkzeuge", "fertige Konnektoren", "Sprachen"],
   what_title: "Was ist AI IQ 300?",
   what: "Sie schreiben im Chat, was Sie möchten. AI IQ 300 plant die Arbeit, schreibt die Dateien, führt die Befehle aus, probiert das Ergebnis in einem echten Browser und meldet sich zurück. Das schafft ein einzelnes Modell oder ein Team, das sich gegenseitig prüft. Mit einem lokalen Modell verlassen Ihre Nachrichten den Computer nie.",
-  news_title: "Neu in v{v}",
+  news_title: "Neuigkeiten",
   news: [
     ["Das virtuelle Büro", "Stellen Sie Ihr Team zusammen und geben Sie ihm eine Aufgabe. Im 3D-Büro sehen Sie, wer was tut; Leitung und Mitglieder antworten, während die Arbeit weitergeht."],
     ["Schreiben, während gearbeitet wird", "Ihre Nachricht erreicht die Leitung beim nächsten Schritt, das Team wird nicht unterbrochen, auch wenn Codex, Claude Code oder Antigravity leitet."],
@@ -150,7 +150,7 @@ const fr = {
   numbers: ["fournisseurs de modèles", "outils MCP", "connecteurs prêts", "langues"],
   what_title: "Qu'est-ce qu'AI IQ 300 ?",
   what: "Vous écrivez ce que vous voulez dans la discussion. AI IQ 300 planifie le travail, écrit les fichiers, exécute les commandes, essaie le résultat dans un vrai navigateur et vous rend compte. Un seul modèle peut s'en charger, ou une équipe dont les membres se contrôlent. Avec un modèle local, vos messages ne quittent jamais votre ordinateur.",
-  news_title: "Nouveautés de la v{v}",
+  news_title: "Nouveautés",
   news: [
     ["Le bureau virtuel", "Composez votre équipe et confiez-lui une tâche. Voyez qui fait quoi dans un bureau en 3D ; écrivez à la direction ou à un membre, la réponse arrive sans arrêter le travail."],
     ["Écrire pendant le travail", "Votre message parvient à la direction à l'étape suivante, sans interrompre l'équipe, même quand Codex, Claude Code ou Antigravity dirige."],
@@ -193,7 +193,7 @@ const pt = {
   numbers: ["provedores de modelos", "ferramentas MCP", "conectores prontos", "idiomas"],
   what_title: "O que é o AI IQ 300?",
   what: "Você escreve no chat o que deseja. O AI IQ 300 planeja o trabalho, escreve os arquivos, executa os comandos, testa o resultado em um navegador real e avisa você. Um único modelo pode fazer isso, ou uma equipe cujos membros conferem uns aos outros. Com um modelo local, suas mensagens nunca saem do computador.",
-  news_title: "Novidades da v{v}",
+  news_title: "Novidades",
   news: [
     ["O escritório virtual", "Monte sua equipe e dê uma tarefa a ela. Veja quem faz o quê em um escritório 3D; escreva ao gerente ou a um membro e receba a resposta sem parar o trabalho."],
     ["Escreva enquanto o trabalho segue", "Sua mensagem chega ao gerente no próximo passo, sem interromper a equipe, mesmo quando Codex, Claude Code ou Antigravity lidera."],
@@ -236,7 +236,7 @@ const ja = {
   numbers: ["モデルプロバイダー", "MCPツール", "すぐ使えるコネクタ", "言語"],
   what_title: "AI IQ 300とは",
   what: "してほしいことをチャットに書くだけです。AI IQ 300が作業を計画し、ファイルを書き、コマンドを実行し、本物のブラウザーで結果を試して報告します。一つのモデルでも、互いに確認し合うチームでも進められます。ローカルモデルなら、メッセージがパソコンの外に出ることはありません。",
-  news_title: "v{v} の新機能",
+  news_title: "新機能",
   news: [
     ["バーチャルオフィス", "チームを組んで仕事を渡しましょう。誰が何をしているかを3Dオフィスで見られ、マネージャーやメンバーに書けば、作業を止めずに答えます。"],
     ["作業中でも書ける", "メッセージはマネージャーの次のステップで届き、チームは中断されません。Codex、Claude Code、Antigravityがマネージャーのときも同じです。"],
@@ -279,7 +279,7 @@ const zh = {
   numbers: ["模型提供商", "MCP 工具", "现成连接器", "种语言"],
   what_title: "AI IQ 300 是什么？",
   what: "在聊天中写下您的需求。AI IQ 300 会规划工作、编写文件、运行命令、在真实浏览器中试用结果，然后向您汇报。可以由一个模型完成，也可以由互相检查的团队完成。使用本地模型时，您的消息不会离开电脑。",
-  news_title: "v{v} 新功能",
+  news_title: "最新功能",
   news: [
     ["虚拟办公室", "组建团队并交给它任务。在 3D 办公室里看到谁在做什么；写给经理或某位成员，对方不停下工作就能回答。"],
     ["工作进行中也能留言", "您的消息会在经理的下一步送达，团队不会被打断；由 Codex、Claude Code 或 Antigravity 担任经理时也一样。"],
@@ -322,7 +322,7 @@ const ar = {
   numbers: ["مزوّد نماذج", "أداة MCP", "موصّلًا جاهزًا", "لغات"],
   what_title: "ما هو AI IQ 300؟",
   what: "اكتب ما تريده في المحادثة. يخطط AI IQ 300 للعمل ويكتب الملفات وينفّذ الأوامر ويجرّب النتيجة في متصفح حقيقي ثم يخبرك. يمكن أن ينجز ذلك نموذج واحد أو فريق يراجع أعضاؤه بعضهم بعضًا. مع نموذج محلي لا تغادر رسائلك حاسوبك أبدًا.",
-  news_title: "الجديد في v{v}",
+  news_title: "الجديد",
   news: [
     ["المكتب الافتراضي", "كوّن فريقك وسلّمه مهمة. شاهد من يفعل ماذا في مكتب ثلاثي الأبعاد، واكتب إلى المدير أو إلى أي عضو ليجيبك دون أن يتوقف العمل."],
     ["اكتب أثناء سير العمل", "تصل رسالتك إلى المدير في خطوته التالية دون مقاطعة الفريق، حتى عندما يقود Codex أو Claude Code أو Antigravity."],

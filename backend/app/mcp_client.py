@@ -56,6 +56,22 @@ def _changed() -> None:
 INSTALLER = re.compile(r"\b(skills\s+add|npm\s+(i|install)\b|pip\s+install|auth\s+login|claude\s+mcp\s+add)\b", re.I)
 
 
+@functools.lru_cache(maxsize=1)
+def redirection_guard() -> bool:
+    """Windows' RedirectionGuard is on for this process (and all it starts): junctions a normal user made cannot be
+    followed ("os error 448"). Inherited from an Inno Setup installer the app was opened from (2026-12-28)."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    k, flags = ctypes.WinDLL("kernel32"), ctypes.c_uint32(0)
+    k.GetCurrentProcess.restype = ctypes.c_void_p
+    k.GetProcessMitigationPolicy.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_size_t]
+    try:  # 16 = ProcessRedirectionTrustPolicy; an older Windows does not know it and returns 0
+        return bool(k.GetProcessMitigationPolicy(k.GetCurrentProcess(), 16, ctypes.byref(flags), 4)) and bool(flags.value & 1)
+    except OSError:
+        return False
+
+
 def split_command(command: str, args: list) -> tuple[str, list[str]]:
     """'npx -y pkg dir' typed into the command field becomes ('npx', ['-y', 'pkg', 'dir']) - the whole line was looked
     up as one program name before ("FileNotFoundError"). npx gets -y, so it never waits for "Ok to proceed?"."""
@@ -225,6 +241,9 @@ class Server:
             # computer stopped ElevenLabs on every start ("failed to remove directory ... os error 32"), while a cache
             # of its own installed it at once (2026-12-27). Other programs' uv state no longer breaks a connector.
             env["UV_CACHE_DIR"] = str(DATA_DIR / "cache" / "uv")
+        if Path(exe).stem.lower() in ("uv", "uvx") and "UV_PYTHON" not in env and redirection_guard():
+            # uv's own Pythons are reached through a junction, which this process may not follow: the app's Python instead
+            env["UV_PYTHON"] = getattr(sys, "_base_executable", "") or sys.executable
         self.proc = await asyncio.create_subprocess_exec(
             exe, *args, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             env=env, cwd=self.cfg.get("cwd") or None, limit=16 * 1024 * 1024,

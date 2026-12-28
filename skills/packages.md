@@ -1,5 +1,8 @@
 ---
 name: packages
+area: code
+short: install, update and read up libraries and programs
+with: security=packages with known holes;localhost-project=the whole project has to run
 title: Install packages and projects
 title_tr: Paket ve proje kurulumu
 title_en: Install packages and projects
@@ -42,8 +45,10 @@ Check the tool list in the system prompt first: what is listed is already instal
   (`where`/`which`, or the winget folder under %LOCALAPPDATA%\Microsoft\WinGet\Packages) and verify with --version.
 
 ## Rules
-- `deps.py <folder>` (Ready tools) first and after installing: declared but not installed, outdated, known security holes
+- `packages/deps <folder>` first and after installing: declared but not installed, outdated, known security holes
   (npm audit, pip-audit, composer audit). Fix a hole with the smallest version step that closes it.
+- How a library is used in the version of today: `packages/find_docs <library> "<question>"` before writing from memory.
+- Before something is sold or given away: `packages/licences <folder>` (which licences ask for what).
 - Non-interactive flags always (`-y`, `--yes`, `-n`, `--no-input`, `--silent`). Long installs: timeout 600.
 - A failure: read the error, fix the cause (version, missing dependency, proxy) and retry once differently; never
   loop on the same command.

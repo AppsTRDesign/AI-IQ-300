@@ -17,7 +17,7 @@ Ayarlar > MCP > Başka programlar > İnternet adresi ekranı bağlantıyı dört
 - **Uzun işler:** Claude bir çağrıyı 240 saniyede keser. 200 saniyeyi geçen iş sürer, cevabı `task_result` ile alınır.
 - **Klasörler:** Her program MCP klasöründe kendi adıyla bir klasör, her konuşma onun içinde ayrı bir klasör kullanır (`backend/app/mcp_spaces.py`, araç `open_folder`). Claude hesabının bütün parçaları "Claude" adıyla görünür.
 - **Değişiklikleri fark etme:** Adres 10 dakikada bir Claude-User adıyla denetlenir. Claude'un bu sürümün yanıtlayamadığı bir isteği, ardından bir dakika içinde başarılı bir istek gelmezse ekranda ve bildirimle gösterilir.
-- **Duyurular:** Bağlantıdan anlaşılamayan haberler docs/duet-notice.json dosyasından günde bir kez okunur. Dosya GitHub'daki main dalında yayımlanınca çalışır. Bir duyuru şöyle yazılır: {"id": "2027-01", "until": "1.7.0", "text": {"tr": "…", "en": "…"}, "url": "https://…"}. until, duyuruya artık ihtiyaç duymayan ilk sürümdür.
+- **Duyurular:** Bağlantıdan anlaşılamayan haberler docs/aiiq-notice.json dosyasından günde bir kez okunur. Dosya GitHub'daki main dalında yayımlanınca çalışır. Bir duyuru şöyle yazılır: {"id": "2027-01", "until": "1.7.0", "text": {"tr": "…", "en": "…"}, "url": "https://…"}. until, duyuruya artık ihtiyaç duymayan ilk sürümdür.
 
 **Doğrulama:** 19 Aralık 2026, 19:58. Duet kalıcı bağlantıdan `system_info` aracını çağırdı ve işletim sistemini doğru yazdı.
 

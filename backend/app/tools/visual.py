@@ -321,6 +321,8 @@ async def describe_for(model: str | None, image: Path, request: str = "", budget
     from PIL import Image
     if router.is_local(order[0]):  # it reads a picture on this computer's processor
         budget += 240
+    elif router.is_program(order[0]):  # it starts first, then opens the picture with a tool of its own
+        budget += 120
     img, clear = on_paper(Image.open(image))
     if img.width > 1280:
         img = img.resize((1280, int(img.height * 1280 / img.width)))

@@ -1,5 +1,8 @@
 ---
 name: localhost-project
+area: code
+short: get any project running here: runtimes, database, ports
+with: site-test=try it in a browser;remote-server=put it onto a server
 title: Run and test any project on localhost
 title_tr: Her projeyi localhost'ta kur, başlat ve test et
 title_en: Run and test any project on localhost
@@ -78,7 +81,7 @@ smoke test, browser tests, automated tests, report.
   `require.php`, `.ruby-version`, `global.json`, `go.mod`, `rust-toolchain`).
 
 ## 3. Detect the stack (list_dir + read the manifest)
-`stack.py <folder>` (Ready tools) reads all of this in one call: stacks, lock file, scripts, versions asked for and
+`localhost-project/stack <folder>` reads all of this in one call: stacks, lock file, scripts, versions asked for and
 installed here, env files to copy, the database, install and start commands. The table is what it is based on.
 | Marker | Stack | Install | Start (dev) |
 |---|---|---|---|
@@ -127,8 +130,8 @@ path of the new binary (winget: `%LOCALAPPDATA%\Microsoft\WinGet\Packages\...`) 
   every project command with that python (a bare `pip` goes into the app's own environment, not the project's). Native build errors: install the build tools
   (Windows: `Microsoft.VisualStudio.2022.BuildTools` with C++; macOS: `xcode-select --install`; Linux:
   `build-essential`), or pick a prebuilt wheel / older pinned version.
-- Env: copy `.env.example` / `.env.sample` / `appsettings.Development.json` to the real file, fill only what
-  is needed locally (APP_URL, ports, DB). Generate app keys with the framework's command. Missing third-party keys
+- Env: `localhost-project/env_file <folder> --write` compares the settings the code reads with .env.example and .env, names what is missing and writes
+  a local .env with made-up test keys (`appsettings.Development.json` by hand). Generate app keys with the framework's command. Missing third-party keys
   (Stripe, mail, maps): use the framework's fake / log drivers (`MAIL_MAILER=log`) or leave the feature off and
   say so.
 - Database (prefer what needs no service):
@@ -142,16 +145,17 @@ path of the new binary (winget: `%LOCALAPPDATA%\Microsoft\WinGet\Packages\...`) 
     `winget install PostgreSQL.PostgreSQL.16` / `MariaDB.Server`, macOS `brew install postgresql@16 && brew
     services start postgresql@16`, Linux packages). A PHP / MySQL project can often switch to SQLite through PDO:
     say so as the lighter option.
+  - What stands in a database: `localhost-project/db look <file or address>` (tables, columns, counts, a question in SQL; reads only).
   - Then the project's migrations and seeds: `migrate`, `db:prepare`, `prisma migrate dev`,
     `dotnet ef database update`, `php artisan migrate --seed`, or import its `.sql`.
 - Build what dev mode does not: `npm run build` for SSR / production checks, `./mvnw package -DskipTests` when
   only the jar runs.
 
 ## 6. Start it
-- `start` the dev command, bound to 127.0.0.1 and a free port (`ports.py free 8000`; `ports.py who <port>` names what
-  holds a busy one; read the port the server prints). Then `ports.py wait http://127.0.0.1:<port>/` (or the health
+- `start` the dev command, bound to 127.0.0.1 and a free port (`localhost-project/ports free 8000`; `... ports who <port>` names what
+  holds a busy one; read the port the server prints). Then `localhost-project/ports wait http://127.0.0.1:<port>/` (or the health
   route) until it answers or a clear error;
-  read the server output for stack traces, PHP warnings, failed migrations, missing env.
+  `localhost-project/logs <folder>` groups the errors of its log files, newest first; read the server output for failed migrations, missing env.
 - Several processes (API + web + worker + queue): start each with its own `start`, in dependency order.
 - Classic ASP / ASP.NET Framework (Windows only): IIS Express `winget install Microsoft.IISExpress`, then
   `"C:\Program Files\IIS Express\iisexpress.exe" /path:<folder> /port:8080`; classic `.asp` needs full IIS
@@ -162,7 +166,7 @@ path of the new binary (winget: `%LOCALAPPDATA%\Microsoft\WinGet\Packages\...`) 
 
 ## 7. Test (a project that was there already, or when the user asks for a test)
 1. Smoke: home, health and main routes return 200; static assets load (no 404s).
-2. Fast crawl (`run` python with httpx, parallel): every same-site link, status, response time, broken images.
+2. `use_skill site-test`: its `site-test/crawl` (every link, status, time), `forms` and `a11y` do the measurable part in three calls.
 3. Real browser (browser_* tools, batch where possible): navigation, search, forms and validation, sign-up and
    login with test data, CRUD of the main object (create, list, edit, delete), file upload if any, language
    switch, 404 page. After each page: console errors and failed requests (browser_inspect).

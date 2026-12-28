@@ -1,5 +1,8 @@
 ---
 name: mobile-app-test
+area: code
+short: build and try Android / iOS apps on an emulator
+with: app-design=how the screens should look
 title: Build and test a mobile app
 title_tr: Mobil uygulamayı derle ve test et
 title_en: Build and test a mobile app
@@ -27,6 +30,7 @@ a tool result that shows it.
 `mobile_env action=status` once (not system_info for this: status has everything). todo: build, environment,
 install, flows, screenshots, report. Read its answer and use it - do not search the disk again:
 - `paths`: ANDROID_HOME, JAVA_HOME, java, adb, emulator, gradle, sdkmanager, avdmanager, maestro (exact files).
+- `android_studio`, `ios`: the user's own Android Studio and Xcode; their SDK, JDK, Gradle, Flutter and virtual devices are already in the paths. `action=open_studio project=...` opens the finished project there.
 - `installed`: platforms (android-34 / android-36 / android-37.x...), build_tools, system_images, AVDs, devices.
 - `for_a_new_kotlin_project`: version sets that fit together, only for Gradle files you write yourself. A project made by its own creator
   (Flutter, Expo, Capacitor, Android Studio) or one that was there keeps the versions it has.
@@ -46,7 +50,7 @@ Set `buildToolsVersion` to one listed in `installed.build_tools`: otherwise Grad
   with its full setup (`nativewind/babel` + `withNativeWind` in metro.config.js, `global.css` imported in the root
   layout, tailwind content paths): `className` without it renders as unstyled raw text on web. The screenshot check
   reports such a page as UNSTYLED - fix the styles before testing flows.
-- How the screens look: `use_skill web-design part="app for phone"` once, before the first screen.
+- How the screens look: `use_skill app-design` once (its `app-design/screens` gives finished screens to start from), before the first screen.
 - Images: drawn by you (SVG turned into PNG / vector drawables in assets/), or photos via stock_photo where the user wants them; never made-up URLs.
 
 ## 3. The fastest real test first
@@ -56,7 +60,7 @@ Set `buildToolsVersion` to one listed in `installed.build_tools`: otherwise Grad
 | Flutter | `flutter test`, then `flutter run -d chrome` (start) -> browser at phone size | `flutter build apk --debug` -> emulator |
 | Capacitor / Ionic / PWA | `npm run dev` (start) -> browser at phone size | `npx cap sync android`, `cd android && ./gradlew assembleDebug` |
 | Kotlin / Java native | `./gradlew test` | `./gradlew assembleDebug` -> app/build/outputs/apk/debug/*.apk |
-| Swift / iOS | macOS only: `xcodebuild test -scheme X -destination 'platform=iOS Simulator,name=iPhone 15'` | `xcrun simctl boot`, `xcrun simctl install booted X.app`, `xcrun simctl io booted screenshot` |
+| Swift / iOS (a Mac with Xcode) | `mobile_env platform=ios action=test` | `mobile_env platform=ios`: start, build, install, launch, screenshot, flow |
 An app you build here: the app opens and looks at its web target itself when you finish. An app that was there, or a test the user asks for: all
 main flows in ONE browser_batch, fix all of it in one reply. A 500 on `entry.bundle` = Metro could not build: read the start output, fix the
 config / import, restart with `-c`.
@@ -72,12 +76,17 @@ install what is missing yourself - everything goes into the app's data folder, n
    folder, no admin; several GB once - tell the user it takes a while).
 3. `mobile_env action=start`. It fails without CPU virtualization: say so (BIOS VT-x /
    AMD-V, Windows Hypervisor Platform) and fall back to the browser test.
-4. Build the debug APK (table above), `mobile_env action=install path=...apk`, `action=launch package=<applicationId>`
+4. Build the debug APK (table above), read it with `mobile-app-test/apk <project>` (name, target, rights, signature, what a phone or the store refuses), `mobile_env action=install path=...apk`, `action=launch package=<applicationId>`
    (from build.gradle / app.json).
 5. `mobile_env action=screenshot path=shots/01-start.png`: the answer already says what is on the screen and lists its texts and ids. Never `adb shell screencap
    -p > x.png` in PowerShell (the redirection corrupts the PNG).
 6. The emulator stays running until the whole task is done (it is not closed by the app); close it only when the
    user asks (`action=adb args="emu kill"`). Write files directly with their real names - no .tmp / tmp*.txt copies.
+
+## 4b. iPhone (a Mac with Xcode)
+`mobile_env platform=ios action=status` names Xcode, the simulators and what is missing, with the command the user has to run (licence, first start). Then
+start -> build -> install path=<the .app it names> -> launch package=<bundle id> -> screenshot -> flow. Signing is off for the simulator; a real phone and the
+store need the user's own Apple team in Xcode. Flutter: `flutter build ios --simulator`, then install. No Mac: `ios.why` says what to deliver instead; never claim an iPhone test.
 
 ## 5. UI flows (Maestro)
 What the code computes and what a screen shows is tested fastest without a device (`flutter test`, unit tests: seconds). On the device only the
@@ -105,6 +114,9 @@ stand inside the step: `- tapOn: {text: "Delete", index: 0}`. `eraseText` only d
 field that is already filled tap its right end first (`- tapOn: {point: "85%,30%"}`, from a screenshot), else the old text stays behind the new one. On Android `hideKeyboard`
 presses Back, and a form that asks before leaving then shows its question: leave it out, or end the typing with `- pressKey: Enter`. The app checks the file when it is written and names each
 wrong line; when a step fails, the result lists the texts and ids that stand on the screen: use those.
+`mobile-app-test/flow write flows/01.yaml com.example.app "tap Sign in" "type a@b.co into E-mail" "see Welcome" "shot 02-in"` writes such a file from plain steps.
+After the flows, `mobile-app-test/device <package> --out shots` puts the app through dark, large text, turned, Arabic, no net and killed, on one picture
+sheet, and sets all of it back; `device crash <package>` shows the crash with the app's own lines, `device speed` the cold start.
 What the app keeps or has under way (a running timer, a half-filled form, a list) gets a flow of its own: start it, `- stopApp`, `- launchApp`,
 and the same once more, then assert the exact values. The second return is where a state that was restored but not stored again shows.
 A failing step: read its output, fix the app or the flow (a different label, wait with `- waitForAnimationToEnd`),

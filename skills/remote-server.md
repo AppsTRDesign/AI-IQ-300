@@ -1,5 +1,8 @@
 ---
 name: remote-server
+area: system
+short: SSH, SFTP, FTP: look, change, upload, check
+with: security=what the server shows openly;localhost-project=run it here first
 title: Remote server (SSH / SFTP / FTP)
 title_tr: Uzak sunucu (SSH / SFTP / FTP)
 title_en: Remote server (SSH / SFTP / FTP)
@@ -28,27 +31,22 @@ This chat may already work on that server (the place for commands chosen under t
 then `run`, `read_file` and `edit_file` act there and you connect to nothing. If the user will work on it for longer, say
 that they can choose it there (SSH). Otherwise:
 
-## Connect (Python, paramiko; works on Windows, macOS, Linux)
-```python
-import os, paramiko
-c = paramiko.SSHClient(); c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-c.connect(os.environ["H"], port=int(os.environ.get("P", 22)), username=os.environ["U"],
-          password=os.environ.get("PW"), key_filename=os.environ.get("KEY"), timeout=15)
-def sh(cmd):
-    _, o, e = c.exec_command(cmd, timeout=120); code = o.channel.recv_exit_status()
-    return code, o.read().decode(errors="replace"), e.read().decode(errors="replace")
-print(sh("uname -a; whoami; pwd"))
-sftp = c.open_sftp()   # sftp.listdir, sftp.get(remote, local), sftp.put(local, remote), sftp.open(path).read()
-```
-One script per step (connect, do, print a short result, close). OpenSSH also works: `ssh -o BatchMode=yes`,
-`scp`, `sftp -b`. FTP: Python's ftplib (FTP_TLS when available).
+## Connect
+OpenSSH with the user's own key: `ssh -o BatchMode=yes user@host "command"`. A password: `SERVER_PASSWORD` in the environment, then the tools below, or
+paramiko for a step of your own (`load_system_host_keys()`; a server nobody knows yet is shown to the user with its fingerprint, never accepted blindly).
+
+## The tools
+- `remote-server/server_check user@host`: the whole server in one connection (load, disks, services, what listens outside, updates, certificates, last
+  errors) and what to look at. In a chat that already works there: `remote-server/server_check script` prints the script to run.
+- `remote-server/sync <folder> sftp://user@host/path`: shows what would change; with `--go` it sends only that, after fetching the old files into
+  `.server-backup/`. ftps:// and ftp:// too, `--back` from the server to here.
+- `remote-server/web_check <domain>`: DNS, certificate, redirects, speed and mail records from outside, before and after.
 
 ## Work
-1. Learn the server first: OS, web root, running services (`systemctl list-units --type=service --state=running`,
-   `ss -tlnp`), disk (`df -h`), logs (`journalctl -n 100`, nginx/apache error logs).
+1. Learn the server first with server_check; logs of one service: `journalctl -u <name> -n 100`.
 2. Find files with `find / -name ... 2>/dev/null | head`, `grep -rn` limited to the app folder.
-3. Before changing a file: download a backup copy (sftp.get) into the chat folder. Edit locally, upload, then
-   verify (service status, `curl -I` the site, tail the error log).
+3. Before changing a file: fetch a copy. Edit locally, `sync` it back, check the settings file (`nginx -t`, `apachectl -t`) before a reload, then
+   verify (service status, web_check, the error log).
 4. Destructive commands (rm -rf, dropping databases, restarting production services, firewall changes) need the
    user's explicit request for that exact action.
 5. Report what was checked, changed (with backup paths) and verified.

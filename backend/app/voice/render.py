@@ -272,7 +272,8 @@ def srt_text(segs: list) -> str:
 async def render(text: str, target: Path, voice: str = "", lang: str = "", gender: str = "", rate: float | None = None,
                  pitch: float | None = None, emotion: float | None = None, pause: float | None = None,
                  preset: str | None = None, room: bool | None = None, speakers: dict | None = None,
-                 srt: bool = False, mood: str | None = None, strict: bool = False) -> dict:
+                 srt: bool = False, mood: str | None = None, strict: bool = False,
+                 effect: str = "", effect_amount: float | None = None) -> dict:
     """strict: only the voice asked for (a preview must not play another one in its place)."""
     cfg = settings()
     text = (text or "").strip()
@@ -306,6 +307,11 @@ async def render(text: str, target: Path, voice: str = "", lang: str = "", gende
     if not pieces:
         raise engines.VoiceError("nothing to read")
     samples, sr, segs, used = await _speak(pieces, opts)
+    if effect:
+        n = len(samples)
+        samples = await asyncio.to_thread(_emo.effect, samples, sr, effect, .6 if effect_amount is None else effect_amount)
+        k = len(samples) / n if len(samples) < n * .97 or len(samples) > n * 1.15 else 1.0  # a slower or faster character moves the subtitles; an echo's tail does not
+        segs = [(a * k, b * k, *rest) for a, b, *rest in segs]
     await asyncio.to_thread(studio.encode, samples, sr, target, preset or cfg["studio"],
                             float(cfg["pitch"] if pitch is None else pitch), bool(cfg["room"] if room is None else room))
     out = {"path": target, "voice": used[0] if used else "", "voices": used, "duration": round(len(samples) / sr, 2),

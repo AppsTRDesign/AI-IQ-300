@@ -62,7 +62,7 @@ Her sağlayıcı kendi güncel belgesiyle karşılaştırıldı. ✓ = artık ko
 ### NVIDIA NIM (integrate.api.nvidia.com)
 - ✓ Düşünme `chat_template_kwargs.enable_thinking` / `thinking` ile kapatılıyor; `thinking_token_budget` dikkate alınıyor.
 - ✓ Araç argümanları akmıyor ve NIM 300 sn sessiz kalan akışı kapatıyor. "Bütün gelen araç çağrısı" bekçisi böyle bir modeli canlı akan metin biçimine geçiriyor. Araç ayrıştırıcısı hata verirse istek `stream:false` ile tekrarlanıyor.
-- ✓ v1.1.0'dan beri Nemotron 3 / 3.5 (ve Qwen3.5+, Qwen4, Qwen3-Coder), argümanlar bütün gelse de NIM'de yerel araç çağrısında kalıyor: metin protokolünde kendi Qwen3-Coder XML'lerini dosyalara karıştırıyorlardı (eval/agents-benchmark FINDINGS 1 ve 9). Bekçi onları metne geçirmiyor; yalnız gerçek bir yerel çağrı hatası geçiriyor. Sağlayıcının istek süresi sınırı yine geçerli.
+- ✓ v1.1.0'dan beri Nemotron 3 / 3.5 (ve Qwen3.5+, Qwen4, Qwen3-Coder), argümanlar bütün gelse de NIM'de yerel araç çağrısında kalıyor: metin protokolünde kendi Qwen3-Coder XML'lerini dosyalara karıştırıyorlardı. Bekçi onları metne geçirmiyor; yalnız gerçek bir yerel çağrı hatası geçiriyor. Sağlayıcının istek süresi sınırı yine geçerli.
 - ✓ Hız sınırı 40 RPM (sağlayıcının `rpm` ayarı).
 
 ### EVREN (vLLM)

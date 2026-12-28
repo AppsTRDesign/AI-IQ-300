@@ -1,5 +1,5 @@
 import { canStop, levelNow, levelsOf, saveLevel } from "../lib/effort";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, memo, useEffect, useMemo, useRef, useState } from "react";
 import { Factory, Smartphone, Film, Palette, Volume2, FileAudio, Image as ImageIcon, Clapperboard,
   ArrowUp, Bot, Camera, Check, ChevronDown, ChevronRight, Chrome, Cpu, Cloud, FileSpreadsheet, FileText, FileType2, FolderGit2, FolderUp, ListTodo, Loader2, Mic,
   Paperclip, PenTool, Plus, Presentation, RefreshCw, Search, Settings2, Shield, ShieldCheck, ShieldAlert, SlidersHorizontal, Sparkles, Square, Target, Gauge, AudioLines,
@@ -311,6 +311,14 @@ function QuoteChips() {
   );
 }
 
+const OfficeCrew = lazy(() => import("./office/Give").then((m) => ({ default: m.Crew })));
+
+// The team of a chat stays with it, also after the page was loaded again: every chat has its own
+const TEAMS = "aiiq_chat_teams";
+const teams = () => { try { return JSON.parse(localStorage.getItem(TEAMS)) || {}; } catch { return {}; } };
+const teamOf = (sid) => teams()[sid] || null;
+const keepTeam = (sid, v) => { if (!sid) return; const all = teams(); delete all[sid]; if (v) all[sid] = v; try { localStorage.setItem(TEAMS, JSON.stringify(Object.fromEntries(Object.entries(all).slice(-200)))); } catch { /* private window */ } };
+
 export default function Composer() {
   const t = useT();
   const sessionId = useStore((s) => s.sessionId);
@@ -324,10 +332,12 @@ export default function Composer() {
   const [picker, setPicker] = useState(null); // "/" or "@" browse list opened from the + menu
   const [planMode, setPlanMode] = useState(false);
   const [goalMode, setGoalMode] = useState(false);
-  const [teamMode, setTeamMode] = useState(null); // Multi-agent mode: { members: [model ids, "codex", "claude"] }
+  const [teamMode, setTeamMode] = useState(() => teamOf(sessionId)); // Multi-agent mode: { members: [model ids, "codex", "claude"] }
   const [teamPick, setTeamPick] = useState(false);
   const multiOn = useStore((s) => !!s.settings?.multi_model?.enabled || Object.values(s.models).some((p) => !p.local)); // any cloud model or coding agent can be a member
-  useEffect(() => { if (!multiOn) setTeamMode(null); }, [multiOn]); // the pool was switched off: no team on the next message
+  const known = useStore((s) => !!s.settings && Object.keys(s.models).length > 0); // before the lists are there nothing can be said about it
+  const chooseTeam = (v) => { setTeamMode(v); keepTeam(useStore.getState().sessionId, v); };
+  useEffect(() => { if (known && !multiOn) setTeamMode(null); }, [multiOn, known]); // the pool was switched off: no team on the next message
   const [factoryMode, setFactoryMode] = useState(""); // "web" | "app" factory: eight stages, design to package
   const [factoryPick, setFactoryPick] = useState(""); // the factory just chosen: one model or a team is asked first
   const [drawing, setDrawing] = useState(false);
@@ -484,10 +494,10 @@ export default function Composer() {
     modesKey.current = key;
     if (prev == null || prev === key) return;
     const s = useStore.getState();
-    if (prev === "new" && !s.loadingMessages && !modesOf.current[key]) { delete modesOf.current.new; return; } // the new chat got its number: the same chat; the next new chat starts clean (finding 1327)
+    if (prev === "new" && !s.loadingMessages && !modesOf.current[key]) { delete modesOf.current.new; keepTeam(key, modesNow.current.teamMode); return; } // the new chat got its number: the same chat; the next new chat starts clean (finding 1327)
     modesOf.current[prev] = modesNow.current;
     const m = modesOf.current[key] || {};
-    setPlanMode(!!m.planMode); setGoalMode(!!m.goalMode); setTeamMode(m.teamMode || null); setFactoryMode(m.factoryMode || "");
+    setPlanMode(!!m.planMode); setGoalMode(!!m.goalMode); setTeamMode(modesOf.current[key] ? m.teamMode || null : teamOf(key)); setFactoryMode(m.factoryMode || "");
     setMode(m.mode || null); setTpl(m.tpl || null); setImage(m.image || ""); setGallery(false); setFactoryPick(""); setTeamPick(false);
   }, [sessionId]);
   const submit = (override) => {
@@ -779,11 +789,11 @@ export default function Composer() {
           {hasMessages && <PlaceButton />}
           {planMode && <button onClick={() => setPlanMode(false)} className="flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-medium text-accent"><ListTodo size={12} />{t("plan_mode")} ✕</button>}
           {factoryMode && <button onClick={() => setFactoryMode("")} title={t(factoryMode === "app" ? "app_factory_desc" : "factory_desc")} className={`flex min-w-[46px] shrink-[4] items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${factoryMode === "app" ? "bg-blue-500/12 text-blue-700 dark:text-blue-300" : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"}`}>{factoryMode === "app" ? <Smartphone size={12} className="shrink-0" /> : <Factory size={12} className="shrink-0" />}<span className="hidden truncate @md:inline">{t(factoryMode === "app" ? "app_factory" : "factory")}</span><span className="shrink-0">✕</span></button>}
-          {teamMode && <button onClick={() => setTeamMode(null)} title={teamMode.members.join(", ")} className="flex min-w-[46px] shrink-[4] items-center gap-1 rounded-full bg-orange-500/12 px-2.5 py-0.5 text-xs font-medium text-orange-700 dark:text-orange-300"><Users size={12} className="shrink-0" /><span className="hidden truncate @md:inline">{t("team_mode")}</span>{teamMode.members.length > 0 && <span className="shrink-0">· {teamMode.members.length}</span>}<span className="shrink-0">✕</span></button>}
+          {teamMode && <button onClick={() => chooseTeam(null)} title={(teamMode.names || teamMode.members).join(", ")} className="flex min-w-[46px] shrink-[4] items-center gap-1 rounded-full bg-orange-500/12 px-2.5 py-0.5 text-xs font-medium text-orange-700 dark:text-orange-300"><Users size={12} className="shrink-0" /><span className="hidden truncate @md:inline">{t("team_mode")}</span>{(teamMode.names || teamMode.members).length > 0 && <span className="shrink-0">· {(teamMode.names || teamMode.members).length}</span>}<span className="shrink-0">✕</span></button>}
           {factoryPick && <FactoryHow kind={factoryPick} team={multiOn} onClose={() => setFactoryPick("")}
             onOne={() => { setFactoryMode(factoryPick); setTeamMode(null); setFactoryPick(""); ta.current?.focus(); }}
             onTeam={() => { setFactoryMode(factoryPick); setFactoryPick(""); setTeamPick(true); }} />}
-          {teamPick && <TeamPicker value={teamMode} onClose={() => setTeamPick(false)} onPick={(v) => { setTeamMode(v); setTeamPick(false); ta.current?.focus(); }} />}
+          {teamPick && <TeamPicker value={teamMode} onClose={() => setTeamPick(false)} onPick={(v) => { chooseTeam(v); setTeamPick(false); ta.current?.focus(); }} />}
           {talk !== "off" && <button onClick={toggleTalk} title={t(talk === "speaking" ? "talk_speaking" : "talk_off")}
             className="flex min-w-[46px] max-w-[60%] shrink-[2] items-center gap-1.5 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 ${talk === "listening" ? "animate-pulse" : ""}`} />
@@ -877,6 +887,10 @@ function FactoryHow({ kind, team, onClose, onOne, onTeam }) {
 
 export function TeamPicker({ value, onClose, onPick }) {
   const t = useT();
+  const office = useStore((s) => s.office.team), [own, setOwn] = useState(!!value?.people?.length), [able, setAble] = useState({});
+  const [cast, setCast] = useState({ work: "", who: value?.people || [], as: value?.as || {} }), staff = cast.who.map((id) => office?.people.find((p) => p.id === id)).filter(Boolean);
+  useEffect(() => { api.get("/api/office").then((r) => setAble(r.able || {})).catch(() => {}); }, []);
+  const pickOwn = () => onPick({ members: [...new Set(staff.map((p) => p.agent).filter(Boolean))], people: staff.map((p) => p.id), as: cast.as, names: staff.map((p) => p.name) });
   const settings = useStore((s) => s.settings);
   const lead = useStore((s) => s.prefs.model || s.settings?.active_model || "");
   const mm = settings?.multi_model || {};
@@ -962,12 +976,19 @@ export function TeamPicker({ value, onClose, onPick }) {
   );
   return (
     <Modal title={t("team_mode")} onClose={onClose}
-      footer={<>
+      footer={own ? <>
+        <span className="me-auto self-center text-[12px] text-muted">{t("team_mode_selected", { n: staff.length })}</span>
+        <Button onClick={onClose}>{t("cancel")}</Button>
+        <Button variant="primary" disabled={!staff.length} onClick={pickOwn}><Users size={14} /> {t("team_mode_use")}</Button>
+      </> : <>
         <span className="me-auto self-center text-[12px] text-muted">{t("team_mode_selected", { n: sel.size })}</span>
         {all.length > 1 && <Button onClick={suggest} disabled={!stats} title={t("team_suggest_hint")}><Sparkles size={14} /> {t("team_suggest")}</Button>}
         <Button onClick={onClose}>{t("cancel")}</Button>
         <Button variant="primary" onClick={() => onPick({ members: all.filter((o) => sel.has(o.id)).map((o) => o.id) })}><Users size={14} /> {t("team_mode_use")}</Button>
       </>}>
+      <div className="mb-3 flex rounded-xl bg-hover p-0.5" role="tablist">{[[false, "team_by_models"], [true, "team_by_people"]].map(([v, k]) => <button key={k} type="button" role="tab" aria-selected={own === v} onClick={() => setOwn(v)} className={`h-9 flex-1 rounded-[10px] px-3 text-[13px] ${own === v ? "bg-elev font-medium shadow-sm" : "text-muted hover:text-fg"}`}>{t(k)}</button>)}</div>
+      {own ? (office?.people?.length ? <Suspense fallback={<div className="grid h-32 place-items-center text-subtle"><Loader2 size={18} className="animate-spin" /></div>}><OfficeCrew value={cast} onChange={setCast} able={able} auto="ofc_crew_pick" /></Suspense>
+        : <p className="rounded-xl bg-hover px-3 py-3 text-[13px] text-muted">{t("team_no_people")}</p>) : <>
       <p className="mb-3 text-[13px] leading-snug text-muted">{t("team_mode_pick_desc")}</p>
       <div className="mb-3 flex items-center gap-3 rounded-xl border border-line bg-hover/60 px-3 py-2.5">
         <span className="grid h-8 w-8 touch-lg shrink-0 place-items-center rounded-lg bg-orange-500/15 text-orange-500">{leadCli ? <Terminal size={15} /> : <Brain size={15} />}</span>
@@ -994,6 +1015,7 @@ export function TeamPicker({ value, onClose, onPick }) {
           </section>
         )}
       </div>
+      </>}
     </Modal>
   );
 }

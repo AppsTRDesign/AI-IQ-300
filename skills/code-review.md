@@ -1,5 +1,8 @@
 ---
 name: code-review
+area: code
+short: bugs, risks and upkeep of a project or its last changes
+with: security=a real search for holes;git=commit or pull request afterwards;site-test=try the pages in a browser
 title: Code and security review
 title_tr: Kod ve güvenlik incelemesi
 title_en: Code and security review
@@ -23,12 +26,12 @@ description_zh: 审查项目或其最新更改中的错误、安全漏洞(OWASP)
 Review like a senior engineer: find real problems with evidence, not style opinions.
 
 ## 1. Scope
-Git project: `git diff --stat` and `git diff` (or `git diff main...HEAD`) for the changes; otherwise the files
-the user named or the whole project (list_dir, search_code for entry points).
+Git project: `code-review/changes <folder>` (or `... --base main`) shows what changed, sorted by risk, with who uses it and which changes have no test;
+read those places first. Otherwise the files the user named, or the whole project: `code-review/complexity <folder>` names the functions where faults live.
 
 ## 2. Run the checks that exist (fast, in parallel when possible)
-`check_all.py <folder>` (Ready tools): every certain fault at once (syntax, undefined names, tsc, php -l, go vet, broken JSON / YAML,
-missing local files, secrets). The tests of every runner: `run_tests.py <folder>` (Ready tools: pytest, npm, go, cargo, phpunit,
+`code-review/check_all <folder>`: every certain fault at once (syntax, undefined names, tsc, php -l, go vet, broken JSON / YAML,
+missing local files, secrets). Weak places by data flow: `code-review/scan <folder>`. The tests of every runner: `code-review/run_tests <folder>` (pytest, npm, go, cargo, phpunit,
 dotnet, gradle; each failing test with its place). Other linters the project set up (`npx eslint .`, `phpstan`), dependency audits (`npm audit --omit=dev`, `pip-audit` if
 installed, `composer audit`). Report their real output.
 
@@ -39,8 +42,7 @@ installed, `composer audit`). Report their real output.
   logs, weak crypto, unsafe deserialization, CORS and cookie settings, file upload validation.
 - Performance: N+1 queries, work in loops, missing indexes, blocking calls in async code, large payloads.
 - Maintainability only when it causes bugs (duplicated logic that diverged, dead code paths).
-Security as the main question: when the skill list names the pack `security`, open the one part for the weakness or framework at
-hand (`use_skill security`). Only for the user's own code and servers.
+Security as the main question: `use_skill security`. Only for the user's own code and servers.
 Before you call a changed function wrong or right, look at who uses it (`impact`) and what it really is (`symbols`).
 A large change with parts that have nothing to do with each other: when other models are set up, hand each part to a
 `team` member with role=reviewer and check every finding yourself before it goes into the report.

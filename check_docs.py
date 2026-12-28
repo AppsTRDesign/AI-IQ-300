@@ -8,10 +8,11 @@ a section added to one language only, a dropped table row or a missing release b
     python check_docs.py            # check every pair, exit 1 on any mismatch
     python check_docs.py README     # only pairs whose path contains "README"
 
-CI runs it on every push and pull request (.github/workflows/ci.yml).
+It also checks that every module of the installer has its texts in all languages. CI runs it on every push and pull request (.github/workflows/ci.yml).
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -165,6 +166,25 @@ def compare(en: Path, tr: Path) -> list[str]:
     return problems
 
 
+def module_texts() -> list[str]:
+    """Every module the installer offers has its name and text in every language, in the setup wizard and in the app
+    (2026-12-28: two new modules showed as "m.dotnet" and "m.imagegen_d" in the wizard)."""
+    sys.path.insert(0, str(ROOT))
+    from setup_kit import catalog
+    items = [it.id for g in catalog.build("en", [], {}, {}) for it in g.items]
+    groups = [g.id for g in catalog.build("en", [], {}, {})]
+    steps = {s for s in catalog.steps_for(set(items)) if not s.startswith("agent.")}
+    wizard = {f"m.{i}{x}" for i in items for x in ("", "_d")} | {f"g_{g}" for g in groups} | {f"s.{s}" for s in steps}
+    own = [i.replace(".", "_") for i in items if i not in ("deps", "core")]
+    app = {f"mod_{i}{x}" for i in own for x in ("", "_d")} | {f"mod_g_{g}" for g in groups if g != "core"}
+    texts = json.loads((ROOT / "setup_kit/wizard/i18n.json").read_text(encoding="utf-8"))
+    out = [f"setup wizard ({lang}): no text for {k}" for lang in texts["_names"] for k in sorted(wizard - set(texts.get(lang) or {}))]
+    for f in sorted((ROOT / "languages").glob("*.json")):
+        have = json.loads(f.read_text(encoding="utf-8"))
+        out += [f"languages/{f.name}: no text for {k}" for k in sorted(app - set(have))]
+    return out
+
+
 def main(argv: list[str]) -> int:
     only = argv[1] if len(argv) > 1 else ""
     files = doc_files()
@@ -174,6 +194,8 @@ def main(argv: list[str]) -> int:
         problems = [p for p in problems if only.lower() in p.lower()]
     for e, t in found:
         problems += compare(e, t)
+    if not only:
+        problems += module_texts()
     for p in problems:
         print(f"MISMATCH {p}")
     print(f"{len(found)} English / Turkish pairs checked, {len(problems)} problem(s).")

@@ -226,7 +226,7 @@ const beside=()=>{const no=()=>{noside=true;if(live&&live.state)drawLive(live.st
 // The page's small window (2026-12-23: "it does not work in the built-in browsers"). A real browser has one that stays above all
 // others. The browsers inside programs (ChatGPT, Codex, Claude, VS Code) have none, or say they have and show nothing, and one
 // of them calls itself Chrome - so it counts only when it really draws. Else a window of its own, else the app on this computer
-// opens one (duet.py _window), and when nothing did, the page says so and what helps.
+// opens one (aiiq_connect.py _window), and when nothing did, the page says so and what helps.
 const SMALL=PAGE&&/[?&]small=1/.test(location.search),pip=PAGE&&!SMALL&&self===top&&!(matchMedia('(pointer:coarse)').matches&&innerWidth<760);let noside=false,pip_no=false;
 let stays='documentPictureInPicture'in window&&((navigator.userAgentData||{}).brands||[]).some(b=>!/chromium|not.*brand|webview|electron/i.test(b.brand))&&!/electron|codex|chatgpt|claude|vscode|cursor/i.test(navigator.userAgent);
 const nap=ms=>new Promise(r=>setTimeout(r,ms));

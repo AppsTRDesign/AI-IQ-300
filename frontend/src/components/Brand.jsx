@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useT } from "../lib/store";
 
 export function Logo({ size = 28 }) {
@@ -9,6 +10,8 @@ const ROLE_KEYS = { assistant: "role_assistant", planner: "role_planner", coder:
 // Animated "thinking" indicator: orbiting gradient arcs + shimmering label + current agent role.
 export function Thinking({ role, label, compact }) {
   const t = useT();
+  const [secs, setSecs] = useState(0); // some programs say nothing until their answer begins: the seconds show that work goes on
+  useEffect(() => { const from = Date.now(), h = setInterval(() => setSecs(Math.round((Date.now() - from) / 1000)), 1000); return () => clearInterval(h); }, []);
   if (compact) {
     return (
       <div className="fade-in mt-1 flex items-center gap-1.5 py-1" aria-label={t("working")}>
@@ -31,7 +34,7 @@ export function Thinking({ role, label, compact }) {
         <circle cx="20" cy="20" r="4" fill="url(#tg)" className="pulse-dot" />
       </svg>
       <div className="leading-tight">
-        <div className="shimmer text-[14px] font-medium">{label || t("thinking")}…</div>
+        <div className="shimmer text-[14px] font-medium">{label || t("thinking")}…{secs >= 3 && <span className="ms-1.5 text-[12px] font-normal tabular-nums">{t("n_secs", { n: secs })}</span>}</div>
         {role && <div className="text-xs text-subtle">{t(ROLE_KEYS[role] || role)}</div>}
       </div>
     </div>

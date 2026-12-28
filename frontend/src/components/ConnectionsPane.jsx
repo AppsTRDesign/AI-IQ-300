@@ -10,8 +10,9 @@ import { formatPercent } from "../lib/fileTypes";
 import { followAuth, openAuthTab, sendAuthTab } from "../lib/authTab";
 import { Button, Toggle, copyNote, inputCls } from "./ui";
 import { Page } from "./settings/parts";
+import SocialAccounts from "./SocialAccounts";
 
-// Settings > Connections: the user's accounts (GitHub, Google, Microsoft 365). Signing in and out happens here and
+// Settings > Connections: the user's accounts (GitHub, Google, Microsoft 365, and the social ones in SocialAccounts.jsx). Signing in and out happens here and
 // nowhere else. Each account brings its own MCP servers; those are switched on and off in Settings > MCP, and the card
 // shows what the chat really has from them. GitHub also imports repositories as projects and keeps them up to date.
 
@@ -673,6 +674,7 @@ export default function ConnectionsPane() {
       <GitHubCard s={s.github} reload={reload} />
       <GoogleCard s={s.google} reload={reload} />
       <MicrosoftCard s={s.microsoft} reload={reload} />
+      {s.social && <SocialAccounts list={s.social} reload={reload} />}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[12px] text-muted">
         <span>{t("conn_more")}</span>
         <button onClick={() => useStore.setState({ settingsTab: "mcp", mcpView: "store" })} className="inline-flex items-center gap-1 text-accent hover:underline"><Plug size={12} />{t("conn_more_btn")}</button>

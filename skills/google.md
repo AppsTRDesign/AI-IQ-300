@@ -1,5 +1,8 @@
 ---
 name: google
+area: system
+short: Gmail, Drive, Docs, Sheets, Calendar, Contacts
+with: docs=a Word, Excel or PDF file instead
 title: Google Workspace (Gmail, Drive, Docs, Sheets, Calendar...)
 title_tr: Google Workspace (Gmail, Drive, Docs, Sheets, Takvim...)
 title_en: Google Workspace (Gmail, Drive, Docs, Sheets, Calendar...)
@@ -55,6 +58,7 @@ connected, tell the user to connect it there - never ask for a password or token
 - Read: GET `spreadsheets/<id>/values/Sheet1!A1:F100` (the first sheet of a Turkish account is "Sayfa1").
 - Write: PUT `spreadsheets/<id>/values/Sayfa1!A1?valueInputOption=USER_ENTERED` `{"values": [["Ad", "Tarih"], ["x", "2026-11-22"]]}`;
   append rows: POST `spreadsheets/<id>/values/Sayfa1!A1:append?valueInputOption=USER_ENTERED`.
+- A messy CSV before it goes in (separators, numbers as text, dates, doubles): `google/csv_tidy in.csv out.csv`; `--sheet-body body.json` writes the `values` body ready to send.
 - Sheet names: GET `spreadsheets/<id>?fields=sheets.properties.title`.
 
 ## Docs - https://docs.googleapis.com/v1/documents
@@ -67,6 +71,7 @@ connected, tell the user to connect it there - never ask for a password or token
   (always RFC 3339 with the user's offset; q= searches text).
 - Create (after the user agrees): POST `calendars/primary/events` `{"summary": "...", "start": {"dateTime":
   "2026-11-25T14:00:00+03:00"}, "end": {"dateTime": "2026-11-25T15:00:00+03:00"}, "attendees": [{"email": "..."}]}`.
+- Many events, or without a Google connection: `google/ics make ...` writes a calendar file every calendar opens; `google/ics read file.ics` lists one.
 - Free/busy: POST `freeBusy` `{"timeMin": ..., "timeMax": ..., "items": [{"id": "primary"}]}`.
 
 ## Contacts - https://people.googleapis.com/v1/...

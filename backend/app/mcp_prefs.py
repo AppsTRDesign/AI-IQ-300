@@ -73,7 +73,10 @@ def text(access: str = "", folder: Path | None = None) -> str:
             on = sorted(cloud.active()) if kind == "voice" else services.usable(kind)
         except KeyError:
             continue
-        out.append(f"- {name}: " + (", ".join(on) if on else "none switched on" if kind == "voice" else "the free ones"))
+        out.append(f"- {name}: " + (", ".join(on) if on else "none switched on" if kind == "voice" or services._disabled(kind) else "the free ones"))
+    from . import social
+    if accounts := social.note():
+        out.append("- " + accounts)
     voice = get("voice")
     from .voice.render import usable
     if d := {k: v for k, v in (voice.get("defaults") or {}).items() if v and usable(v)}:  # not a removed or switched-off one

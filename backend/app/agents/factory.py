@@ -119,7 +119,7 @@ the exact steps.
 pictures; you get one list. Do not open or photograph screen by screen yourself. Put all of it right in one reply, build once. What the app does is tried in one go: one flow .yaml per main task and one that closes and reopens the \
 app twice in the middle of its work, all written in one reply, then action=flow path=flows. Fix what fails, run on from that flow; what has passed is not run again. All passed: this stage is over. The SDK or an emulator is missing: mobile_env action=setup installs it, that is part of \
 this stage. Only when setup itself fails: tick neither this stage nor the APK as done, say its error and what the user has to do. iPhone builds run \
-only on a Mac: on another computer the shared code is tested on Android and the ios/ folder is delivered ready to build.
+only on a Mac (there: mobile_env platform=ios start, build, install, launch, screenshot, flow): on another computer the shared code is tested on Android and the ios/ folder is delivered ready to build.
 7 Review: only the permissions that are used, no secrets in the code, no personal data in logs, text sizes and touch \
 targets, screen reader labels; fix every finding; write docs/REVIEW.md (checked / fixed).
 8 Release: a release APK or AAB under dist/ (unsigned or debug-signed is said plainly; never invent a keystore \

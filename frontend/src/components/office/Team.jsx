@@ -1,6 +1,6 @@
 import { Paged } from "../Pager";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BookMarked, Check, ClipboardCheck, Crown, Eye, FolderOpen, FolderX, Gavel, GraduationCap, Loader2, PenLine, Pencil, Plus, RotateCcw, Search, Trash2, UserPlus, Users, Volume2, X } from "lucide-react";
+import { BookMarked, Boxes, Check, ClipboardCheck, Crown, Eye, FolderOpen, FolderX, Gavel, GraduationCap, Loader2, PenLine, Pencil, Plus, RotateCcw, Search, Trash2, UserPlus, Users, Volume2, X } from "lucide-react";
 import { api } from "../../lib/api";
 import { levelNow, saveLevel, useCaps, useLevelOptions } from "../../lib/effort";
 import { useStore, useT } from "../../lib/store";
@@ -13,7 +13,7 @@ import { GenderIcon } from "../VoiceLibrary";
 import { Button, Modal, Toggle, enterKey, inputCls } from "../ui";
 import { fullWhen } from "../workflows/shared";
 import { COLORS, Dot, Face, ICON_NAMES, LOOKS, LevelPick, Mark, RoleChip, agentName, say, skillTitle, useAgents } from "./bits";
-import { RoleSelect } from "./Give";
+import { Crew, RoleSelect } from "./Give";
 
 // Who works in the office: the lead, the people with their roles, what every role is there for, the kinds of jobs a team is
 // put together for, and what the team remembers.
@@ -60,15 +60,15 @@ function SkillPick({ value, onChange, own }) {
 
 // The connected MCP servers somebody works with; a server that is gone keeps its name so the choice is not lost while it is switched off.
 function McpPick({ value, onChange, own }) {
-  const t = useT(), ids = useStore((s) => s.mcpOn);
+  const t = useT(), ids = useStore((s) => s.mcpOn), about = useStore((s) => s.mcpAbout) || {}, title = (n) => about[n]?.name || n;
   useEffect(() => { useStore.getState().loadMcpTools(); }, []);
-  const left = (ids || []).filter((n) => !value.includes(n)).map((n) => ({ value: n, label: n }));
+  const left = (ids || []).filter((n) => !value.includes(n)).map((n) => ({ value: n, label: title(n), hint: about[n]?.about, keywords: n, icon: <img src={`/api/mcp-icon?sid=${n}`} alt="" loading="lazy" className="h-5 w-5 object-contain" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} /> }));
   if (ids && !ids.length && !value.length && !own?.length) return <p className="text-[12.5px] text-muted">{t("ofc_mcp_none")}</p>;
   return (
     <div className="space-y-2">
       {(value.length > 0 || own?.length > 0) && <div className="flex flex-wrap gap-1.5">
-        {value.map((n) => <span key={n} title={ids && !ids.includes(n) ? t("mcps_off") : undefined} className={`flex h-8 max-w-full items-center gap-1.5 rounded-full ps-3 pe-1 text-[12.5px] font-medium ${ids && !ids.includes(n) ? "border border-dashed border-line text-muted" : "bg-accent-soft"}`}><span className="truncate">{n}{ids && !ids.includes(n) ? ` · ${t("mcps_off")}` : ""}</span><button type="button" aria-label={`${t("remove")}: ${n}`} onClick={(e) => { e.preventDefault(); onChange(value.filter((x) => x !== n)); }} className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted hover:bg-hover hover:text-fg"><X size={13} /></button></span>)}
-        {!value.length && own.map((n) => <span key={n} className="flex h-8 items-center rounded-full border border-dashed border-line px-3 text-[12.5px] text-muted">{n}</span>)}
+        {value.map((n) => <span key={n} title={ids && !ids.includes(n) ? t("mcps_off") : about[n]?.about} className={`flex h-8 max-w-full items-center gap-1.5 rounded-full ps-3 pe-1 text-[12.5px] font-medium ${ids && !ids.includes(n) ? "border border-dashed border-line text-muted" : "bg-accent-soft"}`}><span className="truncate">{title(n)}{ids && !ids.includes(n) ? ` · ${t("mcps_off")}` : ""}</span><button type="button" aria-label={`${t("remove")}: ${n}`} onClick={(e) => { e.preventDefault(); onChange(value.filter((x) => x !== n)); }} className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted hover:bg-hover hover:text-fg"><X size={13} /></button></span>)}
+        {!value.length && own.map((n) => <span key={n} className="flex h-8 items-center rounded-full border border-dashed border-line px-3 text-[12.5px] text-muted">{title(n)}</span>)}
       </div>}
       {value.length < 4 && <Select value="" onChange={(v) => v && onChange([...value, v])} options={left} searchable placeholder={t("ofc_mcp_add")} ariaLabel={t("ofc_mcp_add")} />}
     </div>
@@ -90,7 +90,7 @@ function PersonDialog({ person, onClose }) {
   };
   return (
     <Modal title={t(boss ? "office_lead" : old ? "ofc_edit_person" : "ofc_new_person")} onClose={onClose}
-      footer={<>{!boss && old && <Button variant="danger" className="me-auto" onClick={async () => { await saveTeam({ people: team.people.filter((x) => x.id !== old.id) }); onClose(); }}><Trash2 size={13} />{t("ofc_let_go")}</Button>}<Button onClick={onClose}>{t("cancel")}</Button><Button variant="primary" disabled={!p.name.trim()} onClick={save}>{t("save")}</Button></>}>
+      footer={<>{!boss && old && <Button variant="danger" className="me-auto" onClick={async () => { if (await letGo(old, team, t)) onClose(); }}><Trash2 size={13} />{t("ofc_let_go")}</Button>}<Button onClick={onClose}>{t("cancel")}</Button><Button variant="primary" disabled={!p.name.trim()} onClick={save}>{t("save")}</Button></>}>
       <div className="space-y-4">
         <div className="flex items-center gap-3"><Face look={p.look} size={64} /><div className="min-w-0 flex-1"><Row label={t("ofc_name")}><input autoFocus value={p.name} maxLength={30} onChange={(e) => set({ name: e.target.value })} className={inputCls} /></Row></div></div>
         {boss && <Row label={t("ofc_agent")} hint={t("ofc_lead_model_hint")}><Select value={lead || now} onChange={(v) => { setLead(v); setBossLevel(null); }} options={leads} searchable placeholder={t("select_model")} /></Row>}
@@ -145,6 +145,25 @@ function WorkDialog({ work, onClose }) {
         <div className="grid grid-cols-9 gap-1">{ICON_NAMES.map((n) => <button key={n} type="button" aria-label={n} aria-pressed={w.icon === n} onClick={() => set({ icon: n })} className={`grid place-items-center rounded-xl p-0.5 ${w.icon === n ? "ring-2 ring-accent" : "hover:bg-hover"}`}><Mark icon={n} color={roleOf(team, w.roles[0])?.color} size={30} /></button>)}</div>
         <Row label={t("ofc_work_roles")} hint={t("ofc_work_roles_hint")}><span className="grid grid-cols-2 gap-1.5">{team.roles.map((r) => { const on = w.roles.includes(r.id); return <button key={r.id} type="button" aria-pressed={on} disabled={!on && w.roles.length >= 6} onClick={() => set({ roles: on ? w.roles.filter((x) => x !== r.id) : [...w.roles, r.id] })} className={`flex items-center gap-2 rounded-xl border px-2 py-1.5 text-start text-[12.5px] disabled:opacity-40 ${on ? "border-accent bg-accent-soft/50" : "border-line hover:bg-hover"}`}><Mark icon={r.icon} color={r.color} size={24} /><span className="min-w-0 flex-1 truncate">{roleName(r, t)}</span>{on && <Check size={13} className="text-accent" />}</button>; })}</span></Row>
       </div>
+    </Modal>
+  );
+}
+
+// Somebody leaves the team: asked first, because the job, notes and thinking level of the person go too
+async function letGo(p, team, t) {
+  const ok = await useStore.getState().confirm({ title: t("ofc_let_go"), message: t("ofc_let_go_ask", { name: p.name }), confirmLabel: t("delete"), danger: true });
+  if (ok) await saveTeam({ people: team.people.filter((x) => x.id !== p.id) });
+  return ok;
+}
+
+function CrewDialog({ crew, onClose, able }) {
+  const t = useT(), [name, setName] = useState(crew?.name || ""), [cast, setCast] = useState({ work: "", who: crew?.who || [], as: crew?.as || {} });
+  const save = async () => { try { await api[crew ? "put" : "post"](crew ? `/api/office/crews/${crew.id}` : "/api/office/crews", { name: name.trim(), who: cast.who, as: cast.as }); onClose(); } catch (e) { say(e); } };
+  const drop = async () => { try { await api.del(`/api/office/crews/${crew.id}`); onClose(); } catch (e) { say(e); } };
+  return (
+    <Modal title={t(crew ? "ofc_edit_crew" : "ofc_new_crew")} onClose={onClose} width="max-w-2xl" footer={<>{crew && <Button variant="danger" className="me-auto" onClick={drop}><Trash2 size={13} />{t("delete")}</Button>}<Button onClick={onClose}>{t("cancel")}</Button><Button variant="primary" disabled={!name.trim() || !cast.who.length} onClick={save}>{t("save")}</Button></>}>
+      <div className="space-y-4"><Row label={t("ofc_crew_name")}><input autoFocus value={name} maxLength={40} onChange={(e) => setName(e.target.value)} className={inputCls} /></Row>
+        <Crew value={cast} onChange={setCast} able={able} auto="ofc_crew_pick" keep={false} /></div>
     </Modal>
   );
 }
@@ -249,7 +268,7 @@ export default function Team({ able, states }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto"><div className="mx-auto max-w-[1180px] space-y-9 p-4 sm:p-6">
       <section>
-        <Head icon={Users} title={t("ofc_team")} desc={t("ofc_team_desc")}><Button variant="primary" disabled={team.people.length >= 12} onClick={() => setDialog({ person: null })}><UserPlus size={14} />{t("ofc_new_person")}</Button></Head>
+        <Head icon={Users} title={t("ofc_team")} desc={t("ofc_team_desc")}><Button variant="primary" disabled={team.people.length >= 40} onClick={() => setDialog({ person: null })}><UserPlus size={14} />{t("ofc_new_person")}</Button></Head>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <div role="button" tabIndex={0} onKeyDown={enterKey(() => setDialog({ person: "lead" }))} onClick={() => setDialog({ person: "lead" })} className="relative cursor-pointer overflow-hidden rounded-3xl border border-accent/40 bg-accent-soft/50 p-4 transition hover:shadow-md">
             <Crown size={15} className="absolute end-4 top-4 text-accent" />
@@ -262,12 +281,18 @@ export default function Team({ able, states }) {
               <div className="flex items-center gap-3">
                 <Face look={p.look} size={64} state={!p.on ? undefined : now ? now.state : a?.ok === false ? "waiting" : "ready"} />
                 <div className="min-w-0 flex-1"><div className="flex items-center gap-1.5"><span className="truncate text-[15px] font-semibold">{p.name}</span><Pencil size={12} className="shrink-0 text-subtle opacity-0 group-hover:opacity-100" /></div><RoleChip role={r} name={roleName(r, t) || t("ofc_no_role")} /><div className="mt-0.5 truncate text-[11px] text-subtle rtl:text-right" dir="ltr">{agentName(p.agent, cli, t)}</div></div>
-                <span onClick={(e) => e.stopPropagation()}><Toggle checked={p.on} label={p.name} onChange={(on) => saveTeam({ people: team.people.map((x) => (x.id === p.id ? { ...x, on } : x)) })} /></span>
+                <span className="flex items-center gap-1.5 self-start" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}><button type="button" title={t("ofc_let_go")} aria-label={`${t("ofc_let_go")}: ${p.name}`} onClick={() => letGo(p, team, t)} className="rounded-lg p-1.5 text-subtle hover:bg-danger/10 hover:text-danger"><Trash2 size={15} /></button><Toggle checked={p.on} label={p.name} onChange={(on) => saveTeam({ people: team.people.map((x) => (x.id === p.id ? { ...x, on } : x)) })} /></span>
               </div>
               <p className="mt-3 line-clamp-2 text-[12px] leading-snug text-muted">{dutiesOf(r, t).join(" · ") || p.note}</p>
               <div className="mt-3 flex items-center gap-1.5 text-[11.5px] text-subtle"><LevelPick person={p} team={team} className="w-36 shrink-0" /><span className="flex-1" />{now ? <><Dot state={now.state} live /><span className="truncate text-ok">{now.words}</span></> : a?.ok === false && p.on ? <span className="text-warn">{t(`ofc_able_${a.why}`)}</span> : s ? <span className="truncate">{t("ofc_did", { n: s.done, f: s.files, time: fmtDur(t, s.secs * 1000) })}</span> : <span>{t("ofc_did_none")}</span>}</div>
             </div>); })}
         </div>
+      </section>
+      <section>
+        <Head icon={Boxes} title={t("ofc_crews")} desc={t("ofc_crews_desc")}><Button disabled={!team.people.length} onClick={() => setDialog({ crew: null })}><Plus size={14} />{t("ofc_new_crew")}</Button></Head>
+        {team.crews?.length > 0 && <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{team.crews.map((c) => { const who = c.who.map((id) => team.people.find((p) => p.id === id)).filter(Boolean); return (
+          <button key={c.id} type="button" onClick={() => setDialog({ crew: c })} className="group flex items-center gap-3 rounded-2xl border border-line bg-elev p-3 text-start transition hover:border-accent/50"><span className="flex shrink-0 -space-x-2 rtl:space-x-reverse">{who.slice(0, 4).map((p) => <Face key={p.id} look={p.look} size={34} ring />)}</span>
+            <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-medium">{c.name}</span><span className="block truncate text-[11.5px] text-subtle">{who.map((p) => p.name).join(", ") || t("ofc_crew_empty")}</span></span><Pencil size={12} className="shrink-0 text-subtle opacity-0 group-hover:opacity-100" /></button>); })}</div>}
       </section>
       <section>
         <Head icon={GraduationCap} title={t("ofc_roles")} desc={t("ofc_roles_desc")}><Button onClick={() => setDialog({ role: null })}><Plus size={14} />{t("ofc_new_role")}</Button></Head>
@@ -280,6 +305,7 @@ export default function Team({ able, states }) {
       <Memory team={team} />
       {dialog && "person" in dialog && <PersonDialog person={dialog.person} onClose={() => setDialog(null)} />}
       {dialog && "role" in dialog && <RoleDialog role={dialog.role} onClose={() => setDialog(null)} />}
+      {dialog && "crew" in dialog && <CrewDialog crew={dialog.crew} able={able} onClose={() => setDialog(null)} />}
       {dialog && "work" in dialog && <WorkDialog work={dialog.work} onClose={() => setDialog(null)} />}
     </div></div>
   );

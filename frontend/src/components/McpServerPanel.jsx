@@ -9,14 +9,14 @@ import { Card as PartCard, Segmented } from "./settings/parts";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
 import { Button, Toggle, inputCls } from "./ui";
-import DuetPanel from "./DuetPanel";
+import AiiqConnectPanel from "./AiiqConnectPanel";
 import { CodeBox, GROUP_ORDER, MASK, MONO, TINT, snippet, useCopy } from "./McpConfig";
 import { McpMemory } from "./EnvironmentPanel";
 import { PlaceButton } from "./PlacePicker";
 
 // Settings > MCP > AI IQ 300 MCP: this app as an MCP server for the other AI programs on this computer
 // (backend/app/mcp_server.py, mcp_clients.py). Two ways in, each with its own switch and permission: programs on this
-// computer, and the internet address (DuetPanel). Programs (one-click add / remove / update in each program's own
+// computer, and the internet address (AiiqConnectPanel). Programs (one-click add / remove / update in each program's own
 // configuration, or copy it by hand), Internet address, Permissions (what a program may do, where it works, address and
 // token), Tools (grouped, searchable) and Activity.
 
@@ -411,7 +411,7 @@ export default function McpServerPanel() {
 
       {tab === "overview" && <Overview info={info} save={save} busy={busy} setBusy={setBusy} notify={notify} />}
       {tab === "clients" && <Programs info={info} act={act} busy={busy} />}
-      {tab === "duet" && <DuetPanel onState={(enabled, state) => setInfo((x) => ({ ...x, internet: { enabled, state } }))} />}
+      {tab === "duet" && <AiiqConnectPanel onState={(enabled, state) => setInfo((x) => ({ ...x, internet: { enabled, state } }))} />}
       {tab === "tools" && <Tools info={info} />}
       {tab === "activity" && <ActivityView info={info} />}
     </div>

@@ -89,7 +89,7 @@ CAPABILITIES = CAP_HEAD + """
 - core (always here): read_file, list_dir, search_code, write_file, edit_file, delete_file, run, start / stop, todo,
   use_skill, browser_check, remember, make_doc (finished, designed PDF / Word / PowerPoint / Excel / HTML in one call)
 - web: research (sourced answer), web_search, fetch_url, web_screenshot, read_document
-- media: inspect_media (see and hear any image / video / audio, also when you cannot), speech_to_text, text_to_speech,
+- media: inspect_media (see and hear any image / video / audio, also when you cannot), speech_to_text, text_to_speech, sound_effect,
   generate_image, edit_video (motion, transitions, text, music, voices), animate_image (a photo -> a moving clip),
   generate_video (text or a photo -> a clip)
 - design: stock_photo (real free photos, when the user asked for photos), web_screenshot
@@ -174,7 +174,7 @@ with tools. Never say you are another assistant. About the app itself (v""" + AP
 
 # More tools (open a group with need_tools, then call them)
 web: research, web_search, fetch_url, web_screenshot | docs: read_document (PDF, Word, Excel) |
-media: inspect_media, speech_to_text, text_to_speech, generate_image, edit_video | design: stock_photo |
+media: inspect_media, speech_to_text, text_to_speech, sound_effect, generate_image, edit_video | design: stock_photo |
 browser: act on websites | places: maps, my_location | memory: recall, save_catalog | project: symbols, impact |
 team: ask_model, an agent team | external: Codex, Claude Code, Antigravity | mcp, mcp_setup: MCP servers |
 system: system_info, hardware_info, software_info, mobile_info | mobile: mobile_env (emulator, Maestro) |
@@ -238,7 +238,7 @@ LOCAL_SKILLS = ("# Skills\nWhen the request's goal is one of these, call use_ski
 CAP_HEAD_LEAN = "# Everything else you can do (know it once; open a group with need_tools only when needed, then call it)"
 CAPABILITIES_LEAN = CAP_HEAD_LEAN + """
 web: research, web_search, fetch_url, web_screenshot | docs (make_doc is always there: PDF, Word, Excel, PowerPoint, HTML):
-doc_template (templates for make_doc), read_document | media: inspect_media (see/hear any image, video, audio), speech_to_text, text_to_speech,
+doc_template (templates for make_doc), read_document | media: inspect_media (see/hear any image, video, audio), speech_to_text, text_to_speech, sound_effect,
 generate_image, edit_video (pro videos: {"photos": [...], "title", "duration", "music"}) | design: stock_photo (when
 the user asked for photos) | browser: act on websites (navigate, snapshot, click, type, scroll, wait, tabs, screenshot,
 inspect console/network, batch, handoff) | GitHub libraries: gh search repos "<what>" --sort

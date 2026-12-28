@@ -27,11 +27,11 @@ Method
 1. Brief: topic, audience, purpose, tone, length, format and target file. Use what the user gave; choose sensible defaults for the rest and state them in one line.
 2. Research only what you must verify (facts, numbers, dates, quotes) with `research`; keep source URLs.
 3. Outline first (title, 3-7 sections), then write. Every section earns its place: a clear point, evidence or example, and a transition.
-4. Style: active voice, short paragraphs, concrete examples, no filler or clichés, headings that say something. Keep facts sourced; never invent quotes, statistics or references.
+4. Style: active voice, short paragraphs, concrete examples, no filler or clichés, headings that say something. `writer/measure text.md --words 800` shows sentences too long, words said too often, filler and places left open: put right what deserves it. Keep facts sourced (`writer/cite list <url> ...` for the list); never invent quotes, statistics or references.
 
 Writing into a document
 - New document: `make_doc` (docx, pdf, pptx) or `write_file` for .md/.html.
 - Existing .md/.txt/.html: read it, then `edit_file` to add or replace the right section.
-- Existing .docx: run Python with python-docx (open the file, add headings/paragraphs after the right place, save); existing .xlsx: openpyxl. Keep the user's original content and styles; never overwrite a document from scratch.
+- Existing .docx / .xlsx: `writer/office_edit info <file>`, then replace, append or cell. Keep the user's original content and styles; never overwrite a document from scratch.
 
 Finish with the file path (if any), the word count as the read-back shows it (make_doc result or read_document) and a 1-2 line summary; add a "Sources" list when research was used.

@@ -130,13 +130,7 @@ def progress(I, run: Run) -> dict:  # noqa: N803
         active = [s for s in steps if s.state != "skip"] or steps
         cur = ui.cur
         sub = step_fraction(run, cur) if cur else 0.0
-        total_w = sum(s.weight for s in active) or 1
-        done_w = sum(s.weight for s in active if s.state in ("ok", "warn", "fail"))
-        frac = (done_w + (cur.weight * sub if cur else 0)) / total_w
-        elapsed = now - run.t0
-        if run.eta is not None and elapsed >= 2:  # the same story as the time left (see Run.scale)
-            frac = elapsed / (elapsed + max(0.0, run.eta))
-        frac = run.shown = max(run.shown, min(0.995, frac))
+        frac = run.shown  # moves with the step's bar and the time left (setup_kit/eta.py, account)
         got = sum(run.acc.values()) + run.cur_got
         total = sum(run.mb.get(s.key, 0.0) for s in active if s.state != "fail")
         total = max(total, got)
@@ -212,7 +206,7 @@ def catalog_state(I, manage: bool, tell=None) -> dict:  # noqa: N803
             if it.id == "deps":
                 mb = sum(d["mb"] for d in deps)
             row = {"id": it.id, "mb": mb, "minutes": it.minutes, "locked": it.locked, "needs": list(it.needs or ()),
-                   "label": it.title}
+                   "label": it.title, "desc": it.desc}
             if it.id.startswith("tts."):
                 n = it.id[4:]
                 p = packs.get(n) or {}
@@ -228,12 +222,13 @@ def catalog_state(I, manage: bool, tell=None) -> dict:  # noqa: N803
     except (OSError, ValueError, AttributeError):
         prof = None
     disk = shutil.disk_usage(I.ROOT)
+    foreign = I.not_ours(info.get("mobile") or {})
     return {
         "platform": "windows" if os.name == "nt" else "macos" if sys.platform == "darwin" else "linux",
         "version": app_version(I),
         "root": str(I.ROOT), "free_gb": round(disk.free / 1e9, 1), "nvidia_gb": gb, "manage": manage,
         "deps": deps, "groups": out_groups, "installed": sorted(installed),
-        "removable": sorted(m for m in installed if I.removable(m, agents)), "bundled": why,
+        "removable": sorted(m for m in installed if I.removable(m, agents) and m not in foreign), "bundled": why, "foreign": foreign,
         "profile": prof or "ultimate",
         "presets": {k: sorted(v) for k, v in sets.items()}, "profile_order": list(I.PROFILE_ORDER),
         "offline": not online, "lang": I.LANG,
@@ -250,8 +245,8 @@ def installed_modules(I, info: dict, names: list[str]) -> set[str]:  # noqa: N80
                     ("voices", info.get("voices")), ("llamacpp", info.get("llamacpp")), ("ffmpeg", info.get("ffmpeg")),
                     ("ngrok", info.get("ngrok")), ("lmstudio", info.get("lmstudio")), ("colibri", info.get("colibri")),
                     ("dotnet", info.get("dotnet")), ("imagegen", info.get("imagegen")),
-                    # the SDK module brings the Kotlin code check; without it the module is not complete
-                    ("mobile.sdk", mob.get("sdk_found") and mob.get("jdk") and mob.get("kotlinc")), ("mobile.emulator", mob.get("images")),
+                    ("mobile.sdk", mob.get("sdk_found")), ("mobile.jdk", mob.get("jdk")), ("mobile.gradle", mob.get("gradle")),
+                    ("mobile.kotlin", mob.get("kotlinc")), ("mobile.cmdline", mob.get("cmdline")), ("mobile.avd", mob.get("avds")), ("mobile.emulator", mob.get("images")),
                     ("mobile.maestro", mob.get("maestro")), ("mobile.flutter", mob.get("flutter"))):
         if ok:
             have.add(key)

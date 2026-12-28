@@ -23,7 +23,8 @@ def test_skill_and_agent_texts_match_their_tool_lists():
             # what the task really offers: the list, its companions, the base every skill keeps and the groups the text opens
             have = listed | SKILL_BASE | set().union(*(SKILL_COMPANIONS.get(t, set()) for t in listed)) \
                 | set().union(*(GROUP_TOOLS[g] for g in groups_of(catalog.uses(v))))
-            said = {t for t in TOOLS if t not in ("start", "process") and re.search(rf"(?<![\w/]){re.escape(t)}(?![\w])", v["prompt"])}
+            # a one-word name (places, google) is an ordinary word unless it stands in backticks, as in catalog.uses
+            said = {t for t in TOOLS if t not in ("start", "process") and ("_" in t or f"`{t}" in v["prompt"]) and re.search(rf"(?<![\w/]){re.escape(t)}(?![\w])", v["prompt"])}
             if said - have:
                 bad.append((name, sorted(said - have)))
     assert bad == []

@@ -294,7 +294,7 @@ export function ServiceCard({ svc, section, kind, status, onTested }) {
     onTested?.();
   };
   const blocked = !!status?.blocked;
-  const dot = !svc.system && (off || !ready || up === false) ? "bg-active" : test ? (test.ok ? "bg-ok" : "bg-danger") : blocked || (status?.last_error && !svc.system) ? "bg-warn" : "bg-ok";
+  const dot = (off || !svc.system && (!ready || up === false)) ? "bg-active" : test ? (test.ok ? "bg-ok" : "bg-danger") : blocked || (status?.last_error && !svc.system) ? "bg-warn" : "bg-ok";
   return (
     <div className="px-4 py-3 sm:px-5">
       <div className="flex items-center gap-3">
@@ -309,14 +309,14 @@ export function ServiceCard({ svc, section, kind, status, onTested }) {
           <ChevronDown size={14} className={`ms-auto shrink-0 text-subtle transition ${open ? "rotate-180" : ""}`} />
         </button>
         <Button onClick={() => runTest()} disabled={busy || (!ready && !key)} className="!px-2.5 !py-1">{busy ? <Loader2 size={13} className="animate-spin" /> : <Zap size={13} />}<span className="hidden sm:inline">{t("test")}</span></Button>
-        <Toggle checked={!!ready && !off} disabled={!ready || svc.system} label={svc.name} onChange={toggle} />
+        <Toggle checked={!!ready && !off} disabled={!ready} label={svc.name} onChange={toggle} />
       </div>
       {open && (
         <div className="fade-in mt-3 grid gap-3 ps-5">
           <p className="text-xs leading-snug text-muted">{t(svc.desc)}{svc.doc && <> · <a href={svc.doc} target="_blank" rel="noreferrer" className="text-accent hover:underline">{t("docs_link")}</a></>}</p>
           {status && (
             <div className="flex flex-wrap gap-1.5 text-[11px]">
-              {svc.system ? <span className="rounded-md bg-hover px-1.5 py-0.5 text-muted">{t("svc_system")}</span>
+              {svc.system && !off ? <span className="rounded-md bg-hover px-1.5 py-0.5 text-muted">{t("svc_system")}</span>
                 : status.active ? <span className="rounded-md bg-ok/10 px-1.5 py-0.5 text-ok">{t("svc_active")}</span>
                   : <span className="rounded-md bg-hover px-1.5 py-0.5 text-muted">{!status.keyed ? t("svc_no_key") : status.blocked ? t("svc_out") : t("svc_off")}</span>}
               {blocked && <span className="rounded-md bg-warn/10 px-1.5 py-0.5 text-warn">{t("svc_until", { time: status.blocked_until })}</span>}
