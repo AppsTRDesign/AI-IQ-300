@@ -124,10 +124,10 @@ screenshots/ Bu README'deki banner ve ekran görüntüleri
 
 ### 🔀 Bir mesaj nasıl işlenir
 
-> Tur tur sıralama şeması ve ajan ekibi akışıyla tam çalışma şeması (GitHub şemaları çizer):
+> Sistemin tamamı, bir ekip çalışırken, denetimler, durdurma ya da hatadan sonra olanlar; şemalarıyla:
 > [WORKFLOW.tr.md](WORKFLOW.tr.md) · [English](WORKFLOW.md)
 
-<p align="center"><img src="../screenshots/workflow-tr.png" width="640" alt="AI IQ 300 çalışma şeması"></p>
+<p align="center"><img src="../screenshots/diagrams/message-tr.svg" width="100%" alt="AI IQ 300 çalışma şeması"></p>
 
 ## 🧩 Başka araçların komutlarıyla beceri ekleme (npx skills, hf skills, gradio skills)
 

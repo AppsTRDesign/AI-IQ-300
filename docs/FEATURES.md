@@ -124,10 +124,10 @@ screenshots/ Banners and screenshots used by this README
 
 ### 🔀 How a message is handled
 
-> Full workflow with a turn-by-turn sequence and the agent-team flow (GitHub draws the diagrams):
+> The whole system, a team at work, the checks and what happens after a stop or an error, with diagrams:
 > [WORKFLOW.md](WORKFLOW.md) · [Türkçe](WORKFLOW.tr.md)
 
-<p align="center"><img src="../screenshots/workflow-en.png" width="640" alt="AI IQ 300 workflow"></p>
+<p align="center"><img src="../screenshots/diagrams/message-en.svg" width="100%" alt="AI IQ 300 workflow"></p>
 
 ## 🧩 Skills from other tools' commands (npx skills, hf skills, gradio skills)
 
