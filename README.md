@@ -128,25 +128,9 @@ Codex, working as the lead, made **one** `ask_models` call to AI IQ 300: build a
 
 ## 🧭 How it fits together
 
-```mermaid
-flowchart LR
-  subgraph You["Your AI programs"]
-    C1["Codex"]
-    C2["Claude Desktop / Claude Code"]
-    C3["Cursor · VS Code · Windsurf"]
-    C4["Gemini CLI · Antigravity"]
-  end
-  U(["You, in the AI IQ 300 chat"])
-  You -- "MCP · one address · one token" --> S["AI IQ 300"]
-  U --> S
-  D["Claude · Claude Duet<br/>programs on other computers"] -- "secret https address" --> S
-  S --> T["70 tools<br/>files · commands · web · browser<br/>documents · media · memory"]
-  S --> P["Cloud model pool<br/>parallel parts · review · quota"]
-  S --> L["Local models<br/>Ollama · LM Studio · llama.cpp · Colibri"]
-  S --> A["Coding agents<br/>Codex · Claude Code · Antigravity"]
-  S --> W["Where commands run<br/>this computer · WSL · SSH<br/>Codespaces · Dev Tunnel"]
-  S --> M["Your MCP connectors<br/>GitHub · Google · Notion · 70 more"]
-```
+<p align="center"><img src="screenshots/diagrams/system-en.svg" alt="Who asks, who works and with what" width="100%"></p>
+
+<p align="center"><sub>How a message is worked through, how a team shares a job and what happens after an error: <a href="docs/WORKFLOW.md">How AI IQ 300 works</a></sub></p>
 
 ## 🆕 What's new in v1.7.8
 

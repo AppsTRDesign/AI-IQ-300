@@ -128,25 +128,9 @@ Ekip lideri olarak çalışan Codex, AI IQ 300'e **tek** bir `ask_models` çağr
 
 ## 🧭 Parçalar nasıl birleşiyor
 
-```mermaid
-flowchart LR
-  subgraph You["Yapay zekâ programlarınız"]
-    C1["Codex"]
-    C2["Claude Desktop / Claude Code"]
-    C3["Cursor · VS Code · Windsurf"]
-    C4["Gemini CLI · Antigravity"]
-  end
-  U(["Siz, AI IQ 300 sohbetinde"])
-  You -- "MCP · tek adres · tek token" --> S["AI IQ 300"]
-  U --> S
-  D["Claude · Claude Duet<br/>başka bilgisayardaki programlar"] -- "gizli https adresi" --> S
-  S --> T["70 araç<br/>dosyalar · komutlar · web · tarayıcı<br/>belgeler · medya · hafıza"]
-  S --> P["Bulut model havuzu<br/>paralel parçalar · denetim · kota"]
-  S --> L["Yerel modeller<br/>Ollama · LM Studio · llama.cpp · Colibri"]
-  S --> A["Kodlama ajanları<br/>Codex · Claude Code · Antigravity"]
-  S --> W["Komutların çalıştığı yer<br/>bu bilgisayar · WSL · SSH<br/>Codespaces · Dev Tunnel"]
-  S --> M["MCP bağlayıcılarınız<br/>GitHub · Google · Notion · 70 tane daha"]
-```
+<p align="center"><img src="screenshots/diagrams/system-tr.svg" alt="Kim ister, kim çalışır, neyle çalışır" width="100%"></p>
+
+<p align="center"><sub>Bir mesaj nasıl işlenir, ekip işi nasıl bölüşür, hatadan sonra ne olur: <a href="docs/WORKFLOW.tr.md">AI IQ 300 nasıl çalışır</a></sub></p>
 
 ## 🆕 v1.7.8'de yeni
 
