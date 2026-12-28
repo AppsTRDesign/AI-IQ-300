@@ -24,6 +24,7 @@
 
 <p align="center">
   <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest"><img src="https://img.shields.io/github/v/release/AppsTRDesign/AI-IQ-300?logo=github&label=s%C3%BCr%C3%BCm&color=2563eb" alt="son sürüm"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases"><img src="https://img.shields.io/github/downloads/AppsTRDesign/AI-IQ-300/total?logo=github&label=indirme&color=0891b2" alt="toplam indirme"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/lisans-MIT-16a34a?logo=opensourceinitiative&logoColor=white" alt="MIT lisansı"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==&logoColor=white" alt="Windows, Linux, macOS">
   <img src="https://img.shields.io/badge/MCP-sunucu%20%2B%20istemci-7c3aed?logo=modelcontextprotocol&logoColor=white" alt="MCP sunucu ve istemci">
