@@ -8,7 +8,7 @@
 |---|---|
 | sistemde neler var | [1. Sistemin tamamı](#1-sistemin-tamamı) |
 | bir mesaja ne olur | [2. Bir mesajın yolu](#2-bir-mesajın-yolu) |
-| işi kim yapar | [3. İşi kim yapar](#3-işi-kim-yapar) |
+| işi kim yapar | [3. İşi kim yapar](#3-i̇şi-kim-yapar) |
 | ekip işi nasıl bölüşür | [4. Bir ekip çalışırken](#4-bir-ekip-çalışırken) |
 | sonuç nasıl denetlenir | [5. Denetim ve teslim](#5-denetim-ve-teslim) |
 | durdurma, biten kota ya da hatadan sonra ne olur | [6. İşler plana göre gitmediğinde](#6-i̇şler-plana-göre-gitmediğinde) |
