@@ -85,6 +85,20 @@ Süreler, taramanın kendi örnek metniyle 20 bin karakterde ölçüldü.
 | 446 | `skills/web-design/kit/check.py` 88 | Yalnız "yazı tipi Google'dan geliyor" önerisini yazdırıyor |
 | 447 | `skills/security/kit/probe.py` 112 | Tarama aracının kendi deneme adresi; sitenin ona yönlendirip yönlendirmediğine bakıyor |
 
+## B2. v1.8.3 kodundaki ikinci tarama
+
+GitHub düzeltilmiş kodu yeniden taradı. Düzeltilen satırlardan sekizi (345, 396, 403, 410, 414, 445, 451, 453) ile 342–344 kapandı; değişen satırlar yeni numarayla yeniden göründü. Süreler 80 bin karakterde ölçüldü.
+
+| Uyarı | Yer | Karar |
+|---|---|---|
+| 462 | `agents/ledger.py` 208 | **Haklı, düzeltildi:** 403'ün düzeltmesinden sonra kalan ikinci yavaşlık (kapanmayan yüzlerce "[Open in the user's editor:"). Süre 80 bin karakterde 0,36 sn idi ve dört kat artıyordu; dosya adı artık en çok 1000 karakter, süre metinle doğru orantılı |
+| 460, 461, 463 | `agents/checks.py` 123, `image_models.py` 76, `policy.py` 175 | Yanlış alarm: süre metinle doğru orantılı, en çok 3,6 ms |
+| 406 | `agents/runstate.py` 398 | Düzeltildi ama açık görünüyor: 1 ms |
+| 454, 455, 456 | `MediaViewer.jsx` 224 | Yanlış alarm: 342–344'ün yeni numaraları; bağlantı yalnız http(s) alıyor |
+| 457, 458 | `agents/external_main.py` 989 | Yanlış alarm: satırın kendisi 1505'in sınır denetimi |
+| 459 | `policy.py` 180 | Yanlış alarm: yolun yalnız yazısına bakıyor, diske dokunmuyor |
+| 351, 353, 373, 374, 448 | `policy.py`, `mcp_client.py`, `tools/video_edit.py` | Düzeltildi ama açık görünüyor: tarama eklenen denetimi tanımıyor |
+
 ## C. Denemeler
 
 - Eski ve yeni sürüm, geçici `AIIQ_DATA` ve boş portlarla yan yana çalıştırıldı. `data/` klasörüne ve 8300 / 8301'e dokunulmadı.
@@ -95,5 +109,4 @@ Süreler, taramanın kendi örnek metniyle 20 bin karakterde ölçüldü.
 
 ## D. Kullanıcının kararı
 
-- Yukarıdaki 97 yanlış alarm GitHub'da gerekçesiyle kapatılsın mı?
-- 373 ve 374 yayımdan sonra da açık kalabilir: adresi kullanıcı yazdığı için tarama aynı satırı yine gösterebilir.
+- Yanlış alarmlar ve düzeltildiği hâlde açık görünenler GitHub'da gerekçesiyle kapatılsın mı?

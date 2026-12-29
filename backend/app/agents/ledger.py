@@ -205,7 +205,7 @@ def _record(session_id: str, root: Path, *, request: str, answer: str, status: s
             commands: list, todos: list, model: str = "") -> dict:
     # the file open in the editor is the app's note to the model, not what the user asked (finding 1410: "devam et [Open in the
     # user's editor: docs/ARCHITECTURE.md]" stood as the task's request)
-    request = re.sub(r"(?<!\s)\s*\[Open in the user's editor: [^\]\n]*\]", "", request or "").strip()
+    request = re.sub(r"(?<!\s)\s*\[Open in the user's editor: [^\]\n]{0,1000}\]", "", request or "").strip()
     led = load(session_id)
     n = int(led.get("tasks") or 0) + 1
     now = time.strftime("%Y-%m-%d %H:%M")
