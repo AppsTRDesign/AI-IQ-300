@@ -101,6 +101,12 @@ Aynı zamanda bir MCP sunucusudur. Codex, Claude Desktop, Cursor ve diğer yapay
 2. **Kurun:** kurulum sihirbazı Python 3.12, Git ve Node.js'i getirir ve neyin ekleneceğini sorar; en küçüğü **Sohbet** hazır seçimidir.
 3. AI IQ 300'ü menüden (ya da `run.bat` / `./run.sh` ile) **başlatın**, yerel bir model seçin ya da Ayarlar > Sağlayıcılar'dan bir bulut anahtarı ekleyin ve isteyin.
 
+**Windows, PowerShell ile:** bu satır en yeni kurulum dosyasını indirir (yaklaşık 94 MB) ve açar:
+
+```powershell
+$ProgressPreference='SilentlyContinue'; $f="$env:TEMP\AI-IQ-300-Setup.exe"; iwr -UseBasicParsing https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-Setup.exe -OutFile $f; Start-Process $f
+```
+
 Diğer yapay zekâ programlarınızın da kullanması için: **Ayarlar > MCP > Başka programlar**, açın ve her programın yanındaki **Ekle**'ye basın. Her sistem için ayrıntılar: [INSTALL.tr.md](docs/INSTALL.tr.md).
 
 [Glama](https://glama.ai/mcp/servers/AppsTRDesign/AI-IQ-300) sayfasında, hiçbir şey kurmadan önce MCP sunucusunun araçlarına bakabilir ve kalite puanını görebilirsiniz.

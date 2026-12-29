@@ -137,6 +137,12 @@ With [Homebrew](https://brew.sh/): `brew install python@3.12 node git` · Ollama
 | Any Linux | `AI-IQ-300-linux.run` | `sh AI-IQ-300-linux.run`: no root, installs into `~/.local/share/ai-iq-300` with a menu entry |
 | macOS 12+ | the zip | Run `install.command` (below). The releases carry no `.dmg` / `.pkg`: they are built only on a Mac with `python packaging/build.py macos` |
 
+**Windows, from PowerShell:** this line downloads the newest installer (about 94 MB) and opens it:
+
+```powershell
+$ProgressPreference='SilentlyContinue'; $f="$env:TEMP\AI-IQ-300-Setup.exe"; iwr -UseBasicParsing https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-Setup.exe -OutFile $f; Start-Process $f
+```
+
 With the zip, the scripts below do the same:
 
 `install.bat` (Windows), `./install.sh` (Linux) or a double-click on `install.command` (macOS) makes sure Python 3.12 is there and opens the **setup wizard** in a window of its own, in Turkish, English, German, Japanese, Chinese, Arabic (right to left), Portuguese or French:

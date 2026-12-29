@@ -101,6 +101,12 @@ It is also an MCP server. Codex, Claude Desktop, Cursor and your other AI progra
 2. **Install:** the setup wizard brings Python 3.12, Git and Node.js and asks what to add; the **Chat** preset is the smallest.
 3. **Start** AI IQ 300 from the menu (or `run.bat` / `./run.sh`), pick a local model or add a cloud key in Settings > Providers, and ask.
 
+**Windows, from PowerShell:** this line downloads the newest installer (about 94 MB) and opens it:
+
+```powershell
+$ProgressPreference='SilentlyContinue'; $f="$env:TEMP\AI-IQ-300-Setup.exe"; iwr -UseBasicParsing https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-Setup.exe -OutFile $f; Start-Process $f
+```
+
 To let your other AI programs use it: **Settings > MCP > Other programs**, switch it on and press **Add** next to each program. Details for every system: [INSTALL.md](docs/INSTALL.md).
 
 On [Glama](https://glama.ai/mcp/servers/AppsTRDesign/AI-IQ-300) you can browse the MCP server's tools and see its quality score before you install anything.
