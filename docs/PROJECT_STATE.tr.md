@@ -7,10 +7,11 @@ Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsaml
 
 ## Mevcut Durum
 - **Tarih:** 2026-12-29
-- **Güncel sürüm:** v1.8.3 (2026-12-29, `VERSION` ve frontend paket dosyaları).
+- **Güncel sürüm:** v1.8.4 (2026-12-29, `VERSION` ve frontend paket dosyaları).
 - **Aktif görev:** v1.7.7'nin açık kalanları: bulgu 1233, 1360 ve 1368, gerçek telefon, ngrok adresinin kendisi, Kimi ve MiniMax (NVIDIA yanıt vermedi). F13 (iki NVIDIA anahtarının tek kotayı paylaşıp paylaşmadığı) yalnızca hesapta denetlenebilir; sunucunun bildirdiği 429 beklemesi (N2) yerinde ama henüz canlı koşulmadı.
-- **Son sürüm:** v1.8.3 (2026-12-29): güvenlik düzeltmeleri; öncesi v1.8.2.
+- **Son sürüm:** v1.8.4 (2026-12-29): daha açık MCP araç metinleri; öncesi v1.8.3.
 - **Son sürümler:**
+  - v1.8.4 (2026-12-29): daha açık MCP araç metinleri
   - v1.8.3 (2026-12-29): güvenlik düzeltmeleri
   - v1.8.2 (2026-12-29): video stüdyosu önizlemesi
   - v1.8.1 (2026-12-29): baştan sona sosyal medya
@@ -41,6 +42,10 @@ Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsaml
 - **v0.16.0 ve öncesi:** v0.16.0 tamamlandı (susan akışlarda bağlantı denetimi, ücretli + ücretsiz AI video, medya model seçiciler, gömme / kapatılmış modelsiz canlı listeler, MCP sekmeleri, kurulum ilerlemesi). v0.15.1 tamamlandı (internet kesintisi: algılanır, gösterilir, görev bekleyip aynı modelle kaldığı yerden sürer; kurulumda çevrimdışı / proxy desteği). v0.15.0 tamamlandı (adım kaydı düzeltmeleri, modüler orkestratör / registry, profesyonel kurulum). v0.12.0 tamamlandı (zayıf modeller: düz metin araç çağrıları çalıştırılır, istenen dosya diskte denetlenir, system_info, sohbet araması, model kaydı, LM Studio bellek koruması, test paketi, orkestratör bölündü); v0.11.0 tamamlandı (kapsamlı tarama: yalın istem, kopma ve model değişiminde süreklilik, modeli kapatmayan RAM / VRAM koruması, eksiksiz WebSocket yeniden bağlanma, yarış düzeltmeleri); v0.10.7 tamamlandı (toplu seçme/silme, ilk mesajda yetenekler, 14 dilde araç algılama, bölmeden yazım); v0.10.6 tamamlandı (web tasarımı + stock_photo, sayfa JS/kırık görsel testi, gerçek sayıya çapalı bağlam, yerel pencere büyütme, Markdown canlı yanıt); v0.10.5 tamamlandı (gerçek token verisi, görsel model, ayar denetimi); v0.10.4 tamamlandı (ayarlar, yerel GPU, MCP, araç zinciri, beceriler); v0.10.3 tamamlandı (canlı test: Evren auto, NVIDIA Nemotron 3 Ultra 550B, Groq)
 - **v0.10.0** ile gelenler: profesyonel belge motoru (Chromium PDF/HTML + KaTeX, tasarımlı DOCX/PPTX/XLSX), ayarlanabilir akış zaman aşımları ve parçalı yazma, run_state.json ile kesinti sonrası devam, paralel araç yürütme, canlı todos, çok dilli niyet tablosu, zengin mesaj kutusu, mesaj sayfalama/kopyala/sil/alıntı, sağ tık menüleri, gruplu değişiklik kartı, medya oynatıcılar, servis kartları, kota/bakiye ekranı.
 - **v0.6** ile gelenler: kesintisiz orkestrasyon (devam ettirme, sessiz araç yazımında heartbeat, görev içi bağlam kırpma/özetleme, canlı bağlam sayımı, takılı adım temizliği, tekrar eden çağrı koruması, asılsız dosya iddiası koruması), todo aracı + canlı yapılacaklar listesi, otomatik yetenek algılama (use_skill), bilgi sorularında salt-okuma araçlar, arama alaka filtresi + Bing URL çözümü, canlı gruplu adımlar, model seçiciden bağlam düzenleme (ayarlarla senkron), aç/kapat popover'lar, çizim ekranı, klasör yükleme, hedef modu, belge kartları ve önizleme (xlsx/docx/pdf/pptx), kökteki gereksiz docs/ kaldırıldı.
+
+## v1.8.4 (2026-12-29): daha açık MCP araç metinleri
+
+- **MCP araç metinleri:** 11 araç daha (arama, bilgisayar bilgisi, model araçları) ne zaman kullanılacağını ve komşusunu söyler; `mcp_texts.py` ve `mcp_server.py`. 71 aracın adları, parametreleri ve işaretleri v1.8.3 ile aynıdır. Bulgu 1510, Glama puanından.
 
 ## v1.8.3 (2026-12-29): güvenlik düzeltmeleri
 

@@ -333,8 +333,10 @@ OWN_TOOLS = {
         "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
     "ask_models": {
         "name": "ask_models", "title": "Ask models in parallel",
-        "description": CARD_FIRST + "Hand 1-6 self-contained parts to pool models AT THE SAME TIME (each on a different model when "
-                       "the pool has enough), e.g. code on one, research on another, tests on a third. Every model has the "
+        "description": "Hand 1-6 separate, self-contained parts to pool models AT THE SAME TIME (each on a different model when "
+                       "the pool has enough), e.g. code on one, research on another, tests on a third. The models do not see each other's work: "
+                       "when their files must fit together or one part needs another's result use team, for a single task ask_model. "
+                       + CARD_FIRST + "Every model has the "
                        "same tools and the same access as you here: it searches the web, reads pages, reads and writes files in "
                        "the conversation's folder, runs commands and makes documents itself. So give each part its goal and "
                        "let the model do the work; do not do its research for it. Each part: task, optional model (id or words "
@@ -363,14 +365,17 @@ OWN_TOOLS = {
 # What the app's own description says of these is about a chat of the app
 DESCRIPTIONS = {
     **mcp_texts.TEXTS,
-    "ask_model": CARD_FIRST + "Hand a complete task to another model: one of the app's multi-model pool, a model installed on this computer "
-                 "(Ollama, llama.cpp) or a coding agent (codex, claude, agy). It has the same tools and the same access as you "
+    "ask_model": "Hand ONE complete task to ONE other model: one of the app's multi-model pool, a model installed on this computer "
+                 "(Ollama, llama.cpp) or a coding agent (codex, claude, agy). For several separate tasks at the same time use ask_models, for "
+                 "parts of one job that must fit together team, for a coding agent that may only read or works in the background external_agent. "
+                 + CARD_FIRST + "It has the same tools and the same access as you "
                  "here and works by itself: it searches the web, reads pages, reads and writes files in the conversation's "
                  "folder, runs commands, makes documents. When the user wants a model to research, write or build something, "
                  "give it the whole task: do not research for it and do not say that it has no tools or no web access. Its "
                  "complete answer comes back with the model's name. model: an id or words of it (e.g. 'nemotron 120b') when "
                  "the user names one; empty = the most available pool model for the need.",
-    "team": CARD_FIRST + "A team of 1-6 models on one job, in the same folder: each part is done by its own agent, with the same tools and "
+    "team": "A team of 1-6 models on ONE job whose parts must fit together, in the same folder, such as a site with its database and pages. For "
+            "separate questions without teamwork use ask_models, for a single task ask_model. " + CARD_FIRST + "Each part is done by its own agent, with the same tools and "
             "the same access as you here (web, files, commands, browser, documents); they can message each other. Parts "
             "run at the same time and every file has one owner: before anybody starts, list in each part's files what it writes, what each "
             "file gives to the others (functions with parameters and result, tables, ids) and which files it uses; [] for a part that writes "
@@ -379,7 +384,7 @@ DESCRIPTIONS = {
             "that part starts the moment the other is done and receives its report and files. Give each part a complete task "
             "and its kind of work. agent: who does it (a model id or words of it, codex, claude or agy); empty = the free "
             "pool model with the best record for the kind. "
-            "You get every report with the model that wrote it. For separate questions without teamwork: ask_models.",
+            "You get every report with the model that wrote it.",
 }
 
 

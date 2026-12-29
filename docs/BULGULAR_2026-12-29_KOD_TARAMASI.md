@@ -1,6 +1,6 @@
 # Bulgular 2026-12-29: GitHub kod taraması (CodeQL)
 
-111 açık uyarı tek tek koda bakılarak ayrıldı: **14 düzeltildi, 97 yanlış alarm.** Düzeltmeler v1.8.3'te. GitHub'da hiçbir uyarı elle kapatılmadı.
+111 açık uyarı tek tek koda bakılarak ayrıldı: **14 düzeltildi, 97 yanlış alarm.** Düzeltmeler v1.8.3'te. Kalan 110 uyarı kullanıcının onayıyla GitHub'da gerekçesiyle kapatıldı; açık uyarı yok.
 
 Tehdit modeli `BULGULAR_2026-12-23b_GUVENLIK.md` ile aynı: gerçek açık, kullanıcının değil **başka birinin** (yabancı MCP sunucusu, indirilen dosya, dışarıdan gelen metin) uygulamanın yetkisini kullanabilmesidir.
 
@@ -92,7 +92,7 @@ GitHub düzeltilmiş kodu yeniden taradı. Düzeltilen satırlardan sekizi (345,
 | Uyarı | Yer | Karar |
 |---|---|---|
 | 462 | `agents/ledger.py` 208 | **Haklı, düzeltildi:** 403'ün düzeltmesinden sonra kalan ikinci yavaşlık (kapanmayan yüzlerce "[Open in the user's editor:"). Süre 80 bin karakterde 0,36 sn idi ve dört kat artıyordu; dosya adı artık en çok 1000 karakter, süre metinle doğru orantılı |
-| 460, 461, 463 | `agents/checks.py` 123, `image_models.py` 76, `policy.py` 175 | Yanlış alarm: süre metinle doğru orantılı, en çok 3,6 ms |
+| 460, 461, 463, 464 | `agents/checks.py` 123, `image_models.py` 76, `policy.py` 175, `agents/ledger.py` 208 | Yanlış alarm: süre metinle doğru orantılı, en çok 11 ms. 464, 462'nin düzeltmesinden sonraki yeni numarası |
 | 406 | `agents/runstate.py` 398 | Düzeltildi ama açık görünüyor: 1 ms |
 | 454, 455, 456 | `MediaViewer.jsx` 224 | Yanlış alarm: 342–344'ün yeni numaraları; bağlantı yalnız http(s) alıyor |
 | 457, 458 | `agents/external_main.py` 989 | Yanlış alarm: satırın kendisi 1505'in sınır denetimi |
@@ -109,4 +109,4 @@ GitHub düzeltilmiş kodu yeniden taradı. Düzeltilen satırlardan sekizi (345,
 
 ## D. Kullanıcının kararı
 
-- Yanlış alarmlar ve düzeltildiği hâlde açık görünenler GitHub'da gerekçesiyle kapatılsın mı?
+- 2026-12-29: "Uyarıları kapat". 100'ü "false positive", yavaşlığı ölçülüp kabul edilen 10'u (303, 397–402, 404, 411, 413) "won't fix" olarak kapatıldı.

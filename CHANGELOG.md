@@ -4,6 +4,11 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](docs/PROJECT_STATE.md).
 
+## New in v1.8.4 (clearer MCP tool texts)
+
+- **Similar tools are told apart:** other AI programs now read at each of 11 tools when to take it and which neighbour is meant for the rest: web search, research and reading a page; the computer's overview, its hardware and its phone tools; one model, several models, a team, a coding agent and the list of models.
+- **Nothing else changes:** the 71 tools work as before, with the same names, parameters and permissions. The app's own models keep their texts.
+
 ## New in v1.8.3 (security fixes)
 
 Update if you add MCP servers that others run, or open projects and files that come from others.

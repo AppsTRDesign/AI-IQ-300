@@ -153,4 +153,48 @@ TEXTS = {
                       "and broken images.\n"
                       "For a check of what is wrong on a page use browser_check, for a page after a sign-in or clicks browser_screenshot. "
                       "Documents: read_document (text) or inspect_media (look).",
+    "web_search": "Search the web when you do not know the address yet and a quick answer is enough: a fact, a version, the official page of "
+                  "something.\n"
+                  "You get titles, addresses and short excerpts of the results, and the text of the top two pages. When the answer needs several "
+                  "sources or a comparison use research, which reads more pages in one call; when you have the address use fetch_url. For shops, "
+                  "restaurants and other places on a map use places.",
+    "research": "Answer a question from several sources in one call: searches the web, reads about four of the best pages from different sites "
+                "at the same time and returns their passages with addresses and dates. Use it for comparisons, current events and claims that "
+                "need more than one source; cite the addresses in your answer.\n"
+                "For one quick fact web_search is faster, for a page whose address you have use fetch_url. Do not search for the same thing "
+                "with web_search before it. Pages that block reading are named; when few can be read, the search excerpts are added.",
+    "fetch_url": "Read one page or online document whose address you have, as plain text: web pages (also those built by JavaScript), PDF, "
+                 "Word, Excel, PowerPoint, CSV, Markdown. Without an address use web_search or research first. To click, fill in or read behind "
+                 "a sign-in use browser_navigate, for a file on this computer read_document.\n"
+                 "query returns the passages of a long document that match, start_index goes on where the last answer ended. save downloads the "
+                 "file into the working folder instead of reading it (archives and programs always, at most 500 MB). When the answer says "
+                 "BLOCKED, take another source; asking again does not help.",
+    "system_info": "A quick overview of this computer, answered at once: date and time, system, processor, memory, graphics card, drives with "
+                   "free space, and the app's version, folders and active model. Take this one first; it is enough for most questions and the "
+                   "only one that tells the time (part=now: only that).\n"
+                   "Go on only for what is missing: parts in detail hardware_info, installed programs and packages software_info, Android and "
+                   "iPhone tools mobile_info, whether the app's services work now health_check, the user's preferences app_settings. All of them "
+                   "only read, so commands like systeminfo or wmic are not needed.",
+    "hardware_info": "The parts of this computer in detail: processor (cache, clock), memory modules (maker, speed, slot), graphics card and "
+                     "driver, motherboard, BIOS, physical disks with their health, network adapters, monitors, battery.\n"
+                     "Use it for upgrades, faults and hardware reports. For totals and free space system_info is enough and quicker; for programs "
+                     "use software_info. After system_info in the same task it leaves out what was already told. fields asks for a few parts only.",
+    "mobile_info": "Look up which Android and iPhone development tools the app has on this computer: SDK, platforms, build tools, emulator and "
+                   "virtual devices, Gradle, JDK, Kotlin, Flutter, Maestro, with their versions and paths.\n"
+                   "It only reads. To install one of them or to start a device, install an app or run a UI test use mobile_env, whose "
+                   "action=status also tells the rules for building. For programs that have nothing to do with phones use software_info.",
+    "external_agent": "Hand a task to a coding agent installed on this computer that runs on the user's own subscription: Codex CLI (codex), Claude "
+                      "Code (claude) or Antigravity CLI (agy). It works by itself in the folder with its own tools.\n"
+                      "Use it for work in a code project, when you want to decide whether it may change files or let it run in the background. For a "
+                      "model of the pool or a local model use ask_model; for several workers at once ask_models or team, which can include these "
+                      "agents too.\n"
+                      "mode=read: it reads and answers (review, second opinion, find a bug). mode=write: it also edits files in the folder. "
+                      "wait=false returns a process id at once; its answer comes when it ends, or with process id=ID wait=600. Uses up the user's "
+                      "quota with that service. Check what it reports before you rely on it.",
+    "list_models": "See which models and coding agents can take work now: the multi-model pool (id, strengths, usable or why not, context size, "
+                   "use in the last 5 hours and 7 days against the user's limits), the installed coding agents and the main models, each with "
+                   "speed, success and last error.\n"
+                   "Use it when the user names a model or asks which one is free, fast or has quota left. It gives no work itself: that is "
+                   "ask_model, ask_models, team or external_agent, and they choose a model by themselves when you name none. How good each one is "
+                   "at a kind of work: model_performance.",
 }

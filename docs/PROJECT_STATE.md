@@ -7,10 +7,11 @@ A full-scale software development and command center: autonomous, multi-agent, w
 
 ## Current State
 - **Date:** 2026-12-29
-- **Current version:** v1.8.3 (2026-12-29, `VERSION` and frontend package files).
+- **Current version:** v1.8.4 (2026-12-29, `VERSION` and frontend package files).
 - **Active task:** what v1.7.7 leaves open: findings 1233, 1360 and 1368, a real phone, the ngrok address itself, Kimi and MiniMax (NVIDIA did not answer). F13 (whether two NVIDIA keys share one quota) can only be checked in the account; the 429 wait from the server (N2) is in place but not yet run live.
-- **Last release:** v1.8.3 (2026-12-29): security fixes; before it v1.8.2.
+- **Last release:** v1.8.4 (2026-12-29): clearer MCP tool texts; before it v1.8.3.
 - **Recent releases:**
+  - v1.8.4 (2026-12-29): clearer MCP tool texts
   - v1.8.3 (2026-12-29): security fixes
   - v1.8.2 (2026-12-29): video studio preview
   - v1.8.1 (2026-12-29): social media, start to finish
@@ -59,6 +60,10 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - toggle popovers, a drawing pad, folder upload and goal mode
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
+
+## v1.8.4 (2026-12-29): clearer MCP tool texts
+
+- **MCP tool texts:** 11 more tools (search, computer info, model tools) name when to use them and their neighbour, in `mcp_texts.py` and `mcp_server.py`. Names, parameters and marks of the 71 tools are the same as in v1.8.3. Finding 1510, from the Glama score.
 
 ## v1.8.3 (2026-12-29): security fixes
 

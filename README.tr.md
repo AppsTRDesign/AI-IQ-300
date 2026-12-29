@@ -133,10 +133,11 @@ Ekip lideri olarak çalışan Codex, AI IQ 300'e **tek** bir `ask_models` çağr
 
 <p align="center"><sub>Bir mesaj nasıl işlenir, ekip işi nasıl bölüşür, hatadan sonra ne olur: <a href="docs/WORKFLOW.tr.md">AI IQ 300 nasıl çalışır</a></sub></p>
 
-## 🆕 v1.7.8 – v1.8.3'te yeni
+## 🆕 v1.7.8 – v1.8.4'te yeni
 
 | | |
 |---|---|
+| 🧭 | **Daha açık MCP araçları (v1.8.4):** diğer yapay zekâ programları her araçta onu ne zaman, komşusunu ne zaman seçeceğini okur |
 | 🛡️ | **Güvenlik düzeltmeleri (v1.8.3):** kötü niyetli bir MCP sunucusu artık "Oturum aç" üzerinden kod çalıştıramaz, uygulamayı bilgisayarınızdaki adreslere yönlendiremez; ağ yolları ve indirilen video projeleri daha güvenli. Lütfen güncelleyin |
 | 🧰 | **27 beceri ve 10 rol yeniden yazıldı,** kendi 101 aracıyla: 22 hazır site, 6 yönetim paneli, uygulama ekranları, SEO, güvenlik ve kod denetimi; her model, takım ve kodlama ajanı kullanır |
 | 🎬 | **19 video şablonu,** 54 ses efekti, 26 ses karakteri; HyperFrames, Remotion ve OpenMontage video stüdyosunun içinde; şablonların başlıkları ve fiyat etiketleri artık önizlemede oynar (v1.8.2) |

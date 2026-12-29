@@ -4,6 +4,11 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](docs/PROJECT_STATE.tr.md) dosyasında.
 
+## v1.8.4 ile gelenler (daha açık MCP araç metinleri)
+
+- **Birbirine benzeyen araçlar ayrıldı:** diğer yapay zekâ programları artık 11 aracın her birinde onu ne zaman seçeceğini ve kalan işler için hangi komşu aracın olduğunu okur: web araması, araştırma ve sayfa okuma; bilgisayarın özeti, donanımı ve telefon araçları; tek model, birkaç model, ekip, kodlama ajanı ve model listesi.
+- **Başka bir şey değişmez:** 71 araç aynı adlar, parametreler ve izinlerle önceki gibi çalışır. Uygulamanın kendi modelleri kendi metinlerini kullanır.
+
 ## v1.8.3 ile gelenler (güvenlik düzeltmeleri)
 
 Başkalarının çalıştırdığı MCP sunucularını ekliyorsanız ya da başkasından gelen proje ve dosyaları açıyorsanız güncelleyin.
