@@ -165,8 +165,9 @@ def _pos(v, axis: str, text: bool = False) -> str:
 
 
 def _esc(path: str) -> str:
-    """A path inside a filter argument: forward slashes, colons escaped, quoted."""
-    return "'" + path.replace("\\", "/").replace(":", "\\:").replace("'", "\\'") + "'"
+    """A path inside a filter argument: forward slashes, colons escaped, quoted. ffmpeg reads it twice (the graph, then the filter) and
+    knows no escape inside '...': a ' in a folder's name ended the quotes."""
+    return "'" + path.replace("\\", "/").replace(":", "\\:").replace("'", "\\'\\''") + "'"
 
 
 def _first(paths: list[str]) -> str:
@@ -748,8 +749,11 @@ def plan(spec: dict, probes: dict[str, dict], root: Path, textdir: Path, font: s
                 elif val:
                     n += 1
                     a = A + (0.35 if key == "subtitle" else 0)
+                    color = str(sc.get("color") or "white")
+                    if not COLOR_RE.fullmatch(color):  # it stands in ffmpeg's filter text: a comma in it began a filter of its own (finding 1506)
+                        raise TimelineError(f"{where}: color {color!r} is not valid (use a name like white or #ffcc00)")
                     post += [("text", f) for f in text_filters(str(val), style, a, B, W, H, fonts, textdir,
-                                                               f"scene{k}_{key}", str(sc.get("color") or "white"))]
+                                                               f"scene{k}_{key}", color)]
             if pr.get("audio") and kind == "video":
                 vol = _num(sc.get("volume", 0.0 if spec.get("music") or sc.get("say") else 1.0), f"{where} volume", 0, 4, 1)
                 if vol > 0:

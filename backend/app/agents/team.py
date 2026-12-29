@@ -904,7 +904,7 @@ class Shared:
         import difflib
         words = lambda t: re.findall(r"[^\W_]+", t.casefold())[:300]  # noqa: E731
         # a file, a name in code or a number that was not in it is the news: "the hook in header.php" and "... in footer.php" are two messages
-        named = lambda t: {w.strip(".") for w in re.findall(r"[\w./\\-]*[\d._/\\][\w./\\-]*", t.casefold())} - {""}  # noqa: E731
+        named = lambda t: {w.strip(".") for w in re.findall(r"[\w./\\-]+", t.casefold()) if re.search(r"[\d._/\\]", w)} - {""}  # noqa: E731
         since = max((n for n, m in enumerate(self.messages) if m["from"] == to or m.get("kind") in ("return", "fixed") and me in (m["from"], m["to"])), default=-1)  # after a word of theirs or a repair, the same words are a new message
         new, had = words(text), [m["text"] for m in self.messages[since + 1:] if m["from"] == me and m["to"] in (to, "all")]
         near = [r for t in had if named(text) <= named(t) and (r := difflib.SequenceMatcher(None, new, words(t), autojunk=False).ratio()) > 0.55]

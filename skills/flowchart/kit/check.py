@@ -19,7 +19,7 @@ CDN = "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"
 
 def look(code: str) -> list[str]:
     out = []
-    if not re.match(r"\s*(?:%%[^\n]*\n\s*|---.*?---\s*)*(flowchart|graph)\b", code, re.S):
+    if not re.match(r"\s*(?:%%[^\n]*\n\s*)*(?:---.*?---\s*(?:%%[^\n]*\n\s*)*)?(flowchart|graph)\b", code, re.S):
         return out
     body = re.sub(r"\"[^\"]*\"|%%[^\n]*", '""', code)
     ids = {m[1] for m in re.finditer(r"(?m)(?:^|[\s&>|-])([A-Za-z_]\w*)\s*(?:\[|\(|\{|>\")", body)} - {"subgraph", "flowchart", "graph"}

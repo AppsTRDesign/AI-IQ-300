@@ -31,7 +31,7 @@ def want(p: wk.Page) -> dict[str, str]:
                 src[kind].add("https://" + h)
     if any("fonts.googleapis" in x for x in src["style"]):
         src["font"].add("https://fonts.gstatic.com")
-    inline = re.search(r"<script(?![^>]+src=)(?![^>]*ld\+json)[^>]*>\s*\S", p.html) or re.search(r"\son\w+=[\"']", p.html)
+    inline = re.search(r"<script(?![^>]+src=)(?![^>]*ld\+json)[^>]*>\s*\S", p.html, re.I) or re.search(r"\son\w+=[\"']", p.html, re.I)
     csp = ["default-src 'self'", "script-src 'self'" + "".join(" " + x for x in sorted(src["script"])), "style-src 'self' 'unsafe-inline'" + "".join(" " + x for x in sorted(src["style"])),
            "img-src 'self' data: https:", "font-src 'self'" + "".join(" " + x for x in sorted(src["font"])), "frame-src " + (" ".join(sorted(src["frame"])) or "'none'"), "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'self'"]
     out = {"Content-Security-Policy": "; ".join(csp), "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin", "Permissions-Policy": "camera=(), microphone=(), geolocation=()"}

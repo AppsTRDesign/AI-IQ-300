@@ -4,6 +4,18 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](docs/PROJECT_STATE.tr.md) dosyasında.
 
+## v1.8.3 ile gelenler (güvenlik düzeltmeleri)
+
+Başkalarının çalıştırdığı MCP sunucularını ekliyorsanız ya da başkasından gelen proje ve dosyaları açıyorsanız güncelleyin.
+
+- **MCP sunucusunda oturum açma (kritik):** kötü niyetli bir sunucu "Oturum aç" düğmesine, uygulamanın yetkisiyle kod çalıştıran bir adresle karşılık verebiliyordu. Artık yalnız http ve https sayfaları açılır.
+- **MCP sunucuları uygulamayı kendi bilgisayarınıza yönlendiremez:** internetteki bir sunucu, bağlanırken ya da oturum açarken uygulamaya bu bilgisayardaki adresleri çağırtabiliyordu. Bu, yönlendirmeden sonra da reddedilir. Ağ adresiyle (192.168…) eklenip girişini `localhost` diye bildiren sunucu da reddedilir: onu `localhost` olarak ekleyin.
+- **Başka bilgisayarların ağ yolları** çalışma klasörünün dışındaysa açılmadan önce reddedilir; kodlama ajanına giden mesajda resim olarak yazılsa da.
+- **İndirilen bir video projesi** yazı rengi üzerinden klasörünün dışına dosya yazabiliyordu; renkler artık denetlenir.
+- **Yedi metin kalıbı** özel hazırlanmış bir metinde uygulamayı donduruyordu; artık milisaniyeler içinde yanıt verir.
+- **Küçükler:** yolunda kesme işareti olan yazı tipi videoyu bozmaz; güvenlik becerisi büyük harfli `<SCRIPT>` etiketini de görür.
+- **MCP araçları daha açık anlatılır:** her biri ne zaman kullanılacağını ve ne döndüğünü söyler; silebilen araçlar bunu belirtir.
+
 ## v1.8.2 ile gelenler (video stüdyosu önizlemesi)
 
 - **Hazır parçalar Video Stüdyosu önizlemesinde oynar:** katmandaki videolar, yani 19 şablonun başlıkları, fiyat etiketleri ve altyazıları ilk karede duruyordu; yazılar render almadan görünmüyordu. Artık zaman çizelgesiyle birlikte oynar, onunla durur, çizelgeyi kaydırınca yerini bulur; kendi süresi bitince de bitmiş videodaki gibi kaybolur.

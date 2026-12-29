@@ -23,6 +23,7 @@ export function openAuthTab(url = "about:blank", note = "") {
 }
 
 export function sendAuthTab(w, url) {
+  if (!/^https?:\/\//i.test(url)) { try { w?.close(); } catch { /* closed already */ } return null; } // "javascript:..." would run as the app itself
   if (w && !w.closed) {
     try { w.location.href = url; return w; } catch { /* closed meanwhile */ }
   }

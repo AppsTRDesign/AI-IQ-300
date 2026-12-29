@@ -133,10 +133,11 @@ Codex, working as the lead, made **one** `ask_models` call to AI IQ 300: build a
 
 <p align="center"><sub>How a message is worked through, how a team shares a job and what happens after an error: <a href="docs/WORKFLOW.md">How AI IQ 300 works</a></sub></p>
 
-## 🆕 What's new in v1.7.8 – v1.8.2
+## 🆕 What's new in v1.7.8 – v1.8.3
 
 | | |
 |---|---|
+| 🛡️ | **Security fixes (v1.8.3):** a hostile MCP server can no longer run code through "Sign in" or send the app to addresses on your computer; safer network paths and downloaded video projects. Please update |
 | 🧰 | **27 skills and 10 roles rewritten,** with 101 tools of their own: 22 ready sites, 6 admin panels, app screens, SEO, security and code checks; every model, team and coding agent gets them |
 | 🎬 | **19 video templates,** 54 sound effects, 26 voice effects; HyperFrames, Remotion and OpenMontage inside the video studio; the templates' titles and price tags now play in the preview (v1.8.2) |
 | 🎞️ | **Video Studio with a chat beside the timeline:** choose the model and its effort there, and watch scenes, texts and music change while it works |

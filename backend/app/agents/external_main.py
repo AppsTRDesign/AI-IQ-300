@@ -985,7 +985,8 @@ async def _execute(run: Run, user_text: str, opts: dict) -> None:
         pics = [str(root / f.strip()) for line in re.findall(r"\[Attached files, saved in the working folder: ([^\]]+)\]",
                                                             user_text)
                 for f in line.split(",") if f.strip().lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".webp"))]
-        pics = [x for x in pics if Path(x).is_file()]
+        from .. import policy  # the line may stand in a text from outside: only pictures of this folder (finding 1505)
+        pics = [x for x in pics if not policy.other_share(x, root) and Path(x).resolve().is_relative_to(root.resolve()) and Path(x).is_file()]
         if pics and not adapter.attach_images(argv, pics):
             prompt += "\n\n[Attached pictures - look at them with your file reading tool: " + ", ".join(pics) + "]"
         if adapter.prompt_via == "arg":  # the prompt is the argument right after -p (stdin is not read)

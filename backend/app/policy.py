@@ -168,6 +168,18 @@ def _own_folder(target: Path, base: Path) -> Path | None:
     return mine if mine == base or base in mine.parents else None
 
 
+def other_share(rel: str, *bases: Path | str) -> bool:
+    """A network path (\\\\server\\share\\x) on another share than these folders. Only looking at it signs Windows in at that server
+    with the user's name and password hash, so it is refused by its name, before anything asks the disk (finding 1505)."""
+    if os.name != "nt" or not re.match(r"[\\/]{2}", rel := str(expand_vars(rel) or "").strip()) \
+            or re.match(r"[\\/]+[A-Za-z]:[\\/]", rel):  # "//C:/x" is C:\x written like an address
+        return False
+    drive = Path(rel).drive.lower()
+    if re.fullmatch(r"\\\\[?.]\\[a-z]:", drive):  # \\?\C:\x is a path of this computer
+        return False
+    return drive not in {Path(b).resolve().drive.lower() for b in bases}
+
+
 def resolve_in(base: Path, rel: str, allow_outside: bool = False) -> Path:
     """Resolve a path (following symlinks/junctions) and reject escapes from base unless allowed."""
     base = base.resolve()
@@ -211,6 +223,8 @@ def resolve_in(base: Path, rel: str, allow_outside: bool = False) -> Path:
         raise PermissionError(f"{rel} is a Linux path inside WSL, not a Windows file: read or change it with wsl_env "
                               "action=run (e.g. cat / tee), or work in the project folder")
     p = Path(rel)
+    if not allow_outside and other_share(rel, base):
+        raise PermissionError(f"Path escapes workspace: {rel}. Only {base} is open: write the path from there on, e.g. {p.name or 'index.html'}, for a trial file too")
     # The project folder's own name written in front ("Ofis-2-67af/duyuru.txt" inside Ofis-2-67af): the lead says where the
     # work is, the member writes it down as a path, and the files went into a second folder of the same name. A name that
     # can be a code package (mysite/mysite) is left alone, and so is a folder that is really there.

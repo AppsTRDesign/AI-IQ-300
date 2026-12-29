@@ -73,7 +73,7 @@ def _run_of(family: str, name: str) -> dict:
         return {"steps": 4 if "schnell" in n else 20, "cfg": 1.0, "sampler": "euler", "px": px}
     if re.search(r"sd[ _-]?xl[ _-]turbo", n):  # made for 512 px and no guidance
         return {"steps": 4, "cfg": 1.0, "sampler": "euler_a", "px": 512}
-    if m := re.search(r"(\d+)[ _-]?steps?", n):
+    if m := re.search(r"(?<!\d)(\d+)[ _-]?steps?", n):
         few = max(1, min(50, int(m.group(1))))
         return {"steps": few, "cfg": 1.0 if few <= 8 else 6.0, "sampler": "euler", "px": px, **({"scheduler": "sgm_uniform"} if few <= 8 else {})}
     if "lcm" in n:

@@ -173,6 +173,7 @@ export function BrowserDialog({ target, docked = false, onClose }) {
   const dims = SIZES.find((s) => s[0] === size)[2];
   let fit = 1;
   const [w, h] = dims ? (turned ? [dims[1], dims[0]] : dims) : [null, null];
+  const link = (real ? address : frameUrl || url) || "";
   const host = (() => { try { return new URL(address || url).host; } catch { return url; } })();
   const title = pageTitle || (dialog.path ? nameOf(dialog.path) : host);
   const onPage = (p) => { setNav(p); if (p.title) setPageTitle(p.title); if (p.loading === true) setLogs([]); if (p.loading !== undefined) setLoading(p.loading); if (p.url && p.url !== "about:blank" && !document.activeElement?.matches?.("[data-address]")) { setAddress(p.url); } };
@@ -220,7 +221,7 @@ export function BrowserDialog({ target, docked = false, onClose }) {
           </button>
           <button onClick={() => { const now = LOCAL.test(address) || /^https?:/i.test(address) ? address : url; setUrl(now); setReal(!real); setLoading(true); setLogs([]); setBridge(false); setNonce((n) => n + 1); }} title={t(real ? "lb_to_frame" : "lb_to_real")} aria-label={t("lb_real")} aria-pressed={real}
             className={`rounded-lg p-1.5 hover:bg-hover ${real ? "bg-accent-soft text-accent" : "text-muted"}`}><AppWindow size={15} /></button>
-          <a href={(real ? address : frameUrl || url) || undefined} target="_blank" rel="noreferrer" title={t("open_new_tab")} aria-label={t("open_new_tab")} className="hidden rounded-lg p-1.5 text-muted hover:bg-hover sm:block"><ExternalLink size={15} /></a>
+          <a href={/^https?:\/\//i.test(link) ? link : undefined} target="_blank" rel="noreferrer" title={t("open_new_tab")} aria-label={t("open_new_tab")} className="hidden rounded-lg p-1.5 text-muted hover:bg-hover sm:block"><ExternalLink size={15} /></a>
           {dialog.path && <RevealButton path={dialog.path} base={dialog.base} size={15} className="hidden rounded-lg p-1.5 text-muted hover:bg-hover sm:block" />}
           {!docked && <button onClick={close} title={t("close")} aria-label={t("close")} className="rounded-lg p-1.5 text-muted hover:bg-hover"><X size={18} /></button>}
         </div>

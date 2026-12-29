@@ -7,10 +7,11 @@ A full-scale software development and command center: autonomous, multi-agent, w
 
 ## Current State
 - **Date:** 2026-12-29
-- **Current version:** v1.8.2 (2026-12-29, `VERSION` and frontend package files).
+- **Current version:** v1.8.3 (2026-12-29, `VERSION` and frontend package files).
 - **Active task:** what v1.7.7 leaves open: findings 1233, 1360 and 1368, a real phone, the ngrok address itself, Kimi and MiniMax (NVIDIA did not answer). F13 (whether two NVIDIA keys share one quota) can only be checked in the account; the 429 wait from the server (N2) is in place but not yet run live.
-- **Last release:** v1.8.2 (2026-12-29): video studio preview; before it v1.8.1.
+- **Last release:** v1.8.3 (2026-12-29): security fixes; before it v1.8.2.
 - **Recent releases:**
+  - v1.8.3 (2026-12-29): security fixes
   - v1.8.2 (2026-12-29): video studio preview
   - v1.8.1 (2026-12-29): social media, start to finish
   - v1.8.0 (2026-12-29): messages to a working coding agent
@@ -58,6 +59,14 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - toggle popovers, a drawing pad, folder upload and goal mode
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
+
+## v1.8.3 (2026-12-29): security fixes
+
+- **MCP client:** `mcp_client.py` takes only http(s) sign-in, token and registration addresses, and `_keep_out` / `_guard` stop a remote server from sending the app to this computer, redirects included. `authTab.js` and `MediaViewer.jsx` open only http(s).
+- **Paths:** `policy.py` `other_share` refuses a foreign network share before the disk is touched; `registry.py` and `external_main.py` follow it.
+- **Video:** `video_edit.py` checks the colour of scene texts and quotes an apostrophe in a font path.
+- **Patterns:** seven regular expressions made linear, compared with the old ones on random texts and 80 real files.
+- **MCP tool texts:** `mcp_texts.py` and the delete / read-only marks in `mcp_server.py`. Findings 1502–1509, from the Glama score and the 111 open CodeQL alerts (14 fixed, 97 false).
 
 ## v1.8.2 (2026-12-29): video studio preview
 
@@ -175,7 +184,7 @@ A full-scale software development and command center: autonomous, multi-agent, w
 
 - **Deleting** (`leftovers.py`, `tools/langserver.py`): `purge()` first calls `langserver.release(folder)`, which stops the language servers working in that folder or below it; their working folder kept it locked on Windows. The `leftover` event is only sent when files are left, `leftover_gone` only when the user had heard of them (finding 339).
 - **Release files:** exactly four, without a version: `AI-IQ-300-Setup.exe`, `ai-iq-300_all.deb`, `AI-IQ-300-linux.run`, `AI_IQ_300.zip`. `packages.yml` renames what it builds; the rule is in `docs/TEMIZ_ZIP_KURALLARI.md`.
-- **Glama:** `glama.json` (maintainer) and `backend/mcp_start.py`: starts uvicorn on a free loopback port, switches the MCP server on (level `auto`, `AIIQ_MCP_ACCESS`) and runs `mcp_stdio_proxy` against it. Build steps on Glama: `uv venv --python 3.12 .venv`, `uv pip install --python .venv/bin/python -r requirements.txt`.
+- **Glama:** `glama.json` (maintainer) and `backend/mcp_start.py`: starts uvicorn on a free loopback port, switches the MCP server on (level `auto`, `AIIQ_MCP_ACCESS`) and runs `mcp_stdio_proxy` against it. Build steps on Glama: `uv venv --python 3.12 .venv`, `uv pip install --python .venv/bin/python -r requirements.txt`. What outside programs read about the tools is in `backend/app/mcp_texts.py`; the app's own models keep the short texts.
 - **Documents:** ten document pairs moved from the root to `docs/`; `set_version.py` checks `docs/PROJECT_STATE*.md`. The README demos are `screenshots/media/demo-en.gif` and `demo-tr.gif` (in the zip too since v1.7.8).
 
 ## v1.7.0 (2026-12-23): messages while a task runs, new automations, far less RAM

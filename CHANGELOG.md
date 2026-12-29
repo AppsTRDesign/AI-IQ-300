@@ -4,6 +4,18 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](docs/PROJECT_STATE.md).
 
+## New in v1.8.3 (security fixes)
+
+Update if you add MCP servers that others run, or open projects and files that come from others.
+
+- **Signing in to an MCP server (critical):** a hostile server could answer "Sign in" with an address that ran code with the rights of the app. Only http and https pages are opened now.
+- **MCP servers cannot send the app to your own computer:** a server on the internet could make the app call addresses on this computer while connecting or signing in. That is refused, also after a redirect. A server you add by its network address (192.168…) that announces its sign-in as `localhost` is refused too: add it as `localhost`.
+- **Network paths of other computers** outside the working folder are refused before they are opened, also when they are written as a picture in a message to a coding agent.
+- **A downloaded video project** could write a file outside its folder through a text colour; colours are checked now.
+- **Seven text patterns** could freeze the app on a specially made text; they answer in milliseconds now.
+- **Small:** a font whose path has an apostrophe no longer breaks the video, and the security skill also sees `<SCRIPT>` in capitals.
+- **MCP tools described more clearly:** each says when to use it and what it returns; tools that can delete say so.
+
 ## New in v1.8.2 (video studio preview)
 
 - **Ready parts play in the Video Studio preview:** videos on a layer, among them the titles, price tags and captions of the 19 templates, stood still at their first frame, so the texts were not to be seen before the render. They now run with the timeline, stop with it and follow when you move it; past their own end they are gone, as in the finished video.

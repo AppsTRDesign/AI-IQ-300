@@ -23,7 +23,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-from . import mcp_icons, mcp_live, mcp_prefs, mcp_spaces, mcp_view
+from . import mcp_icons, mcp_live, mcp_prefs, mcp_spaces, mcp_texts, mcp_view
 from .agents.prompts import BUILD
 from .config import DATA_DIR, get_secret, load_settings, redact, save_settings, set_secret
 from .events import bus
@@ -39,6 +39,7 @@ READ_TOOLS = {"show_progress", "task_result", "open_folder", "send_file", "healt
               "mcp_search", "places", "use_skill"}
 # Hand work to models, which then use this connection's tools themselves. At the read level too: they get READ_TOOLS.
 ASKING = {"ask_model", "ask_models", "team"}
+LOOKS_ONLY = READ_TOOLS | {"browser_snapshot", "browser_find"}  # marked read-only for the client; the read level itself has no browser
 CARD_TOOLS = ASKING | {"external_agent"}  # models at work for a while: the user always gets to see them
 LOOKS = READ_TOOLS | {"remember", "process", "stop", "mcp"}  # one of these alone is no task to follow on a card
 # Tools that work only inside one of the app's own chat tasks (its task list, its tool groups, its browser hand-over to
@@ -62,8 +63,10 @@ GROUPS = {
     "memory": ["remember", "recall", "use_skill"],
     "mcp": ["mcp", "mcp_search"],
 }
-DESTRUCTIVE = {"external_agent", "delete_file", "run", "start", "stop", "process", "edit_video", "wsl_env", "mobile_env"}
-OPEN_WORLD = {"web_search", "fetch_url", "research", "places", "browser_check", "web_screenshot", "stock_photo", "mcp", "social",
+# google, mcp, office and doc_template can delete too (Glama found their texts and these marks at odds, 2026-12-29)
+DESTRUCTIVE = {"external_agent", "delete_file", "run", "start", "stop", "process", "edit_video", "wsl_env", "mobile_env",
+               "google", "mcp", "office", "doc_template"}
+OPEN_WORLD = {"web_search", "fetch_url", "research", "places", "browser_check", "web_screenshot", "stock_photo", "mcp", "social", "google",
               "mcp_search", "ask_model", "ask_models", "team", "external_agent", "generate_image", "generate_video", "animate_image", "sound_effect"}
 
 
@@ -290,15 +293,15 @@ OWN_TOOLS = {
         "description": "The answer of a tool call that was still working when its time was over: such a call says so and gives "
                        "an id. Waits for it; call it again while it says the work goes on. id=\"done\" ends the live card of "
                        "show_progress: call it once, when the whole task is finished, right before your last answer.",
-        "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]},
+        "inputSchema": {"type": "object", "properties": {"id": {"type": "string", "description": "The id the unfinished call gave, or done"}}, "required": ["id"]},
         "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
     "send_file": {
         "name": "send_file", "title": "Send file",
-        "description": "Get files that are on the user's computer, of any type: pictures come as images, every file with "
-                       "its full path and, for Claude over the internet, a download link. In programs that support it the "
-                       "user sees the files in the chat, with a preview and download buttons. Call it once at the end with "
-                       "every file the user asked for (also the ones written with write_file), and for files that were "
-                       "there before.",
+        "description": "Hand finished files from the user's computer to the user. Call it once at the end with every file they asked for, also "
+                       "those made with write_file and those that were there before; to read a file yourself use read_file or read_document.\n"
+                       "Pictures come back as images, every file with its full path and, over the internet, with a download link. Programs that "
+                       "can show files present them in the chat with a preview. Files that do not exist are named and the others are still "
+                       "sent. The files themselves are not changed.",
         "inputSchema": {"type": "object", "properties": {
             "paths": {"type": "array", "minItems": 1, "maxItems": 12, "items": {"type": "string"},
                       "description": "Files, relative to the conversation's folder; a folder is sent as one .zip"},
@@ -309,7 +312,8 @@ OWN_TOOLS = {
         "description": "Call it before you hand over a web site or an Android app you made or changed in the conversation's folder. The app "
                        "opens every page the site links to in a real browser on a copy (a computer, a tablet, a phone), sends its forms once, or goes "
                        "through every screen of the built APK on the running emulator; with see=true a model that sees also judges the pictures. You get the "
-                       "errors with file and line, what is measured wrong on the pages, what looks wrong with the change it needs, and the pictures. Put all of that right in one go, that is the last revision.",
+                       "errors with file and line, what is measured wrong on the pages, what looks wrong with the change it needs, and the pictures. Put all of that right in one go, that is the last revision. "
+                       "For a single page, or a site that is not yours, use browser_check.",
         "inputSchema": {"type": "object", "properties": {
             "goal": {"type": "string", "description": "What the site or app is for and what the user asked for, in a few sentences"},
             "see": {"type": "string", "enum": ["true", "false"], "description": "true: a model that sees also judges the pictures (slower)"},
@@ -358,6 +362,7 @@ OWN_TOOLS = {
 }
 # What the app's own description says of these is about a chat of the app
 DESCRIPTIONS = {
+    **mcp_texts.TEXTS,
     "ask_model": CARD_FIRST + "Hand a complete task to another model: one of the app's multi-model pool, a model installed on this computer "
                  "(Ollama, llama.cpp) or a coding agent (codex, claude, agy). It has the same tools and the same access as you "
                  "here and works by itself: it searches the web, reads pages, reads and writes files in the conversation's "
@@ -666,7 +671,7 @@ def schemas(access: str | None = None, cards: bool = False, own_card: bool = Fal
     out = [{"name": s["name"], "title": mcp_live.label(s["name"]),
              "description": DESCRIPTIONS.get(s["name"], s["description"]) + (_pool_note() if s["name"] in ASKING else _skills_note() if s["name"] == "use_skill" else ""),
              "inputSchema": _lean({"type": "object", **{k: v for k, v in params(s).items() if k != "type"}}),
-             "annotations": {"readOnlyHint": s["name"] in READ_TOOLS or (reading and s["name"] in ASKING),
+             "annotations": {"readOnlyHint": s["name"] in LOOKS_ONLY or (reading and s["name"] in ASKING),
                              "destructiveHint": s["name"] in DESTRUCTIVE or (not reading and s["name"] in ASKING),
                              "openWorldHint": s["name"] in OPEN_WORLD}}
             for s in tool_schemas(set(tool_names(access)) - set(OWN_TOOLS))] + [  # look_over is both: listed twice, a client saw two tools of one name (finding 1427)

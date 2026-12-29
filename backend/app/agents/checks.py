@@ -120,7 +120,7 @@ TR_WORDS, EN_WORDS = LANG_WORD_RX["tr"], LANG_WORD_RX["en"]  # intents.json, as 
 
 
 def _lang_counts(text: str) -> tuple[int, int]:
-    sample = re.sub(r"```.*?```|`[^`]*`|https?://\S+|[\w./\\-]+\.\w{1,5}\b", " ", text or "", flags=re.S)
+    sample = re.sub(r"```.*?```|`[^`]*`|https?://\S+|(?<![\w./\\-])[\w./\\-]+\.\w{1,5}\b", " ", text or "", flags=re.S)
     tr = len(TR_CHARS.findall(sample)) + 2 * len(TR_WORDS.findall(sample))
     return tr, len(EN_WORDS.findall(sample))
 
@@ -379,7 +379,7 @@ def _prose(text: str) -> str:
 # The note _history adds to earlier answers; a model that copies it into its reply is pretending to have acted.
 # The whole line: its content holds JSON with its own brackets (`"photos": ["a.jpg"]`), so "up to the first ]" left
 # the rest of the line visible in the chat.
-ACTION_ECHO = re.compile(r"[ \t]*\[Tool actions in this turn[^\n]*(?:\n|$)")
+ACTION_ECHO = re.compile(r"(?<![ \t])[ \t]*\[Tool actions in this turn[^\n]*(?:\n|$)")
 
 
 # Output files named in the answer's prose ("open donanim_raporu.pdf"): each must exist on disk.

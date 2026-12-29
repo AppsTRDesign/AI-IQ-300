@@ -308,7 +308,7 @@ def _py_inline(command: str) -> tuple[str, str]:
     (`php --`, `node -`) with the code, bash escapes undone, in a literal here-string."""
     pre, out, pos, n = "", "", 0, 0
     # the same in single quotes with " in it (node -e 'console.log("x y")'): 5.1 hands it over without them
-    for m in reversed(list(re.finditer(r"""(?<![\w.-])((?:python3?|py|node|php)(?:\.exe)?)[ \t]+(-[cer])[ \t]+'((?:[^']|'')*"(?:[^']|'')*)'(?=[ \t]*(?:$|[|;\n]))""", command, re.I))):
+    for m in reversed(list(re.finditer(r"""(?<![\w.-])((?:python3?|py|node|php)(?:\.exe)?)[ \t]+(-[cer])[ \t]+'((?:[^'"]|'')*"(?:[^']|'')*)'(?=[ \t]*(?:$|[|;\n]))""", command, re.I))):
         prog = m.group(1).lower().removesuffix(".exe")
         if m.group(2) != INLINE_FLAG.get(prog, "-c") or re.search(r"(?m)^'@", m.group(3)):
             continue

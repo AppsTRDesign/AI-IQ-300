@@ -453,6 +453,8 @@ def _path(ctx: ToolContext, rel: str) -> Path:
         return target
     except PermissionError:
         # a path in one of the environment's added folders is as allowed as the main folder
+        if policy.other_share(rel, ctx.root, *extra_roots(ctx)):
+            raise
         target = policy.resolve_in(ctx.root, rel, allow_outside=True)
         for extra in extra_roots(ctx):
             base = Path(extra).resolve()

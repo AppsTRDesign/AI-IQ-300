@@ -7,10 +7,11 @@ Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsaml
 
 ## Mevcut Durum
 - **Tarih:** 2026-12-29
-- **Güncel sürüm:** v1.8.2 (2026-12-29, `VERSION` ve frontend paket dosyaları).
+- **Güncel sürüm:** v1.8.3 (2026-12-29, `VERSION` ve frontend paket dosyaları).
 - **Aktif görev:** v1.7.7'nin açık kalanları: bulgu 1233, 1360 ve 1368, gerçek telefon, ngrok adresinin kendisi, Kimi ve MiniMax (NVIDIA yanıt vermedi). F13 (iki NVIDIA anahtarının tek kotayı paylaşıp paylaşmadığı) yalnızca hesapta denetlenebilir; sunucunun bildirdiği 429 beklemesi (N2) yerinde ama henüz canlı koşulmadı.
-- **Son sürüm:** v1.8.2 (2026-12-29): video stüdyosu önizlemesi; öncesi v1.8.1.
+- **Son sürüm:** v1.8.3 (2026-12-29): güvenlik düzeltmeleri; öncesi v1.8.2.
 - **Son sürümler:**
+  - v1.8.3 (2026-12-29): güvenlik düzeltmeleri
   - v1.8.2 (2026-12-29): video stüdyosu önizlemesi
   - v1.8.1 (2026-12-29): baştan sona sosyal medya
   - v1.8.0 (2026-12-29): çalışan kodlama ajanına mesaj
@@ -40,6 +41,14 @@ Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsaml
 - **v0.16.0 ve öncesi:** v0.16.0 tamamlandı (susan akışlarda bağlantı denetimi, ücretli + ücretsiz AI video, medya model seçiciler, gömme / kapatılmış modelsiz canlı listeler, MCP sekmeleri, kurulum ilerlemesi). v0.15.1 tamamlandı (internet kesintisi: algılanır, gösterilir, görev bekleyip aynı modelle kaldığı yerden sürer; kurulumda çevrimdışı / proxy desteği). v0.15.0 tamamlandı (adım kaydı düzeltmeleri, modüler orkestratör / registry, profesyonel kurulum). v0.12.0 tamamlandı (zayıf modeller: düz metin araç çağrıları çalıştırılır, istenen dosya diskte denetlenir, system_info, sohbet araması, model kaydı, LM Studio bellek koruması, test paketi, orkestratör bölündü); v0.11.0 tamamlandı (kapsamlı tarama: yalın istem, kopma ve model değişiminde süreklilik, modeli kapatmayan RAM / VRAM koruması, eksiksiz WebSocket yeniden bağlanma, yarış düzeltmeleri); v0.10.7 tamamlandı (toplu seçme/silme, ilk mesajda yetenekler, 14 dilde araç algılama, bölmeden yazım); v0.10.6 tamamlandı (web tasarımı + stock_photo, sayfa JS/kırık görsel testi, gerçek sayıya çapalı bağlam, yerel pencere büyütme, Markdown canlı yanıt); v0.10.5 tamamlandı (gerçek token verisi, görsel model, ayar denetimi); v0.10.4 tamamlandı (ayarlar, yerel GPU, MCP, araç zinciri, beceriler); v0.10.3 tamamlandı (canlı test: Evren auto, NVIDIA Nemotron 3 Ultra 550B, Groq)
 - **v0.10.0** ile gelenler: profesyonel belge motoru (Chromium PDF/HTML + KaTeX, tasarımlı DOCX/PPTX/XLSX), ayarlanabilir akış zaman aşımları ve parçalı yazma, run_state.json ile kesinti sonrası devam, paralel araç yürütme, canlı todos, çok dilli niyet tablosu, zengin mesaj kutusu, mesaj sayfalama/kopyala/sil/alıntı, sağ tık menüleri, gruplu değişiklik kartı, medya oynatıcılar, servis kartları, kota/bakiye ekranı.
 - **v0.6** ile gelenler: kesintisiz orkestrasyon (devam ettirme, sessiz araç yazımında heartbeat, görev içi bağlam kırpma/özetleme, canlı bağlam sayımı, takılı adım temizliği, tekrar eden çağrı koruması, asılsız dosya iddiası koruması), todo aracı + canlı yapılacaklar listesi, otomatik yetenek algılama (use_skill), bilgi sorularında salt-okuma araçlar, arama alaka filtresi + Bing URL çözümü, canlı gruplu adımlar, model seçiciden bağlam düzenleme (ayarlarla senkron), aç/kapat popover'lar, çizim ekranı, klasör yükleme, hedef modu, belge kartları ve önizleme (xlsx/docx/pdf/pptx), kökteki gereksiz docs/ kaldırıldı.
+
+## v1.8.3 (2026-12-29): güvenlik düzeltmeleri
+
+- **MCP istemcisi:** `mcp_client.py` yalnız http(s) oturum açma, token ve kayıt adreslerini kabul eder; `_keep_out` / `_guard` uzaktaki bir sunucunun uygulamayı bu bilgisayara yönlendirmesini, yönlendirmeler dahil, durdurur. `authTab.js` ve `MediaViewer.jsx` yalnız http(s) açar.
+- **Yollar:** `policy.py` `other_share` yabancı ağ paylaşımını diske dokunmadan reddeder; `registry.py` ve `external_main.py` buna uyar.
+- **Video:** `video_edit.py` sahne yazısının rengini denetler, yazı tipi yolundaki kesme işaretini korur.
+- **Kalıplar:** yedi düzenli ifade doğrusal hâle geldi; eskileriyle rastgele metinlerde ve 80 gerçek dosyada karşılaştırıldı.
+- **MCP araç metinleri:** `mcp_texts.py` ve `mcp_server.py` içindeki silme / salt okuma işaretleri. Bulgular 1502–1509, Glama notundan ve 111 açık CodeQL uyarısından (14 düzeltildi, 97 yanlış alarm).
 
 ## v1.8.2 (2026-12-29): video stüdyosu önizlemesi
 
@@ -157,7 +166,7 @@ Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsaml
 
 - **Silme** (`leftovers.py`, `tools/langserver.py`): `purge()` önce `langserver.release(klasör)` çağırır; bu, o klasörde ya da altında çalışan dil sunucularını kapatır. Çalışma klasörleri olduğu için Windows'ta onu kilitliyorlardı. `leftover` olayı yalnızca dosya kaldıysa, `leftover_gone` yalnızca kullanıcı bunları duyduysa gönderilir (bulgu 339).
 - **Sürüm dosyaları:** tam dört tane, adlarında sürüm yok: `AI-IQ-300-Setup.exe`, `ai-iq-300_all.deb`, `AI-IQ-300-linux.run`, `AI_IQ_300.zip`. `packages.yml` ürettiğini yeniden adlandırır; kural `docs/TEMIZ_ZIP_KURALLARI.md` içinde.
-- **Glama:** `glama.json` (bakımcı) ve `backend/mcp_start.py`: uvicorn'u boş bir yerel portta başlatır, MCP sunucusunu açar (düzey `auto`, `AIIQ_MCP_ACCESS`) ve `mcp_stdio_proxy`'yi ona bağlar. Glama'daki derleme adımları: `uv venv --python 3.12 .venv`, `uv pip install --python .venv/bin/python -r requirements.txt`.
+- **Glama:** `glama.json` (bakımcı) ve `backend/mcp_start.py`: uvicorn'u boş bir yerel portta başlatır, MCP sunucusunu açar (düzey `auto`, `AIIQ_MCP_ACCESS`) ve `mcp_stdio_proxy`'yi ona bağlar. Glama'daki derleme adımları: `uv venv --python 3.12 .venv`, `uv pip install --python .venv/bin/python -r requirements.txt`. Dış programların araçlar için okuduğu metinler `backend/app/mcp_texts.py` içindedir; uygulamanın kendi modelleri kısa metinleri görür.
 - **Belgeler:** on belge çifti kökten `docs/` klasörüne taşındı; `set_version.py` `docs/PROJECT_STATE*.md` dosyalarına bakar. README örnekleri `screenshots/media/demo-en.gif` ve `demo-tr.gif` (v1.7.8'den beri zipte de var).
 
 ## v1.7.0 (2026-12-23): görev sürerken mesaj, yeni otomasyonlar, çok daha az RAM

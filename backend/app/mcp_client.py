@@ -317,7 +317,7 @@ class Server:
 
         def handle(event: str, data: str) -> None:
             if event == "endpoint":
-                self._sse_post = urljoin(url, data.strip())
+                self._sse_post = urljoin(url, data.strip())  # checked in _sse_send
                 if not ready.done():
                     ready.set_result(True)
                 return
@@ -330,7 +330,7 @@ class Server:
 
         async def run() -> None:
             try:
-                async with httpx.AsyncClient(timeout=httpx.Timeout(30, read=None), follow_redirects=True) as c, \
+                async with httpx.AsyncClient(timeout=httpx.Timeout(30, read=None), follow_redirects=True, event_hooks=_guard(url)) as c, \
                         c.stream("GET", url, headers=headers) as r:
                     if r.status_code == 401 or (r.status_code == 403 and "resource_metadata" in r.headers.get("www-authenticate", "")):
                         raise MCPError(f"SIGN_IN_REQUIRED: HTTP {r.status_code} - this server needs you to sign in")
@@ -365,6 +365,7 @@ class Server:
         from .llm.providers import pooled
         if not self._sse_post:
             raise MCPError("server is not running")
+        await _keep_out(self.cfg["url"], self._sse_post)
         headers = await self._auth_headers({"Content-Type": "application/json"})
         async with pooled(timeout=CALL_TIMEOUT) as c:
             r = await c.post(self._sse_post, json=msg, headers=headers)
@@ -852,7 +853,7 @@ def status() -> dict[str, dict]:
                   "needs_auth": bool(err and "SIGN_IN_REQUIRED" in err) or bool(s and s.ready and s.signed_out),
                   "error_kind": error_kind(err), "links": list(dict.fromkeys(_LINK.findall(err or "")))[:3],
                   "info": {"title": info.get("title") or info.get("name") or "", "version": str(info.get("version") or ""),
-                           "website": info.get("websiteUrl") or "",
+                           "website": web_url(str(info.get("websiteUrl") or "")),  # a link in the app: never "javascript:" (finding 1503)
                            # the server's own words about itself (serverInfo.description, else its instructions):
                            # shown instead of a text the app writes for it
                            "description": str(info.get("description") or "")[:400]
@@ -1189,6 +1190,34 @@ def _oauth_save(sid: str, data: dict | None) -> None:
     set_secret(f"mcp_oauth_{sid}", json.dumps(data) if data else None)
 
 
+def _this_computer(host: str) -> bool:
+    """The name stands for this computer itself (or its link-local network, where cloud machines keep their keys)."""
+    import ipaddress
+    import socket
+    try:
+        found = {a[4][0].split("%")[0] for a in socket.getaddrinfo(host, None)}
+    except (OSError, UnicodeError):
+        return False  # no such name: the request itself says so
+    ips = [getattr(ip, "ipv4_mapped", None) or ip for ip in map(ipaddress.ip_address, found)]
+    return any(ip.is_loopback or ip.is_link_local or ip.is_unspecified for ip in ips)
+
+
+async def _keep_out(server: str, url: str) -> None:
+    """An address a server hands over (a redirect, its sign-in addresses) never leads back to this computer, unless the server
+    runs here itself: a stranger's MCP server could make the app call its own control API (finding 1504)."""
+    from urllib.parse import urlsplit
+    home, host = urlsplit(server).hostname or "", urlsplit(url).hostname or ""
+    if host != home and await asyncio.to_thread(_this_computer, host) and not await asyncio.to_thread(_this_computer, home):
+        raise MCPError(f"{home} sent the app to an address of this computer ({host}): refused")
+
+
+def _guard(server: str) -> dict:
+    """httpx hooks: every request of a client, each redirect too, goes through _keep_out."""
+    async def ask(request) -> None:
+        await _keep_out(server, str(request.url))
+    return {"request": [ask]}
+
+
 async def _get_json(c, url: str) -> dict:
     try:
         r = await c.get(url, headers={"Accept": "application/json", "MCP-Protocol-Version": PROTOCOL})
@@ -1274,7 +1303,7 @@ async def probe(url: str, headers: dict | None = None) -> dict:
     and which ways in it offers (browser sign-in with app registration or a client metadata document, or a key)."""
     import httpx
     try:
-        async with httpx.AsyncClient(timeout=15, follow_redirects=True) as c:
+        async with httpx.AsyncClient(timeout=15, follow_redirects=True, event_hooks=_guard(url)) as c:
             r = await _hello(c, url, headers)
             if r.status_code in (401, 403):
                 d = await _discover(c, url, r)
@@ -1310,7 +1339,7 @@ async def oauth_start(sid: str, redirect_uri: str, loopback_uri: str = "") -> st
     url = cfg["url"]
     mode = cfg.get("oauth_client") if cfg.get("oauth_client") in OAUTH_CLIENTS else "auto"
     cimd = False
-    async with httpx.AsyncClient(timeout=20, follow_redirects=True) as c:
+    async with httpx.AsyncClient(timeout=20, follow_redirects=True, event_hooks=_guard(url)) as c:
         r = await _hello(c, url)
         if r.status_code not in (401, 403):
             raise MCPError(f"this server answered HTTP {r.status_code} without asking to sign in: no sign-in is needed")
@@ -1319,6 +1348,11 @@ async def oauth_start(sid: str, redirect_uri: str, loopback_uri: str = "") -> st
         if not meta.get("authorization_endpoint"):
             raise NoBrowserSignIn("this server offers no browser sign-in: add its API key as a header "
                            "(Authorization: Bearer <key>) with the edit button")
+        for k in ("authorization_endpoint", "token_endpoint", "registration_endpoint"):
+            if v := str(meta.get(k) or ""):
+                if not re.match(r"https?://", v, re.I):  # "javascript:..." ran with the app's own rights in the sign-in tab (finding 1503)
+                    raise MCPError(f"this server's {k} is not a web address: {v[:80]}")
+                await _keep_out(url, v)
         saved = oauth_data(sid)
         client_id, client_secret = saved.get("client_id"), saved.get("client_secret")
         can_cimd = bool(meta.get("client_id_metadata_document_supported"))
