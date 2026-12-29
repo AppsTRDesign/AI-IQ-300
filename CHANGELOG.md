@@ -4,6 +4,12 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](docs/PROJECT_STATE.md).
 
+## New in v1.8.2 (video studio preview)
+
+- **Ready parts play in the Video Studio preview:** videos on a layer, among them the titles, price tags and captions of the 19 templates, stood still at their first frame, so the texts were not to be seen before the render. They now run with the timeline, stop with it and follow when you move it; past their own end they are gone, as in the finished video.
+- **The Run button of an automation has its name on phones:** only the picture was there, so screen readers had nothing to say.
+- **The About page** shows the right number of MCP tools (71).
+
 ## New in v1.8.1 (social media, start to finish)
 
 - **Every model knows your accounts:** the YouTube, TikTok, Instagram, X and LinkedIn accounts you are signed in to stand in the list of every model, like MCP tools, with the account's name. Sign in, sign out or change the account and running work learns it at once. The same for cloud and local models, Codex, Claude Code, teams, the office, automations and connected MCP programs.

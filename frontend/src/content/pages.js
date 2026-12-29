@@ -12,7 +12,7 @@ export const LINKS = {
 };
 // From the VERSION file at the project root (vite.config.js); change it there or with set_version.py.
 export const VERSION = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "dev";
-export const NUMBERS = [33, 69, 74, 8]; // providers (4 local, 29 cloud), MCP tools, MCP connectors, languages
+export const NUMBERS = [33, 71, 74, 8]; // providers (4 local, 29 cloud), MCP tools, MCP connectors, languages
 export const NEWS = ["office", "talk", "brain", "bug", "voice", "files"];
 export const FEATURES = ["bot", "users", "check", "globe", "files", "film", "factory", "flow", "memory", "plug", "phone", "code"];
 

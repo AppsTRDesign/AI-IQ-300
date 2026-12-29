@@ -133,12 +133,12 @@ Ekip lideri olarak çalışan Codex, AI IQ 300'e **tek** bir `ask_models` çağr
 
 <p align="center"><sub>Bir mesaj nasıl işlenir, ekip işi nasıl bölüşür, hatadan sonra ne olur: <a href="docs/WORKFLOW.tr.md">AI IQ 300 nasıl çalışır</a></sub></p>
 
-## 🆕 v1.7.8 – v1.8.1'de yeni
+## 🆕 v1.7.8 – v1.8.2'de yeni
 
 | | |
 |---|---|
 | 🧰 | **27 beceri ve 10 rol yeniden yazıldı,** kendi 101 aracıyla: 22 hazır site, 6 yönetim paneli, uygulama ekranları, SEO, güvenlik ve kod denetimi; her model, takım ve kodlama ajanı kullanır |
-| 🎬 | **19 video şablonu,** 54 ses efekti, 26 ses karakteri; HyperFrames, Remotion ve OpenMontage video stüdyosunun içinde |
+| 🎬 | **19 video şablonu,** 54 ses efekti, 26 ses karakteri; HyperFrames, Remotion ve OpenMontage video stüdyosunun içinde; şablonların başlıkları ve fiyat etiketleri artık önizlemede oynar (v1.8.2) |
 | 🎞️ | **Zaman çizelgesinin yanında sohbetli Video Stüdyosu:** modeli ve çabasını orada seçin, sahnelerin, yazıların ve müziğin değişmesini çalışırken izleyin |
 | 👥 | **Birden çok ofis ekibi:** kişilerinizden adlı ekipler kurun, her sohbette ve her ofis işinde birini seçin; kişiyi ve ekibi silebilirsiniz |
 | 🔗 | **Baştan sona sosyal medya (v1.8.1):** YouTube, TikTok, Instagram, X ve LinkedIn'e bir kez girin; her model, ekip ve otomasyon hesapları canlı bilir, onayınızla paylaşır ve video yükler, istatistik okur, rakipleri karşılaştırır; ofiste sekiz hazır görev |

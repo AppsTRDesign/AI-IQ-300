@@ -7,10 +7,11 @@ A full-scale software development and command center: autonomous, multi-agent, w
 
 ## Current State
 - **Date:** 2026-12-29
-- **Current version:** v1.8.1 (2026-12-29, `VERSION` and frontend package files).
+- **Current version:** v1.8.2 (2026-12-29, `VERSION` and frontend package files).
 - **Active task:** what v1.7.7 leaves open: findings 1233, 1360 and 1368, a real phone, the ngrok address itself, Kimi and MiniMax (NVIDIA did not answer). F13 (whether two NVIDIA keys share one quota) can only be checked in the account; the 429 wait from the server (N2) is in place but not yet run live.
-- **Last release:** v1.8.1 (2026-12-29): social media, start to finish; before it v1.8.0.
+- **Last release:** v1.8.2 (2026-12-29): video studio preview; before it v1.8.1.
 - **Recent releases:**
+  - v1.8.2 (2026-12-29): video studio preview
   - v1.8.1 (2026-12-29): social media, start to finish
   - v1.8.0 (2026-12-29): messages to a working coding agent
   - v1.7.9 (2026-12-28): social accounts open in a real browser window
@@ -57,6 +58,11 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - toggle popovers, a drawing pad, folder upload and goal mode
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
+
+## v1.8.2 (2026-12-29): video studio preview
+
+- **Layer videos:** `VideoStudio.jsx` `LayerVideo` keeps a video on a layer in step with the clock (play, pause, seek) and hides it past its own end, as `eof_action=pass` does in the render. Tried in a browser with a project of the `menu` template.
+- **Small:** `WorkflowsView.jsx` names the Run button on narrow screens; `content/pages.js` says 71 MCP tools. Findings 1499–1501, found while trying the website's demo.
 
 ## v1.8.1 (2026-12-29): social media, start to finish
 

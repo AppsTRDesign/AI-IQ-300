@@ -302,7 +302,7 @@ function Editor({ initial, cat, onBack, onChanged, onDeleted, onCopy, target }) 
             <Toggle checked={!!initial.enabled} onChange={(v) => flipWorkflow(wf.id, v, onChanged)} label={t("wf_enabled")} /></span>
           {running
             ? <Button onClick={stop}><Square size={13} /> {t("stop")}</Button>
-            : <Button variant="primary" disabled={problems.length > 0} onClick={() => start()} title={problems[0] || ""}><Play size={14} /> <span className="hidden sm:inline">{t("wf_run")}</span></Button>}
+            : <Button variant="primary" disabled={problems.length > 0} onClick={() => start()} title={problems[0] || t("wf_run")} aria-label={t("wf_run")}><Play size={14} /> <span className="hidden sm:inline">{t("wf_run")}</span></Button>}
         </div>
         <div className="mt-1.5 flex items-end gap-1">
           <div role="tablist" className="flex min-w-0 flex-1 gap-1">

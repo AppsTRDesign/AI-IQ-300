@@ -4,6 +4,12 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](docs/PROJECT_STATE.tr.md) dosyasında.
 
+## v1.8.2 ile gelenler (video stüdyosu önizlemesi)
+
+- **Hazır parçalar Video Stüdyosu önizlemesinde oynar:** katmandaki videolar, yani 19 şablonun başlıkları, fiyat etiketleri ve altyazıları ilk karede duruyordu; yazılar render almadan görünmüyordu. Artık zaman çizelgesiyle birlikte oynar, onunla durur, çizelgeyi kaydırınca yerini bulur; kendi süresi bitince de bitmiş videodaki gibi kaybolur.
+- **Otomasyonun Çalıştır düğmesinin telefonda adı var:** yalnız simge duruyordu, ekran okuyucu bir şey söyleyemiyordu.
+- **Hakkında sayfası** MCP araçlarının doğru sayısını gösterir (71).
+
 ## v1.8.1 ile gelenler (baştan sona sosyal medya)
 
 - **Her model hesaplarınızı bilir:** giriş yaptığınız YouTube, TikTok, Instagram, X ve LinkedIn hesapları, MCP araçları gibi hesap adıyla her modelin listesinde durur. Giriş yapın, çıkın ya da hesap değiştirin, çalışan iş de o anda öğrenir. Bulut ve yerel modeller, Codex, Claude Code, ekipler, ofis, otomasyonlar ve bağlanan MCP programları için aynıdır.

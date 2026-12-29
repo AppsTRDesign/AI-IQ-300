@@ -323,6 +323,26 @@ function SceneLayer({ s, k, tm, t, url, stage, frame, playing, videoRefs, sceneV
   );
 }
 
+// A video on a layer follows the clock like the scenes do; past its own end it is gone, as in the render.
+function LayerVideo({ src, at, playing }) {
+  const ref = useRef(null);
+  const [len, setLen] = useState(0);
+  const over = len > 0 && at >= len;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (playing && !over) {
+      if (el.paused) el.play().catch(() => {});
+      if (Math.abs(el.currentTime - at) > 0.35) el.currentTime = at;
+    } else {
+      if (!el.paused) el.pause();
+      if (!over && Math.abs(el.currentTime - at) > 0.05) el.currentTime = at;
+    }
+  }, [at, playing, over]);
+  return <video ref={ref} src={src} muted playsInline preload="auto" onLoadedMetadata={(e) => setLen(Number.isFinite(e.target.duration) ? e.target.duration : 0)}
+    className="pointer-events-none block w-full" style={{ visibility: over ? "hidden" : "visible" }} />;
+}
+
 function ClipLayer({ c, i, t, stage, frame, url, selected, onSelect, onDrag, onResize, playing, T }) {
   const start = num(c.start, 0);
   const dur = c._logo && !c.dur ? T - start : num(c.dur, c.type === "text" ? 3 : 5);
@@ -347,7 +367,7 @@ function ClipLayer({ c, i, t, stage, frame, url, selected, onSelect, onDrag, onR
       style={{ left: px.left, top: py.top, opacity: op, transform: `translate(${px.tx || 0}%, ${py.ty || 0}%)`, zIndex: 100 + i, width: w, height: c.scale ? "auto" : "100%" }}>
       {c.type === "image"
         ? <img src={url(c.src)} alt="" draggable={false} className="pointer-events-none block h-auto w-full" />
-        : <video src={url(c.src)} muted playsInline className="pointer-events-none block w-full" />}
+        : <LayerVideo src={url(c.src)} at={num(c.in, 0) + t - start} playing={playing} />}
       {selected && c.scale && <span onPointerDown={(e) => { e.stopPropagation(); onResize(e); }} className="absolute -bottom-2 -end-2 h-4 w-4 cursor-nwse-resize rounded-full border-2 border-white bg-accent" />}
     </div>
   );
