@@ -7,10 +7,11 @@ A full-scale software development and command center: autonomous, multi-agent, w
 
 ## Current State
 - **Date:** 2026-12-29
-- **Current version:** v1.8.0 (2026-12-29, `VERSION` and frontend package files).
+- **Current version:** v1.8.1 (2026-12-29, `VERSION` and frontend package files).
 - **Active task:** what v1.7.7 leaves open: findings 1233, 1360 and 1368, a real phone, the ngrok address itself, Kimi and MiniMax (NVIDIA did not answer). F13 (whether two NVIDIA keys share one quota) can only be checked in the account; the 429 wait from the server (N2) is in place but not yet run live.
-- **Last release:** v1.8.0 (2026-12-29): messages to a working coding agent; before it v1.7.9.
+- **Last release:** v1.8.1 (2026-12-29): social media, start to finish; before it v1.8.0.
 - **Recent releases:**
+  - v1.8.1 (2026-12-29): social media, start to finish
   - v1.8.0 (2026-12-29): messages to a working coding agent
   - v1.7.9 (2026-12-28): social accounts open in a real browser window
   - v1.7.8 (2026-12-28): skills with strong tools, video templates and sounds, Android Studio and Xcode, setup fixes
@@ -56,6 +57,13 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - toggle popovers, a drawing pad, folder upload and goal mode
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
+
+## v1.8.1 (2026-12-29): social media, start to finish
+
+- **State told live:** `social.note()` goes to every model (`prompting.py`, `external_main.py`, `member_guard.py`); `social.ON_CHANGE` → `runstate.tell_tasks` and the bus; `tools/browser.py` looks again after a page of these sites; `social.name_of` reads the account's name.
+- **Tool `social`** (`tools/social_tools.py`): accounts, connect, profile, posts, compare, search, read, analytics, publish. Works in the app's browser with the user's session; consent categories `social_publish`, `social_signin`, `social_out`. YouTube figures come from each video's own page.
+- **Tried:** reading on real public pages, sign-in window, Claude Code, Codex, an office team; publishing on stand-in pages only, not on a real account. TikTok and Instagram posts need a sign-in.
+- **Office and automations:** `Give.jsx` `READY`, work type `social`, templates `competitor_watch` and `daily_post`. Findings 1494–1498.
 
 ## v1.8.0 (2026-12-29): messages to a working coding agent
 

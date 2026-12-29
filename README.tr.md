@@ -88,7 +88,7 @@ Aynı zamanda bir MCP sunucusudur. Codex, Claude Desktop, Cursor ve diğer yapay
 | 🏢 **İçine girip izlediğiniz bir ofis** | Ekibinizi kurun, işi verin; kim ne yapıyor 3B ofiste görün, çalışan birine yazın, işi bir güne ve saate planlayın |
 | 👀 **Yaptığına bakar** | Her sayfa bilgisayar, tablet ve telefonda, uygulamanın her ekranı emülatörde görüntülenir; kusurlar dosyası ve satırıyla bulunur, iş bitmeden düzeltilir |
 | 📡 **Yapılan işi görürsünüz** | Sohbetteki canlı kart her adımı, modeli, sayfayı ve dosyayı o anda gösterir, biten dosyalar orada açılır |
-| 🔌 **Her yapay zekâ programı için tek MCP sunucusu** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI ve Antigravity tek tıkla 68 araca, model havuzuna ve kodlama ajanlarına kavuşuyor |
+| 🔌 **Her yapay zekâ programı için tek MCP sunucusu** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI ve Antigravity tek tıkla 71 araca, model havuzuna ve kodlama ajanlarına kavuşuyor |
 | 🧠 **Nedenini de hatırlıyor** | Her sohbetin ve projenin kararları, nedenleri ve düzeltmelerinizi tutan kendi belleği var; bütün modeller, ekip üyeleri ve kodlama ajanları aynı belleği kullanıyor |
 | 🖥️ **Kodunuz neredeyse orada çalışıyor** | Komutlar, dosyalar ve sunucular bu bilgisayarda, WSL'de, SSH ile, bir Codespace'te ya da uzak bir Windows makinede |
 | 🌐 **Bilgisayarınız her yerden** | Başka bir bilgisayardaki Claude, Claude Duet, Codex ya da Cursor aynı araçlara tek bir gizli https adresinden, seçtiğiniz erişim düzeyiyle ulaşır |
@@ -133,7 +133,7 @@ Ekip lideri olarak çalışan Codex, AI IQ 300'e **tek** bir `ask_models` çağr
 
 <p align="center"><sub>Bir mesaj nasıl işlenir, ekip işi nasıl bölüşür, hatadan sonra ne olur: <a href="docs/WORKFLOW.tr.md">AI IQ 300 nasıl çalışır</a></sub></p>
 
-## 🆕 v1.7.8 – v1.8.0'da yeni
+## 🆕 v1.7.8 – v1.8.1'de yeni
 
 | | |
 |---|---|
@@ -141,7 +141,7 @@ Ekip lideri olarak çalışan Codex, AI IQ 300'e **tek** bir `ask_models` çağr
 | 🎬 | **19 video şablonu,** 54 ses efekti, 26 ses karakteri; HyperFrames, Remotion ve OpenMontage video stüdyosunun içinde |
 | 🎞️ | **Zaman çizelgesinin yanında sohbetli Video Stüdyosu:** modeli ve çabasını orada seçin, sahnelerin, yazıların ve müziğin değişmesini çalışırken izleyin |
 | 👥 | **Birden çok ofis ekibi:** kişilerinizden adlı ekipler kurun, her sohbette ve her ofis işinde birini seçin; kişiyi ve ekibi silebilirsiniz |
-| 🔗 | **Bağlantılar'da sosyal hesaplar:** Instagram, TikTok, YouTube, LinkedIn ve X'e kendiliğinden kapanan gerçek bir tarayıcı penceresinde giriş yapın (v1.7.9); bütün modeller hangilerinin bağlı olduğunu bilir |
+| 🔗 | **Baştan sona sosyal medya (v1.8.1):** YouTube, TikTok, Instagram, X ve LinkedIn'e bir kez girin; her model, ekip ve otomasyon hesapları canlı bilir, onayınızla paylaşır ve video yükler, istatistik okur, rakipleri karşılaştırır; ofiste sekiz hazır görev |
 | ⚡ | **Codex ve Claude Code canlı yazar:** düşünme, adımlar ve yanıt geldikçe görünür; çalışırken resimli mesaj da yazın, mesajınızın altına cevap verip işe devam ederler (v1.8.0) |
 | 🎨 | **Yerel resim modelleri:** Ayarlar'da arayın, kurun, seçin, deneyin |
 | 📱 | **Android Studio ve Xcode:** kurdukları bulunur ve kullanılır; Mac'te iPhone simülatörü ve derlemesi |

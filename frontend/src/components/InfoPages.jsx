@@ -286,8 +286,8 @@ export function AboutView() {
 
       <section className="mt-8 rounded-2xl border border-line bg-elev p-5 sm:p-6">
         <h2 className="mb-4 text-lg font-semibold">{a.dev_title}</h2>
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-center">
-          <div className="flex min-w-0 flex-1 items-center gap-4">
+        <div className="flex flex-wrap items-center gap-5">
+          <div className="flex min-w-0 flex-[1_1_320px] items-center gap-4">
             <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#2563eb] to-[#7c3aed] text-lg font-bold text-white">OÖ</div>
             <div className="min-w-0">
               <div className="text-[16px] font-semibold">{AUTHOR.name}</div>

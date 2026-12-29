@@ -1047,7 +1047,7 @@ from ..cli_agents import REGISTRY as _CLI_REGISTRY  # noqa: E402 - the programs 
 
 # What a coding agent has no tool of its own for. With the pictures alone an Antigravity member heard "Unknown tool: mcp" of the server the user
 # had connected, asked three teammates for the prices and made its PDF with a script (2026-12-26).
-MEMBER_APP = {"stock_photo", "generate_image", "text_to_speech", "sound_effect", "web_screenshot", "render_diagram", "make_doc", "read_document", "inspect_media", "use_skill", "mcp"}
+MEMBER_APP = {"stock_photo", "generate_image", "text_to_speech", "sound_effect", "web_screenshot", "render_diagram", "make_doc", "read_document", "inspect_media", "use_skill", "mcp", "social"}
 _SUB_TASKS: set = set()  # the accounting of sub-agent runs still going (a reference until each ends)
 
 
@@ -1620,7 +1620,7 @@ STATUS_ALIASES = {"done": "completed", "complete": "completed", "finished": "com
 
 
 NEED_GROUPS = ["web", "media", "design", "browser", "places", "docs", "templates", "memory", "project", "team", "external", "office", "mcp",
-               "mcp_setup", "system", "mobile", "wsl", "google"]  # every tool group (test_tool_catalog_consistency keeps them equal)
+               "mcp_setup", "system", "mobile", "wsl", "google", "social"]  # every tool group (test_tool_catalog_consistency keeps them equal)
 
 
 @tool("need_tools", '<tool name="need_tools" groups="web,docs"></tool>',
@@ -1629,7 +1629,7 @@ NEED_GROUPS = ["web", "media", "design", "browser", "places", "docs", "templates
       "images), browser (act in a browser), places (maps, location), docs (make/read documents), templates (document "
       "templates), memory (earlier tasks of this chat), project (symbols, impact), team (other agents/models), external (Codex / Claude Code / Antigravity), office (the user's virtual office: board, meetings), mcp "
       "(connected MCP servers' tools), mcp_setup (find/connect MCP "
-      "servers), system (this PC), mobile (emulators), wsl (PHP/MySQL server), google (the user's Google account). "
+      "servers), system (this PC), mobile (emulators), wsl (PHP/MySQL server), google (the user's Google account), social (YouTube, TikTok, Instagram, X, LinkedIn). "
       "files = back to the work tools (write, edit, run).",
       # "files" is not a group of tools: it lifts the read-only limit (P2-15: the soft-gate note named it, the list
       # did not, and models were told the group does not exist)

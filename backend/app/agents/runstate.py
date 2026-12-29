@@ -266,6 +266,17 @@ def clear_tries(run: "Run") -> None:
         pass
 
 
+def tell_tasks(text: str) -> None:
+    """A change outside the conversation that a task at work should know at once (a social account signed in or out): its model
+    reads it with its next step, the members of its team too."""
+    from .team import LIVE
+    for run in list(RUNS.values()):
+        if (ctx := getattr(run, "live_ctx", None)) is not None:
+            ctx.team_news = (getattr(ctx, "team_news", "") + "\n" + text).strip()
+        for entry in LIVE.get(run.id, []):
+            entry["shared"].messages.append({"from": "app", "to": "all", "text": text, "ts": time.time(), "hidden": True})
+
+
 def settings_changed() -> None:
     """What the user changes in Settings counts for the tasks that are running, at once: "unlimited" was chosen for the token
     budget and the task went on with the old one (2026-12-26). The task's own copies are renewed in place, so every place
@@ -413,10 +424,10 @@ TOOL_TITLES = {"render_diagram": "diagram", "write_file": "file", "read_file": "
                "stop": "stop", "web_search": "search", "research": "search", "fetch_url": "fetch", "browser_check": "visual",
                "make_doc": "document", "doc_template": "document", "delete_file": "delete", "use_skill": "skill", "edit_file": "edit",
                "search_code": "grep", "symbols": "grep", "ask_model": "delegate", "remember": "memory", "recall": "memory",
-               "impact": "grep", "mcp": "mcp", "mcp_add": "mcp", "google": "google", "team": "team", "web_screenshot": "screenshot", "stock_photo": "photo", "generate_image": "image_gen", "edit_video": "video_edit", "animate_image": "video_gen", "generate_video": "video_gen", "mobile_env": "command", "wsl_env": "command", "mcp_search": "mcp", "inspect_media": "inspect", "speech_to_text": "transcribe", "text_to_speech": "speech", "sound_effect": "sound","save_catalog": "catalog",
+               "impact": "grep", "mcp": "mcp", "mcp_add": "mcp", "google": "google", "social": "social", "team": "team", "web_screenshot": "screenshot", "stock_photo": "photo", "generate_image": "image_gen", "edit_video": "video_edit", "animate_image": "video_gen", "generate_video": "video_gen", "mobile_env": "command", "wsl_env": "command", "mcp_search": "mcp", "inspect_media": "inspect", "speech_to_text": "transcribe", "text_to_speech": "speech", "sound_effect": "sound","save_catalog": "catalog",
                "places": "places", "external_agent": "external", "office": "office", "need_tools": "tools_open", "todo": "todo",
                **{n: "browser" for n in BROWSER_TOOLS}}
 
 
 # Step kinds that are actions worth remembering in later turns (see _history).
-ACTION_KINDS = {"photo", "image_gen", "video_gen", "video_edit", "inspect", "speech", "sound", "transcribe", "file", "edit", "delegate", "memory", "mcp", "google", "team", "command", "process", "document", "delete", "skill", "search", "fetch", "visual", "screenshot", "catalog", "browser", "external", "office"}
+ACTION_KINDS = {"photo", "image_gen", "video_gen", "video_edit", "inspect", "speech", "sound", "transcribe", "file", "edit", "delegate", "memory", "mcp", "google", "social", "team", "command", "process", "document", "delete", "skill", "search", "fetch", "visual", "screenshot", "catalog", "browser", "external", "office"}

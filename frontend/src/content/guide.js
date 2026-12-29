@@ -711,13 +711,21 @@ Yetenek adını yazmanız şart değil; model isteğe uyanı kendisi seçer. @re
 - Masaüstü, tablet veya telefon görünümü, tam sayfa, tek öğe, koyu tema ve PNG/JPEG/PDF desteklenir.
 - Görüntü adım listesinin altında küçük resim olarak çıkar; tıklayınca görüntüleyicide açılır.
 ` },
-      { id: "social", title: "Sosyal hesaplar", summary: "Instagram, TikTok, YouTube, LinkedIn ve X'e giriş.", md: `
+      { id: "social", title: "Sosyal hesaplar", summary: "Giriş, paylaşma, istatistik, rakip karşılaştırma.", md: `
 **Ayarlar > Bağlantılar > Sosyal hesaplar.** **Bağlan**'a basınca sitenin giriş sayfası bilgisayarda ayrı bir tarayıcı penceresinde açılır. Giriş tamamlanınca pencere kendiliğinden kapanır ve kartta **Bağlı** yazar; açık kalırsa siz kapatın.
 
-- **Modeller bilir:** hangi hesapların bağlı olduğunu görür ve aynı tarayıcıda çalışır. Paylaşmadan önce size sorar.
+- **Modeller bilir:** hangi hesapların bağlı olduğunu MCP araçları gibi listesinde görür. Giriş yaptığınızda, çıktığınızda ya da hesap değiştirdiğinizde çalışan işler de o anda öğrenir. Bulut, yerel, Codex, Claude Code, ekip, ofis ve otomasyonlar aynı bilgiyi alır.
+- **Girişi model de başlatır:** "TikTok hesabımdaki videolara bak" yazın; hesap bağlı değilse model giriş penceresini açar, siz girersiniz, o işe devam eder.
+- **Yapabildikleri:** YouTube, TikTok, Instagram, X ve LinkedIn'de video ve gönderi paylaşmak; her açık hesabın takipçi, izlenme ve etkileşim rakamlarını okumak; rakipleri karşılaştırmak; konu aramak; kendi istatistik, yorum ve mesaj sayfalarınızı okumak. LinkedIn'de kişi, şirket ve iş ilanı da arar.
+- **Paylaşmadan önce sorar:** metni, dosyayı ve hesabı gösterir. Tam erişim modunda sormaz; o modda yalnız istediğiniz şeyi yazın.
 - **Parola saklanmaz.** Oturum yalnız uygulamanın tarayıcısında durur; **Bağlantıyı kes** onu oradan siler, hesabınıza dokunmaz.
 - **Doğrulama kodu ya da robot kontrolü** çıkarsa o pencerede siz tamamlarsınız. Pencere açıkken modeller tarayıcıyı kullanmaz.
 - **YouTube** Google hesabıyla açılır. Google yine de reddederse Ayarlar > Web ve medya'da tarayıcı olarak bilgisayarınızdaki Chrome'u seçip yeniden deneyin.
+
+**Örnekler**
+- *@hesap1, @hesap2 ve @hesap3 YouTube kanallarını karşılaştır, en iyi videolarını ve bana beş fikir yaz.*
+- *Şu videoyu YouTube'a liste dışı yükle, başlığını ve açıklamasını sen yaz, önce bana göster.*
+- *LinkedIn'de bu hafta "yapay zekâ" hakkında en çok konuşulanları topla.*
 ` },
       { id: "mcp", title: "MCP sunucuları", summary: "Harici araçları bağlamak.", md: `
 - **Ayarlar > MCP**: komut (stdio) ya da HTTP adresiyle bir MCP sunucusu ekleyin.
@@ -855,6 +863,8 @@ Bir iş akışı, uygulamanın araçlarını (web araması, resim üretimi, sesl
 - **Günlük haber videosu:** her gün 09:00'da haberleri arar, bir model senaryo yazar, üç resim ve seslendirme üretir, videoyu kurgular ve bildirir.
 - **Site kontrolü:** 30 dakikada bir bir adresi açar; hata görürse bildirir.
 - **Haftalık rapor:** pazartesi 09:00'da bir konuyu araştırır, Word raporu yazar, Google Drive'a yükler.
+- **Rakip takibi:** her pazartesi yazdığınız hesapların rakamlarını okur ve kısa bir rapor yazar.
+- **Günlük gönderi:** her gün bir gönderi taslağı hazırlar; siz onaylayınca paylaşılır.
 
 **Cümleden** düğmesi: *"Hafta içi her gün 08:30'da dolar kurunu ara, 40'ın üstündeyse bana bildir"* gibi bir cümle yazın; model bunu adımlara çevirir; araç argümanlarını, \`{{adım.json.alan}}\` değerlerini ve adım sırasını denetleten kontrolden geçemezse iki kez düzeltir ve akışı tuvale yerleştirir. Çalışırken bir değer boş gelirse adım, hangi değerin hangi adımdan gelmediğini söyleyerek durur. Açmadan önce adımları kontrol edin.
 ` },
@@ -870,6 +880,7 @@ Sağdaki **Ekip sohbeti** her şeyi yazılı gösterir: kim kime ne dedi, toplan
 Alttaki kutuya isteğinizi yazın.
 - **İşin türü:** Web sitesi, Mobil uygulama, Hata düzeltme, Araştırma gibi bir tür seçince uygun ekip kurulur. Seçmezseniz müdür bütün ekipten seçer. O iş için kişi ekleyebilir, çıkarabilir, rol değiştirebilirsiniz.
 - **Ne zaman:** şimdi, seçtiğiniz tarih ve saatte kendiliğinden, siz başlatınca ya da tekrarlanarak. Tarih seçmezseniz iş o anki tarih ve saatle kaydedilir.
+- **Hazır sosyal medya görevleri:** panodaki **Yeni görev** penceresinde sekiz iş hazır durur: içerik planı, rakip raporu, hesap incelemesi, video yayınlama, gönderi, yorumlar, LinkedIn, haftalık istatistik. Köşeli ayraçlı yerleri doldurun; ekip ve zaman hazır gelir.
 - **Soru sormak:** **Bu iş** seçiliyken müdüre, tek kişiye ya da herkese yazın. İşini bırakmadan hemen yanıtlar. Bir değişiklik istediyseniz işine eklenir; mesajınızın altında yazar. Bir üyeden araştırma gibi ayrı bir iş de isteyebilirsiniz, kendi parçasının yanında yapar. İş bittikten sonra **İşe devam et** aynı ekiple, aynı sohbette sürdürür. Müdüre "ekibe sor" derseniz sorar ve size özetler. Kısa cevap modelden küçük bir pay kullanır.
 - **Onay ve durdurma:** soru sohbette çıkar. Kişide **Bu üyeyi durdur**, işin başlığında kırmızı kare vardır.
 
@@ -1697,13 +1708,21 @@ You don't have to type the skill; the model picks the one that fits. The @resear
 - Desktop, tablet or phone view, full page, one element, dark mode and PNG/JPEG/PDF are supported.
 - The image shows as a thumbnail under the step list and opens in the viewer on click.
 ` },
-      { id: "social", title: "Social accounts", summary: "Sign in to Instagram, TikTok, YouTube, LinkedIn and X.", md: `
+      { id: "social", title: "Social accounts", summary: "Sign in, post, statistics, compare competitors.", md: `
 **Settings > Connections > Social accounts.** Press **Connect** and the site's sign-in page opens in its own browser window on the computer. It closes by itself when you are in and the card says **Connected**; if it stays open, close it yourself.
 
-- **The models know:** they see which accounts are connected and work in the same browser. They ask you before they post.
+- **The models know:** they see the connected accounts in their list, like MCP tools. When you sign in, sign out or change the account, running work learns it at once. Cloud, local, Codex, Claude Code, teams, the office and automations get the same information.
+- **A model can start the sign-in:** write "look at the videos on my TikTok account"; if it is not connected, the model opens the sign-in window, you sign in and it goes on.
+- **What they can do:** post and upload videos on YouTube, TikTok, Instagram, X and LinkedIn; read followers, views and engagement of any public account; compare competitors; search a topic; read your own statistics, comments and messages. On LinkedIn they also search people, companies and jobs.
+- **They ask before they post:** you see the text, the file and the account. In full access mode they do not ask; there, only write what you really want.
 - **No password is stored.** The session stays only in the app's browser; **Disconnect** removes it there and does not touch your account.
 - **A code or a robot check** is yours to complete in that window. While it is open the models do not use the browser.
 - **YouTube** opens with a Google account. If Google still refuses, choose your computer's Chrome as the browser in Settings > Web and media and try again.
+
+**Examples**
+- *Compare the YouTube channels @one, @two and @three, list their best videos and give me five ideas.*
+- *Upload this video to YouTube as unlisted, write the title and description, show me first.*
+- *Collect what people discuss most about "AI" on LinkedIn this week.*
 ` },
       { id: "mcp", title: "MCP servers", summary: "Connecting external tools.", md: `
 - **Settings > MCP**: add an MCP server by command (stdio) or HTTP address.
@@ -1841,6 +1860,8 @@ A workflow is a set of steps that run the app's tools in order (web search, imag
 - **Daily news video:** every day at 09:00 it searches the news, a model writes a script, it makes three images and a voice-over, edits the video and notifies you.
 - **Uptime check:** opens an address every 30 minutes and notifies you when it sees an error.
 - **Weekly report:** on Mondays at 09:00 it researches a topic, writes a Word report and uploads it to Google Drive.
+- **Competitor watch:** every Monday it reads the figures of the accounts you name and writes a short report.
+- **Daily post:** drafts one post a day; it is published when you approve it.
 
 The **From a sentence** button: write a sentence such as *"Every weekday at 08:30 search the dollar rate, and notify me if it is above 40"*; the model turns it into steps; if the check of tool arguments, \`{{step.json.field}}\` values and step order finds a problem it fixes it up to twice, then lays the workflow out on the canvas. When a value comes out empty during a run, the step stops and says which value did not come from which step. Check the steps before switching it on.
 ` },
@@ -1856,6 +1877,7 @@ The **Team chat** on the right has everything in writing: who said what to whom,
 Write what you want in the box at the bottom.
 - **Kind of job:** choose one such as Website, Mobile app, Bug fix or Research, and the right team is put together. Without it the manager picks from the whole team. For that job you can add or remove people and change roles.
 - **When:** now, by itself at the date and time you choose, when you start it, or again and again. Without a date the job is saved with the current date and time.
+- **Ready social media tasks:** the **New task** window of the board has eight of them: content plan, competitor report, account review, publish a video, post, comments, LinkedIn, weekly statistics. Fill in the parts in square brackets; the team and the time are set.
 - **Ask something:** with **This task** chosen, write to the manager, one person or everybody. The answer comes at once and the work goes on. If you asked for a change, it joins the work; your message says so. You can also ask a member for something of its own, a bit of research for example; it does that beside its part. After the end, **Go on with the task** continues in the same chat with the same team. Tell the manager to ask the team, and you get a summary of the answers. A short answer uses a little of the model's quota.
 - **Approve and stop:** the question shows in the chat. A person has **Stop this member**, the job's title has a red square.
 

@@ -552,11 +552,9 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
                      "\"text\": ..} ('kendime / to me' = the account's own address, GET .../users/me/profile). Ask before sending mail, "
                      "deleting, sharing or creating calendar events.")
         sizes["tools"] = sizes.get("tools", 0) + tokens.count((late if local else parts)[-1])
-    if tools is None or "browser" in tools or not local:
-        from .. import social
-        if accounts := social.note():
-            (late if local else parts).append(accounts)
-            sizes["tools"] = sizes.get("tools", 0) + tokens.count(accounts)
+    from .. import social
+    (late if local else parts).append(accounts := social.note())  # every model, whatever tools this request opened
+    sizes["tools"] = sizes.get("tools", 0) + tokens.count(accounts)
     # Every model knows the pool (with its tags) and the subscription agents, whatever tool group this request opened
     # (2026-12-17, user: "hem cli hem bulut ve yerel modeller birbirinden haberi olsun"). One section says who is there
     # and how each is called (2026-12-22: three sections said it three times, ~900 tokens of every first request).

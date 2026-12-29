@@ -137,6 +137,9 @@ def open_tag(text: str, known) -> str:
 def extras(ctx, task: str, window: int, tools: set[str], given: bool = False) -> str:
     """The skills and the connected MCP servers, as the main model is told of them."""
     out = ""
+    if "social" in tools:
+        from .. import social
+        out += "\n\n" + social.note()
     if window < 60_000:  # a small window still knows every skill by name (1383): the main local prompt does the same
         from . import catalog
         if "use_skill" in tools and (names := catalog.skill_list(short=True)):

@@ -3,7 +3,7 @@ import {
   AlertTriangle, Check, CheckCircle2, ChevronDown, Copy, Download, ExternalLink, FolderGit2, GitBranch, KeyRound,
   Loader2, Lock, LogIn, LogOut, Mail, Plug, RefreshCw, Search, Server, Trash2, X,
 } from "lucide-react";
-import { useStore, useT } from "../lib/store";
+import { useListTick, useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
 import { copyText } from "../lib/clipboard";
 import { formatPercent } from "../lib/fileTypes";
@@ -653,7 +653,7 @@ export default function ConnectionsPane() {
   const [failed, setFailed] = useState(false);
   const reload = () => api.get("/api/connections").then((r) => { setS(r); setFailed(false); }).catch(() => setFailed(true));
   // a server switched in Settings > MCP, a connection made in another window, a sign-in that ended: shown here too
-  const tick = useStore((x) => x.mcpTick || 0);
+  const tick = useStore((x) => x.mcpTick || 0) + useListTick("social");
   useEffect(() => { reload(); }, [tick]);
   useEffect(() => { api.post("/api/mcp-check").catch(() => {}); }, []); // servers that no longer answer; changes come as a tick
   // tools still starting come as a tick when they are ready; this is only for a socket that is down

@@ -41,7 +41,7 @@ flowchart TB
   HUB --> WHO
   subgraph WITH["What they all work with"]
     direction LR
-    TOOLS["🛠️ <b>70 tools</b><br/>files · commands · web<br/>browser · documents"]
+    TOOLS["🛠️ <b>71 tools</b><br/>files · commands · web<br/>browser · documents"]
     SKILLS["📚 <b>27 skills · 10 roles</b><br/>101 ready tools<br/>of their own"]
     VIDEO["🎬 <b>Video Studio</b><br/>19 templates · 54 sounds<br/>HyperFrames · Remotion"]
     CONN["🔗 <b>Your connectors</b><br/>GitHub · Google · Notion<br/>social accounts"]

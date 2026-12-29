@@ -29,7 +29,7 @@ HIDDEN = {".aiiq", ".git", "node_modules", "__pycache__", ".venv", ".session"}
 FILE_TOOLS = {"read_file", "write_file", "edit_file", "delete_file", "list_dir", "search_code", "symbols", "impact",
               "read_document", "run", "start", "browser_batch", "browser_screenshot", "web_screenshot", "browser_check",
               "stock_photo", "make_doc", "render_diagram", "inspect_media", "generate_image", "edit_video",
-              "animate_image", "generate_video", "speech_to_text", "text_to_speech", "sound_effect", "external_agent", "send_file", "google",
+              "animate_image", "generate_video", "speech_to_text", "text_to_speech", "sound_effect", "external_agent", "send_file", "google", "social",
               "ask_model", "ask_models", "team"}
 # of these, the ones that only look: they never make a folder
 LOOKING = {"read_file", "list_dir", "search_code", "symbols", "impact", "read_document", "inspect_media", "send_file",

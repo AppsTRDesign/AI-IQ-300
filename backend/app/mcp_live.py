@@ -122,7 +122,7 @@ def finished(tool: str, lang: str = "") -> str:
 
 
 # the sign before a step's name (mcp_card.js)
-SIGN = {**dict.fromkeys(("web_search", "research", "fetch_url", "places", "google", "mcp_search"), "web"),
+SIGN = {**dict.fromkeys(("web_search", "research", "fetch_url", "places", "google", "mcp_search", "social"), "web"),
         **dict.fromkeys(("write_file", "read_file", "edit_file", "delete_file", "list_dir", "search_code", "symbols", "impact"), "file"),
         **dict.fromkeys(("make_doc", "read_document", "doc_template"), "doc"), "send_file": "send",
         **dict.fromkeys(("run", "start", "stop", "process", "wsl_env", "mobile_env"), "run"),

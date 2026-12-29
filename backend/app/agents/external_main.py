@@ -312,8 +312,8 @@ def _context(session: dict, project: dict | None, root: Path, user_text: str, fi
     old = state or {}
     if (first or old.get("mcp_sig") != sigs["mcp_sig"]) and servers:
         parts.append(f"[{servers.strip()}]\n(Call them with the '{agent_bridge.SERVER}' MCP server's mcp tool.)")
-    if accounts if first else old.get("social_sig") != sigs["social_sig"] and (accounts or old.get("social_sig")):
-        parts.append(f"[{accounts or 'No social account is signed in any more.'}]")
+    if first or old.get("social_sig") != sigs["social_sig"]:
+        parts.append(f"[{'' if first else 'Updated - '}{accounts} (`social` is a tool of the '{agent_bridge.SERVER}' MCP server.)]")
     if (first or old.get("team_sig") != sigs["team_sig"]) and team:
         parts.append(f"[{team}]" if first else f"[Updated - {team}]")
     if (first or old.get("rules_sig") != sigs["rules_sig"]) and (rules or folder):

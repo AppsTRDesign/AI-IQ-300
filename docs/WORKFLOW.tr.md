@@ -41,7 +41,7 @@ flowchart TB
   HUB --> WHO
   subgraph WITH["Hepsinin elinin altında"]
     direction LR
-    TOOLS["🛠️ <b>70 araç</b><br/>dosya · komut · web<br/>tarayıcı · belge"]
+    TOOLS["🛠️ <b>71 araç</b><br/>dosya · komut · web<br/>tarayıcı · belge"]
     SKILLS["📚 <b>27 beceri · 10 rol</b><br/>kendi 101 hazır<br/>aracıyla"]
     VIDEO["🎬 <b>Video Stüdyosu</b><br/>19 şablon · 54 ses<br/>HyperFrames · Remotion"]
     CONN["🔗 <b>Bağlayıcılarınız</b><br/>GitHub · Google · Notion<br/>sosyal hesaplar"]

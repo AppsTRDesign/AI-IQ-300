@@ -58,11 +58,12 @@ GROUPS = {
               "text_to_speech", "sound_effect"],
     "system": ["app_settings", "health_check", "system_info", "hardware_info", "software_info", "mobile_info", "mobile_env", "wsl_env"],
     "agents": ["list_models", "model_performance", "ask_model", "ask_models", "team", "external_agent"],
+    "social": ["social"],
     "memory": ["remember", "recall", "use_skill"],
     "mcp": ["mcp", "mcp_search"],
 }
 DESTRUCTIVE = {"external_agent", "delete_file", "run", "start", "stop", "process", "edit_video", "wsl_env", "mobile_env"}
-OPEN_WORLD = {"web_search", "fetch_url", "research", "places", "browser_check", "web_screenshot", "stock_photo", "mcp",
+OPEN_WORLD = {"web_search", "fetch_url", "research", "places", "browser_check", "web_screenshot", "stock_photo", "mcp", "social",
               "mcp_search", "ask_model", "ask_models", "team", "external_agent", "generate_image", "generate_video", "animate_image", "sound_effect"}
 
 

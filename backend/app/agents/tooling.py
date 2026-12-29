@@ -1234,7 +1234,7 @@ def _merge_team_calls(calls: list[dict]) -> list[dict]:
 
 # Tools that need the internet (a browser / fetch on localhost does not: see _needs_net)
 NET_TOOLS = {"web_search", "research", "places", "my_location", "stock_photo", "generate_image", "generate_video",
-             "animate_image", "mcp_search", "text_to_speech", "ask_model"}
+             "animate_image", "mcp_search", "text_to_speech", "ask_model", "social"}
 URL_TOOLS = {"fetch_url", "browser_navigate", "web_screenshot"}
 LOCAL_URL = re.compile(r"^(?:https?://)?(?:localhost|127\.|0\.0\.0\.0|\[::1\]|[\w.-]+\.(?:localhost|test)\b)|^file:", re.I)
 
@@ -1804,6 +1804,9 @@ async def _run_tool_once(run: Run, ctx: ToolContext, name: str, args: dict, body
     elif name == "google":  # "GET gmail/v1/users/me/messages" - the API and path, not the whole long URL
         u = re.sub(r"^https://(?:www\.)?", "", str(args.get("url") or "")).replace(".googleapis.com", "")
         label = f"{str(args.get('method') or 'GET').upper()} {u.split('?')[0][:110]}"
+    elif name == "social":
+        label = " · ".join(x for x in (str(args.get("action") or "accounts"), str(args.get("platform") or ""), str(args.get("account") or args.get("accounts") or args.get("query") or args.get("title")
+                                       or args.get("url") or args.get("page") or args.get("text") or body)[:90].replace("\n", " ")) if x)
     elif name == "save_catalog":
         label = f"{args.get('kind', 'skills')}/{args.get('name') or ''}".rstrip("/")
     elif name == "web_screenshot":
@@ -1888,7 +1891,7 @@ READ_RUN = re.compile(r"^\s*(?:start-sleep[^;]*;\s*|sleep\s+\d+\s*[;&]+\s*)?(?:g
                       r"git\s+(?:status|log|diff|show|branch)|[\w.@/-]+(?:\s+[\w-]+)?\s+(?:status|list|ls|show|info|"
                       r"--version|-v|-V|--help|-h|help|logs?|get|doctor)\b(?!\s*\S*\s*(?:--fix|--set)))", re.I)
 STATE_TOOLS = {"write_file", "edit_file", "delete_file", "move_file", "start", "stop", "make_doc", "mcp_add",
-               "browser_click", "browser_type", "browser_fill", "google"}
+               "browser_click", "browser_type", "browser_fill", "google", "social"}
 
 
 
@@ -1912,6 +1915,8 @@ def skill_tools_opened(run: Run, res: ToolResult) -> ToolResult:
 
 
 def changes_state(name: str, args: dict | None, body: str) -> bool:
+    if name == "social":
+        return str((args or {}).get("action") or "") in ("publish", "upload", "post", "connect")
     if name in STATE_TOOLS:
         return name != "google" or str((args or {}).get("method") or "GET").upper() != "GET"
     if name == "run":

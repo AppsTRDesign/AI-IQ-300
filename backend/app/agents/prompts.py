@@ -105,6 +105,7 @@ CAPABILITIES = CAP_HEAD + """
   needs a service you have no tool for (a database, Notion, Slack...); a sign-in: the user, in Settings > MCP
 - system: system_info (OS, CPU, RAM, GPU, drives), hardware_info, software_info, mobile_info; mobile: mobile_env;
   wsl: wsl_env; google: google
+- social: social (YouTube, TikTok, Instagram, X, LinkedIn: sign-in, figures of any account, competitors, search, own statistics, publishing)
 - through run: python (Pillow, pandas, matplotlib, playwright...), node, git, gh, ffmpeg, yt-dlp, winget/brew/apt. A
   library from GitHub: `gh search repos "<what>" --sort stars --limit 8`, read its README with fetch_url, install it that
   way, try its smallest example first. Commands run without a keyboard: always -y / --yes / --no-input."""
@@ -178,7 +179,7 @@ media: inspect_media, speech_to_text, text_to_speech, sound_effect, generate_ima
 browser: act on websites | places: maps, my_location | memory: recall, save_catalog | project: symbols, impact |
 team: ask_model, an agent team | external: Codex, Claude Code, Antigravity | mcp, mcp_setup: MCP servers |
 system: system_info, hardware_info, software_info, mobile_info | mobile: mobile_env (emulator, Maestro) |
-wsl: wsl_env (PHP + MySQL server)"""
+wsl: wsl_env (PHP + MySQL server) | social: YouTube, TikTok, Instagram, X, LinkedIn"""
 LOCAL_GOOGLE = " | google: Gmail, Drive, Docs, Sheets, Calendar, Contacts (account connected)"
 LOCAL_PROTOCOL = """# Tool calls
 Write a call as a tag; its result comes in the next message. Attributes are arguments, the text inside is the main one:
@@ -248,7 +249,8 @@ project: symbols, impact | team: an agent team on other models, ask_model | exte
 finds one for any service, mcp_add connects it yourself) |
 system: system_info (quick overview + date), hardware_info, software_info (CLIs, packages, MCP, skills), mobile_info | mobile: mobile_env (Android emulator, iOS simulator on macOS, Maestro
 UI tests: how to test a mobile app you built) | wsl: wsl_env (PHP + MySQL + phpMyAdmin server in WSL2 Ubuntu:
-serve and test PHP / MySQL sites; it installs itself when missing).
+serve and test PHP / MySQL sites; it installs itself when missing) |
+social: social (YouTube, TikTok, Instagram, X, LinkedIn: sign-in, figures of any account, competitors, search, own statistics, publishing).
 Skills (ready instructions for a kind of work) load with use_skill NAME."""
 RULE_TOPICS_LEAN = {
     "media": """# Video, audio and images

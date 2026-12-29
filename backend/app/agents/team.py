@@ -47,7 +47,7 @@ def open_more(hidden: set[str]) -> dict:
 MEMBER_TOOLS |= {"browser_check"}  # site-test and mobile-app-test tell a tester to use it, and it was "not available to team members" (2026-12-26)
 # every tool is open to every member from the start, nothing is given by a skill (the user, 2026-12-27, finding 1400): only the lead's own
 # tools below stay the lead's
-MEMBER_TOOLS |= {"app_settings", "doc_template", "google", "hardware_info", "health_check", "mcp_search", "mobile_env", "mobile_info",
+MEMBER_TOOLS |= {"app_settings", "doc_template", "google", "social", "hardware_info", "health_check", "mcp_search", "mobile_env", "mobile_info",
                  "system_info", "wsl_env"}
 START_TOOLS = {"start", "stop", "process", "browser_check"}
 # Never a member's, whatever a skill it loads names: handing work on (a member asking members), the main task's own list and

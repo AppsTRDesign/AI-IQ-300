@@ -4,6 +4,15 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](docs/PROJECT_STATE.md).
 
+## New in v1.8.1 (social media, start to finish)
+
+- **Every model knows your accounts:** the YouTube, TikTok, Instagram, X and LinkedIn accounts you are signed in to stand in the list of every model, like MCP tools, with the account's name. Sign in, sign out or change the account and running work learns it at once. The same for cloud and local models, Codex, Claude Code, teams, the office, automations and connected MCP programs.
+- **The model starts the sign-in:** when a job needs an account that is not connected, it opens the site's sign-in window; you sign in and it goes on.
+- **New tool `social`:** posts and uploads videos with your OK, reads followers, views, likes and how often an account posts, compares competitors in one table, searches a topic, and reads your own statistics, comments and messages. On LinkedIn also people, companies and jobs. Tables are saved as CSV or JSON.
+- **Ready tasks in the office:** content plan, competitor report, account review, publish a video, write a post, answer comments, LinkedIn, weekly statistics; the team and the time are set.
+- **Two new automations:** a weekly look at competitors, and a daily post draft that waits for your OK.
+- **The About page** no longer squeezes the developer's text in a narrower window.
+
 ## New in v1.8.0 (messages to a working coding agent)
 
 - **Write to Claude Code and Codex while they work:** your message, pictures too, is read after the step they are on, within the same task. A message with a picture used to wait until the task was over, and "Read now" cut the task after 20 seconds; nothing is cut for these two any more.

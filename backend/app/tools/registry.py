@@ -1037,6 +1037,7 @@ from .diagram import render_diagram  # noqa: E402,F401
 from .look_tools import look_over  # noqa: E402,F401
 from .wsl_tools import wsl_env  # noqa: E402,F401
 from .office_tools import office  # noqa: E402,F401
+from .social_tools import social  # noqa: E402,F401
 from .agent_tools import symbols, impact, mcp, mcp_add, mcp_search, team, ask_model, list_models, external_agent, remember, use_skill, save_catalog, TODO_STATES, NEED_GROUPS, need_tools, todo_patch, loose_json, todo  # noqa: E402,F401
 _ORDER = ["write_file", "edit_file", "search_code", "read_file", "read_document", "list_dir", "delete_file", "run", "start", "stop", "process", "web_search", "fetch_url", "research", "my_location", "system_info", "hardware_info", "software_info", "mobile_info", "places", "browser_check", "web_screenshot", "look_over", "stock_photo", "inspect_media", "generate_image", "edit_video", "animate_image", "generate_video", "mobile_env", "wsl_env", "speech_to_text", "text_to_speech", "sound_effect", "make_doc", "doc_template", "symbols", "impact", "mcp", "mcp_add", "mcp_search", "team", "ask_model", "list_models", "external_agent", "office", "remember", "recall", "use_skill", "save_catalog", "need_tools", "todo", "browser_navigate", "browser_snapshot", "browser_find", "browser_click", "browser_type", "browser_key", "browser_form", "browser_scroll", "browser_wait", "browser_tabs", "browser_screenshot", "browser_inspect", "browser_handoff", "browser_batch"]
 _now = dict(TOOLS)

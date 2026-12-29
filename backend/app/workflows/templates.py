@@ -154,7 +154,32 @@ def pc_status_by_message(lang: str) -> dict:
             "nodes": nodes, "edges": edges}
 
 
-TEMPLATES = {"customer_autoreply": customer_autoreply, "message_assistant": message_assistant,
+def competitor_watch(lang: str) -> dict:
+    nodes, edges = _chain([
+        {"id": "trigger", "type": "trigger", "label": _t(lang, "wf_tpl_monday_09_00"), "params": {"kind": "daily", "time": "09:00", "days": [1]}},
+        {"id": "read", "type": "tool", "label": _t(lang, "wf_tpl_soc_read"),
+         "params": {"tool": "social", "args": {"action": "compare", "platform": "youtube", "accounts": "@YouTubeCreators, @Google", "limit": 12, "save": "social/{{trigger.date}}.csv"}}, "timeout": 900},
+        {"id": "write", "type": "ai", "label": _t(lang, "wf_tpl_write_the_report"), "params": {"need": "analysis", "prompt": _t(lang, "wf_tpl_soc_watch_p")}},
+        {"id": "doc", "type": "tool", "label": "PDF", "params": {"tool": "make_doc", "args": {
+            "type": "pdf", "path": "reports/social-{{trigger.date}}.pdf", "content": "{{write.output}}", "theme": "corporate"}}},
+        {"id": "done", "type": "notify", "label": _t(lang, "wf_tpl_notify"), "params": {"title": _t(lang, "wf_tpl_soc_watch_n"), "text": "{{doc.file}}"}},
+    ])
+    return {"name": _t(lang, "wf_tpl_soc_watch"), "description": _t(lang, "wf_tpl_soc_watch_d"), "nodes": nodes, "edges": edges}
+
+
+def daily_post(lang: str) -> dict:
+    """The post is written every day; before it goes out the approval card asks (unless the automation has full access)."""
+    nodes, edges = _chain([
+        {"id": "trigger", "type": "trigger", "label": _t(lang, "wf_tpl_every_day_09_00"), "params": {"kind": "daily", "time": "09:00", "days": [0, 1, 2, 3, 4, 5, 6]}},
+        {"id": "news", "type": "tool", "label": _t(lang, "wf_tpl_research"), "params": {"tool": "web_search", "args": {"query": _t(lang, "wf_tpl_technology_news_today_trigger_date")}}},
+        {"id": "write", "type": "ai", "label": _t(lang, "wf_tpl_soc_post_w"), "params": {"json": True, "need": "writing", "prompt": _t(lang, "wf_tpl_soc_post_p")}},
+        {"id": "publish", "type": "tool", "label": _t(lang, "wf_tpl_soc_post_pub"), "params": {"tool": "social", "args": {"action": "publish", "platform": "x", "text": "{{write.json.text}}"}}, "timeout": 3600},
+        {"id": "done", "type": "notify", "label": _t(lang, "wf_tpl_notify"), "params": {"title": _t(lang, "wf_tpl_soc_post_n"), "text": "{{write.json.text}}"}},
+    ])
+    return {"name": _t(lang, "wf_tpl_soc_post"), "description": _t(lang, "wf_tpl_soc_post_d"), "nodes": nodes, "edges": edges}
+
+
+TEMPLATES = {"competitor_watch": competitor_watch, "daily_post": daily_post, "customer_autoreply": customer_autoreply, "message_assistant": message_assistant,
              "pc_status_by_message": pc_status_by_message, "daily_news_video": daily_news_video,
              "uptime_check": uptime_check, "weekly_report": weekly_report}
 

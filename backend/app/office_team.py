@@ -53,7 +53,7 @@ ROLE_SKILLS = {"frontend": ["web-design"], "designer": ["web-design", "graphics"
 WORKS = {"website": ("globe", ["designer", "frontend", "backend", "tester"]), "app": ("phone", ["designer", "mobile", "backend", "tester"]),
          "fix": ("wrench", ["backend", "tester", "reviewer"]), "research": ("search", ["researcher", "analyst", "writer", "reviewer"]),
          "content": ("megaphone", ["researcher", "writer", "marketer", "designer"]), "data": ("chart", ["analyst", "backend", "documenter"]),
-         "docs": ("file", ["writer", "documenter", "reviewer"]), "translate": ("languages", ["translator", "reviewer"])}
+         "docs": ("file", ["writer", "documenter", "reviewer"]), "translate": ("languages", ["translator", "reviewer"]), "social": ("share", ["researcher", "analyst", "marketer", "designer"])}
 OPEN = ("todo", "queued", "running")
 
 

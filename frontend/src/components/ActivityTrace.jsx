@@ -4,7 +4,7 @@ import { useSeconds } from "../lib/second";
 import {
   Hourglass,
   AlertTriangle, Archive, Brain, Bug, ChevronRight, FileCode2, FileText, FolderTree, GitCommit, Globe,
-  Image, ListChecks, Loader2, MessageSquareText, Play, Search, ShieldAlert, Terminal, X, Trash2, Square, Cloud, Sparkles, RotateCw,
+  Image, ListChecks, Loader2, MessageSquareText, Play, Search, ShieldAlert, Terminal, X, Trash2, Square, Cloud, Share2, Sparkles, RotateCw,
   FilePen, FileSearch, Users, BookMarked, Plug, Camera, MapPin, Cpu, Copy, Download,
   Wand2, Clapperboard, Film, ScanEye, AudioLines, FileAudio, Gauge, Network, Info,
 } from "lucide-react";
@@ -38,7 +38,7 @@ const KIND = {
   delete: [Trash2, "step_delete"], stop: [Square, "step_stop"], fallback: [Cloud, "step_fallback"],
   budget: [AlertTriangle, "step_budget"], skill: [Sparkles, "step_skill"], retry: [RotateCw, "step_retry"],
   edit: [FilePen, "step_edit"], grep: [FileSearch, "step_grep"], delegate: [Users, "step_delegate"], memory: [BookMarked, "step_memory"],
-  mcp: [Plug, "step_mcp"], google: [Cloud, "step_google"], team: [Users, "step_team"], office: [Users, "step_office"], screenshot: [Camera, "step_screenshot"], catalog: [Sparkles, "step_catalog"],
+  mcp: [Plug, "step_mcp"], google: [Cloud, "step_google"], social: [Share2, "step_social"], team: [Users, "step_team"], office: [Users, "step_office"], screenshot: [Camera, "step_screenshot"], catalog: [Sparkles, "step_catalog"],
   places: [MapPin, "step_places"], photo: [Image, "step_photo"], system: [Cpu, "step_system"], system_info: [Cpu, "step_system"],
   hardware_info: [Cpu, "step_system"], software_info: [Cpu, "step_system"], mobile_info: [Cpu, "step_system"],
   // made, not searched: a picture or a clip the AI generates, a video cut together, a voice-over, a check of a file

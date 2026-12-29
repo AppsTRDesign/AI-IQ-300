@@ -382,6 +382,11 @@ from . import mcp_client as _mcp_client  # noqa: E402
 
 # An MCP server came up, went down or signed in (also by itself): the pages and the composer's tool list follow
 _mcp_client.ON_CHANGE.append(lambda: bus.publish("lists", "changed", {"what": "mcp"}))
+from . import social as _social  # noqa: E402
+
+# A social account was signed in or out, or is another one now: the windows and the tasks at work hear it at once
+_social.ON_CHANGE.append(lambda text: bus.publish("lists", "changed", {"what": "social"}))
+_social.ON_CHANGE.append(runstate.tell_tasks)
 
 
 def _tell_windows(method: str, path: str, status: int) -> None:

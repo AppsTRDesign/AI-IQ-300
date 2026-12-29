@@ -705,6 +705,16 @@ class BrowserAgent:
         self._follow(page)
         page.on("download", lambda d: asyncio.ensure_future(self._download(d)))
         page.on("close", lambda p: self._page_closed(p))
+        page.on("load", lambda p: asyncio.ensure_future(self._social(p)))
+
+    async def _social(self, page) -> None:
+        """A page of a social site opened: signed in, out or with another account there now? Told at once, not at the next look."""
+        from .. import social
+        host = urlparse(page.url or "").hostname or ""
+        if not any(social.on(host, s["domain"]) for s in social.SITES.values()):
+            return
+        await asyncio.sleep(2.5)  # its scripts write the account's name
+        await social.refresh()
 
     def _page_closed(self, page):
         if page in self.pages:

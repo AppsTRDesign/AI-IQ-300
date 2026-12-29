@@ -178,6 +178,7 @@ GROUP_TOOLS = {
     "office": {"office"},  # the virtual office: meetings, its board, planned work
     "mcp": {"mcp"},
     "google": {"google"},
+    "social": {"social"},  # the user's social media accounts, public accounts of others, publishing
     "mcp_setup": {"mcp_add", "mcp_search"},
     # "foto" opens this group, so the photo search must be offered with it (it was missing: the model then claimed
     # downloads that never happened)

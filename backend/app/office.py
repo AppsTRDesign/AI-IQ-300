@@ -38,7 +38,7 @@ FLOORS: dict[str, dict] = {}  # id -> {"meta", "people", "handoffs", "ids", and 
 # what a step means in the room: think, plan, read, write, run, web, doc, media, talk, lead, tool
 ACT = {"thinking": "think", "prepare": "think", "file": "write", "edit": "write", "delete": "write", "read": "read", "list": "read", "grep": "read",
        "command": "run", "process": "run", "stop": "run", "search": "web", "fetch": "web", "visual": "web", "screenshot": "web", "browser": "web",
-       "places": "web", "google": "web", "document": "doc", "diagram": "doc", "photo": "media", "image_gen": "media", "video_gen": "media",
+       "places": "web", "google": "web", "social": "web", "document": "doc", "diagram": "doc", "photo": "media", "image_gen": "media", "video_gen": "media",
        "video_edit": "media", "speech": "media", "transcribe": "media", "inspect": "read", "team": "lead", "delegate": "lead", "external": "lead", "office": "lead",
        "todo": "plan", "approval": "tool"}
 OWN = {"run": "run", "start": "run", "stop": "run", "process": "run", "team_message": "talk", "team_return": "talk", "team_tasks": "plan", "report": "talk", "$": "run",

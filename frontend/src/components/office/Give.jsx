@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlarmClock, BookmarkPlus, Hand, Loader2, Repeat, SendHorizontal, UserPlus, X } from "lucide-react";
+import { AlarmClock, BookmarkPlus, ChevronDown, Hand, Loader2, Repeat, SendHorizontal, UserPlus, X } from "lucide-react";
 import { api } from "../../lib/api";
 import { useStore, useT } from "../../lib/store";
 import { castFor, dutiesOf, roleName, roleOf, workName } from "../../office/state";
@@ -139,6 +139,24 @@ export function Habits({ job, plans, value, onChange }) { // of a job that is th
   );
 }
 
+// Ready tasks for social media: a click writes the job, puts the right people on it and, where it is a habit, sets how often. The user only
+// changes what stands in [brackets]. id, icon, colour, when it repeats
+const READY = [["plan", "file", "#4470c9"], ["rivals", "search", "#8a63d2", { kind: "daily", time: "09:00", days: [1] }], ["audit", "chart", "#5f8f4f"], ["video", "rocket", "#d9574c"], ["post", "pen", "#e2725b"], ["comments", "megaphone", "#3f9b87"], ["linkedin", "share", "#0a66c2"], ["report", "chart", "#e0a43c", { kind: "daily", time: "16:00", days: [5] }]];
+function Ready({ onPick, picked }) {
+  const t = useT(), [open, setOpen] = useState(false);
+  return (
+    <section>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-2.5 rounded-2xl border border-line px-3 py-2 text-start hover:bg-hover/60">
+        <Mark icon="share" color="#d9574c" size={30} /><span className="min-w-0 flex-1 leading-snug"><span className="block text-[12.5px] font-semibold">{t("ofs_title")}</span><span className="block truncate text-[11.5px] text-subtle">{t("ofs_sub")}</span></span><ChevronDown size={15} className={`shrink-0 text-subtle transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && <div className="fade-in mt-2 grid gap-2 sm:grid-cols-2">{READY.map(([id, icon, color, trig]) => (
+        <button key={id} type="button" aria-pressed={picked === id} onClick={() => { onPick(id, trig); setOpen(false); }} className={`flex min-w-0 items-center gap-2.5 rounded-2xl border p-2.5 text-start transition ${picked === id ? "border-accent bg-accent-soft/50" : "border-line hover:border-accent/60 hover:bg-hover/60"}`}>
+          <Mark icon={icon} color={color} size={32} /><span className="min-w-0"><span className="block text-[12.5px] font-medium leading-snug">{t(`ofs_${id}`)}</span><span className="block text-[11px] leading-snug text-subtle">{t(`ofs_${id}_d`)}</span></span>
+        </button>))}</div>}
+    </section>
+  );
+}
+
 const WHEN = [["now", SendHorizontal], ["auto", AlarmClock], ["hand", Hand], ["repeat", Repeat]];
 export const nextHour = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() + 1).getTime() / 1000; };
 
@@ -152,6 +170,12 @@ export function TaskDialog({ task, plan, preset, able, onClose, onStarted }) {
   const models = useModelOptions(t), options = useMemo(() => [{ value: "", label: t("ofc_lead_model_auto") }, ...models.slice(1)], [models, t]);
   const plans = useStore((s) => s.office.plans), over = at > 0 && at < Date.now() / 1000 - 60, bad = over && at !== (task?.at || task?.created), dated = !plan && (!task || ["todo", "failed", "stopped"].includes(task.state));
   const choose = (id) => { setWhen(id); if (id === "now") setAt(0); if (id === "auto" && (!at || over)) setAt(nextHour()); };
+  const [ready, setReady] = useState("");
+  const pickReady = (id, rep) => {
+    const team = st.office.team, w = team?.works.find((x) => x.id === "social"), c = w ? castFor(w, team, able) : NOBODY;
+    setReady(id); setText(t(`ofs_${id}_t`)); setTitle(t(`ofs_${id}`)); setCast({ work: c.work, who: c.who, as: c.as });
+    if (rep && when === "now" && !task) { setTrig(rep); setWhen("repeat"); } else if (!rep && when === "repeat" && !plan) setWhen("now");
+  };
   const date = (v) => { setAt(v); if (v > Date.now() / 1000 && when === "now") setWhen("auto"); if (!v && when === "auto") setWhen(task ? "hand" : "now"); };
   const save = async () => {
     setBusy(true);
@@ -174,6 +198,7 @@ export function TaskDialog({ task, plan, preset, able, onClose, onStarted }) {
     <Modal title={t(plan ? "ofc_edit_plan" : task ? "ofc_edit_task" : "ofc_new_task")} onClose={onClose} width="max-w-2xl"
       footer={<><Button onClick={onClose}>{t("cancel")}</Button><Button variant="primary" disabled={!text.trim() || busy || (dated && bad && when !== "repeat")} onClick={save}>{busy ? <Loader2 size={14} className="animate-spin" /> : null}{t(old ? "save" : when === "now" ? "ofc_give" : when === "hand" ? "ofc_put" : "ofc_plan")}</Button></>}>
       <div className="space-y-4">
+        {!old && <Ready onPick={pickReady} picked={ready} />}
         <textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={4} placeholder={t("ofc_task_ph")} className={`${inputCls} max-h-60 min-h-[92px] !resize-none [field-sizing:content]`} />
         <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={90} placeholder={t("ofc_title_ph")} className={inputCls} />
         {dated && (

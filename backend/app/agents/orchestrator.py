@@ -30,6 +30,7 @@ from ..llm.providers import ProviderError
 from ..tools.registry import figures as registry_figures
 from ..tools.registry import TOOLS, ToolContext, ToolResult, split_args, tool_schemas
 from . import catalog
+from .. import social as _social
 from .stream_parser import LEAK, extract_inline_calls, leak_hint, parse_tool, scrub_calls
 
 # Prompt texts and the intent/check rules live in their own modules; their names are re-exported here.
@@ -1534,6 +1535,8 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     selected.add("docs")
                 if "google" in ctx.tool_groups and not t_info["local"]:
                     selected.add("google")  # connected: always there; a local model opens it with need_tools
+                if not t_info["local"] or any(x["connected"] for x in _social.status().values()):
+                    selected.add("social")  # like a connected server: there without asking (user, 2026-12-29)
                 # Every enabled, running MCP server reaches the model (the user switches servers on and off in
                 # Settings > MCP); the prompt section says what each one is for, so the model calls what fits.
                 if "mcp" in ctx.tool_groups and mcp_client.available_tools():

@@ -88,7 +88,7 @@ It is also an MCP server. Codex, Claude Desktop, Cursor and your other AI progra
 | 🏢 **An office you can walk into** | Put your team together and give it a job; see who does what in 3D, write to somebody at work, plan a job for a day and an hour |
 | 👀 **It looks at what it made** | Every page is photographed on a computer, a tablet and a phone, every app screen on the emulator; faults are found with their file and line and repaired before the work ends |
 | 📡 **You see the work** | A live card in the chat shows each step, model, page and file while it happens, and finished files open right there |
-| 🔌 **One MCP server for every AI program** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI and Antigravity get 70 tools, the model pool and the coding agents with one click |
+| 🔌 **One MCP server for every AI program** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI and Antigravity get 71 tools, the model pool and the coding agents with one click |
 | 🧠 **Remembers why** | Each chat and project has its own memory of decisions, reasons and your corrections, shared by every model, team member and coding agent |
 | 🖥️ **Works where your code is** | Commands, files and servers on this computer, in WSL, over SSH, in a Codespace or on a remote Windows machine |
 | 🌐 **Your computer from anywhere** | Claude, Claude Duet, Codex or Cursor on another computer reach the same tools through one secret https address, at the access level you choose |
@@ -133,7 +133,7 @@ Codex, working as the lead, made **one** `ask_models` call to AI IQ 300: build a
 
 <p align="center"><sub>How a message is worked through, how a team shares a job and what happens after an error: <a href="docs/WORKFLOW.md">How AI IQ 300 works</a></sub></p>
 
-## 🆕 What's new in v1.7.8 – v1.8.0
+## 🆕 What's new in v1.7.8 – v1.8.1
 
 | | |
 |---|---|
@@ -141,7 +141,7 @@ Codex, working as the lead, made **one** `ask_models` call to AI IQ 300: build a
 | 🎬 | **19 video templates,** 54 sound effects, 26 voice effects; HyperFrames, Remotion and OpenMontage inside the video studio |
 | 🎞️ | **Video Studio with a chat beside the timeline:** choose the model and its effort there, and watch scenes, texts and music change while it works |
 | 👥 | **Several office teams:** save named teams from your people, pick one for each chat and each office job, delete people and teams |
-| 🔗 | **Social accounts in Connections:** sign in to Instagram, TikTok, YouTube, LinkedIn and X in a real browser window that closes by itself (v1.7.9); every model knows which are connected |
+| 🔗 | **Social media, start to finish (v1.8.1):** sign in to YouTube, TikTok, Instagram, X and LinkedIn once; every model, team and automation knows the accounts live, posts and uploads with your OK, reads statistics and compares competitors; eight ready office tasks |
 | ⚡ | **Codex and Claude Code write live:** thinking, steps and answer appear as they come; write to them while they work, pictures too, and they answer under your message and go on (v1.8.0) |
 | 🎨 | **Local image models:** search, install, choose and try them in Settings |
 | 📱 | **Android Studio and Xcode:** what they installed is found and used; iPhone simulator and builds on a Mac |

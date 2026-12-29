@@ -251,7 +251,7 @@ def test_built_in_templates_are_valid_in_both_languages():
 def test_api_crud_run_and_history():
     c = TestClient(app)
     assert c.get("/api/workflows/node-types").json()["builtin"][0] == "trigger"
-    assert len(c.get("/api/workflows/templates").json()["templates"]) == 6  # + three message templates (v1.4.6)
+    assert len(c.get("/api/workflows/templates").json()["templates"]) == 8  # + three message templates (v1.4.6), two for social media (v1.8.1)
     w = c.post("/api/workflows", json={"name": "Mine"}).json()
     assert w["name"] == "Mine" and w["enabled"] is False and w["problems"] == []
     w["nodes"].append({"id": "n1", "type": "notify", "params": {"title": "hi {{trigger.kind}}"}, "pos": {"x": 1, "y": 2}})

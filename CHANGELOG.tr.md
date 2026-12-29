@@ -4,6 +4,15 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](docs/PROJECT_STATE.tr.md) dosyasında.
 
+## v1.8.1 ile gelenler (baştan sona sosyal medya)
+
+- **Her model hesaplarınızı bilir:** giriş yaptığınız YouTube, TikTok, Instagram, X ve LinkedIn hesapları, MCP araçları gibi hesap adıyla her modelin listesinde durur. Giriş yapın, çıkın ya da hesap değiştirin, çalışan iş de o anda öğrenir. Bulut ve yerel modeller, Codex, Claude Code, ekipler, ofis, otomasyonlar ve bağlanan MCP programları için aynıdır.
+- **Girişi model başlatır:** iş, bağlı olmayan bir hesap istiyorsa sitenin giriş penceresini açar; siz girersiniz, o devam eder.
+- **Yeni araç `social`:** onayınızla gönderi paylaşır ve video yükler; takipçi, izlenme, beğeni ve paylaşım sıklığını okur, rakipleri tek tabloda karşılaştırır, konu arar, kendi istatistik, yorum ve mesajlarınızı okur. LinkedIn'de kişi, şirket ve iş ilanı da arar. Tablolar CSV ya da JSON olarak kaydedilir.
+- **Ofiste hazır görevler:** içerik planı, rakip raporu, hesap incelemesi, video yayınlama, gönderi yazma, yorum yanıtlama, LinkedIn, haftalık istatistik; ekip ve zaman hazır gelir.
+- **İki yeni otomasyon:** haftalık rakip takibi ve onayınızı bekleyen günlük gönderi taslağı.
+- **Hakkında sayfası** dar pencerede geliştirici yazısını artık sıkıştırmaz.
+
 ## v1.8.0 ile gelenler (çalışan kodlama ajanına mesaj)
 
 - **Claude Code ve Codex çalışırken onlara yazın:** mesajınız, resimleriyle birlikte, ellerindeki adım bitince aynı işin içinde okunur. Resimli mesaj eskiden iş bitene kadar bekliyordu, "Hemen oku" da işi 20 saniye sonra kesiyordu; bu ikisinde artık hiçbir şey kesilmez.

@@ -199,7 +199,7 @@ function Thread({ floor, away = NONE, team, as, filter, onPerson }) {
 }
 
 /* ---------- nothing running: the lead says hello ---------- */
-const TRY = ["website", "research", "content", "fix"];
+const TRY = ["website", "research", "social", "content", "fix"];
 function Hello({ team, onTry, onDemo, tasks, onOpen }) {
   const t = useT(), lead = whoIs({ lead: true }, team, t), now = Date.now() / 1000;
   const last = Object.values(tasks).filter((x) => x.ended && x.session).sort((a, b) => b.ended - a.ended).slice(0, 4);

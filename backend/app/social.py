@@ -2,7 +2,8 @@
 
 The user signs in on the site's own page in an ordinary window of the app's browser, which no program drives (signin()); the site's cookies stay in that browser's profile
 (data/browser-profile) and every model works with them through the browser tools. Here only the state is kept: whether a
-site's sign-in cookie is there, until when, and the account's name where a page shows it. No password and no cookie value
+site's sign-in cookie is there, until when, and the account's name where a page shows it. Every change - a sign-in, a sign-out,
+another account - reaches the open windows and the tasks at work at once (ON_CHANGE, 2026-12-29). No password and no cookie value
 is ever read into the app's files or given to a model."""
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.parse import unquote
 
 from .config import DATA_DIR
 
@@ -26,12 +28,31 @@ SITES = {
                "who": """() => (document.querySelector('a[data-e2e="nav-profile"]')?.getAttribute('href') || '').split('@')[1] || ''"""},
     "youtube": {"name": "YouTube", "login": "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26next%3D%252F", "home": "https://www.youtube.com/",
                 "domain": "youtube.com", "cookies": ("LOGIN_INFO",),
-                "who": """() => (document.querySelector('ytd-active-account-header-renderer #channel-handle')?.textContent || '').trim().replace('@', '')"""},
+                "press": "button#avatar-btn", "who": """() => (document.querySelector('ytd-active-account-header-renderer #channel-handle')?.textContent || '').trim().replace('@', '')"""},
     "linkedin": {"name": "LinkedIn", "login": "https://www.linkedin.com/login", "home": "https://www.linkedin.com/feed/", "domain": "linkedin.com", "cookies": ("li_at",),
-                 "who": """() => ((document.querySelector('.profile-card-name, .feed-identity-module__actor-meta a, a[href*="/in/"] h3') || {}).textContent || '').trim().slice(0, 60)"""},
+                 "me": "https://www.linkedin.com/in/me/", "who": """() => ((document.querySelector('.profile-card-name, .feed-identity-module__actor-meta a, a[href*="/in/"] h3') || {}).textContent || '').trim().slice(0, 60)"""},
     "x": {"name": "X (Twitter)", "login": "https://x.com/i/flow/login", "home": "https://x.com/home", "domain": "x.com", "cookies": ("auth_token",),
           "who": """() => (document.querySelector('a[data-testid="AppTabBar_Profile_Link"]')?.getAttribute('href') || '').replace('/', '')"""},
 }
+
+
+ON_CHANGE: list = []  # called with one sentence for the models when a sign-in came, went or belongs to another account now
+
+
+def _tell(was: dict, now: dict) -> None:
+    """was, now: status() before and after."""
+    said = []
+    for sid, x in now.items():
+        old = was.get(sid) or {}
+        if x["connected"] and (not old.get("connected") or x["account"] != old.get("account")):
+            said.append(f"{x['name']} is signed in" + (f" as {x['account']}" if x["account"] else "") + ("" if old.get("connected") else " now"))
+        elif old.get("connected") and not x["connected"]:
+            said.append(f"{x['name']} is signed out")
+    for tell in ON_CHANGE if said else ():
+        try:
+            tell("Social accounts changed: " + "; ".join(said) + ".")
+        except Exception:  # noqa: BLE001 - telling somebody never stops a sign-in
+            pass
 
 
 SIGN: dict = {}  # the sign-in window that is open: {site, proc, task}
@@ -46,13 +67,17 @@ def _load() -> dict:
 
 
 def _save(d: dict) -> None:
+    was = status()
     FILE.parent.mkdir(parents=True, exist_ok=True)
     FILE.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+    _tell(was, status())
 
 
 def forget() -> None:
     """The browser's profile was deleted: every sign-in went with it."""
+    was = status()
     FILE.unlink(missing_ok=True)
+    _tell(was, status())
 
 
 def on(host: str, domain: str) -> bool:
@@ -204,7 +229,8 @@ async def _after(proc) -> None:
             await asyncio.sleep(0.5)
         SIGN["over"] = True
         await AGENT.ensure(quiet=True)
-        await refresh()
+        if (await refresh()).get(SIGN.get("site"), {}).get("connected"):
+            await name_of(SIGN["site"])
         await AGENT.close()
     except Exception:  # noqa: BLE001 - what was known before stays
         pass
@@ -245,14 +271,45 @@ async def disconnect(sid: str) -> dict:
     return await refresh()
 
 
+async def name_of(sid: str) -> str:
+    """Whose account it is, read on the site itself after a sign-in: another account may be there than the time before."""
+    from .tools.browser import AGENT
+    s, name = SITES[sid], ""
+    page = await AGENT.context.new_page()
+    try:
+        await page.goto(s.get("me") or s["home"], wait_until="domcontentloaded", timeout=30000)
+        for i in range(12):
+            if s.get("me") and (m := re.search(r"/in/([^/?#]+)", page.url)) and m.group(1) != "me":
+                name = unquote(m.group(1))
+            else:
+                if s.get("press") and i in (1, 5):
+                    await page.click(s["press"], timeout=2000)
+                name = str(await page.evaluate(s["who"]) or "").strip()[:80]
+            if name:
+                break
+            await asyncio.sleep(1)
+    except Exception:  # noqa: BLE001 - signed in without a name is still signed in
+        pass
+    finally:
+        await page.close()
+    d = _load()
+    if sid in d and d[sid].get("account") != name:
+        d[sid]["account"] = name
+        _save(d)
+    return name
+
+
 def note() -> str:
-    """For every model: which accounts it can work with, and how. Empty when none is connected (the social-media skill
-    says where the user signs in)."""
+    """For every model - cloud, local, coding agent, member, MCP program: which accounts are signed in and how to use them. Worded as
+    a connected server is: a model that read "Instagram is signed in" said it could not know whether it was (2026-12-29)."""
     st = status()
-    have = [f"{x['name']}{' (' + x['account'] + ')' if x['account'] else ''}" for x in st.values() if x["connected"]]
-    if not have:
-        return ""
+    have = [f"{x['name']}" + (f" (account {x['account']})" if x["account"] else "") for x in st.values() if x["connected"]]
     off = [x["name"] for x in st.values() if not x["connected"]]
-    return ("Social accounts the user signed in to in the app's browser: " + ", ".join(have) + ". Work on them with the browser_* tools (the sign-in is there; "
-            "use_skill social-media says how); never ask for a password or a token for them. Publish, reply, message, follow or delete only with the user's OK for exactly that content."
-            + (f" Not signed in: {', '.join(off)}; the user connects them in Settings > Connections." if off else ""))
+    out = "Social media (tool `social`): "
+    if have:
+        out += ("SIGNED IN and ready to use: " + ", ".join(have) + ". The app reads this from its own browser and tells you when it changes: take it as fact, "
+                "like a connected server; do not ask the user whether it is so. ")
+    out += (("Not signed in: " + ", ".join(off) + ". ") if off else "") + (
+        "action=connect opens a site's sign-in window, the user signs in there and you go on with the work. " if off else "")
+    return out + ("profile, posts, compare and search read any public account, analytics and read the user's own pages, publish posts or uploads a file. "
+                  "Never ask for a password. Publish, reply, message, follow or delete only with the user's OK for exactly that content.")

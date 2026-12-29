@@ -88,7 +88,7 @@ GROUPS = {
               "doc_template", "search_code"),
     "system": ("run", "start", "stop", "system_info", "hardware_info", "software_info", "wsl_env", "mobile_env",
                "mobile_info"),
-    "services": ("mcp", "google", "ask_model"),
+    "services": ("mcp", "google", "social", "ask_model"),
 }
 _GROUP_OF = {t: g for g, names in GROUPS.items() for t in names}
 

@@ -1,6 +1,6 @@
 import { useSeconds } from "../../lib/second";
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Bot, Brain, Building2, Calculator, Camera, ChartColumn, Database, FileText, FlaskConical, Globe, Heart, Languages, LayoutTemplate, Megaphone, Music, Palette, Plug, PenLine, Rocket, Scale, Search, Server, ShieldCheck, ShoppingCart, Smartphone, Sparkles, Star, Wrench } from "lucide-react";
+import { BookOpen, Bot, Brain, Building2, Calculator, Camera, ChartColumn, Database, FileText, FlaskConical, Globe, Heart, Languages, LayoutTemplate, Megaphone, Music, Palette, Plug, PenLine, Rocket, Scale, Search, Server, Share2, ShieldCheck, ShoppingCart, Smartphone, Sparkles, Star, Wrench } from "lucide-react";
 import { api } from "../../lib/api";
 import { isSqlite, isTextFile, docKind, fileType, isAudio, isImage, isVideo, isWebPage } from "../../lib/fileTypes";
 import { useStore, useT } from "../../lib/store";
@@ -32,7 +32,7 @@ export function Face({ look = 0, size = 32, state, className = "", ring }) {
   );
 }
 
-const ICONS = { layout: LayoutTemplate, server: Server, palette: Palette, phone: Smartphone, flask: FlaskConical, search: Search, globe: Globe, chart: ChartColumn, pen: PenLine, languages: Languages, megaphone: Megaphone, file: FileText, wrench: Wrench,
+const ICONS = { layout: LayoutTemplate, server: Server, palette: Palette, phone: Smartphone, flask: FlaskConical, search: Search, share: Share2, globe: Globe, chart: ChartColumn, pen: PenLine, languages: Languages, megaphone: Megaphone, file: FileText, wrench: Wrench,
   star: Star, shield: ShieldCheck, camera: Camera, music: Music, cart: ShoppingCart, heart: Heart, book: BookOpen, database: Database, bot: Bot, rocket: Rocket, calculator: Calculator, scale: Scale, office: Building2 };
 export const ICON_NAMES = Object.keys(ICONS);
 export const COLORS = ["#4470c9", "#3f9b87", "#c8506f", "#2f8fa3", "#e0a43c", "#8a63d2", "#46617d", "#5f8f4f", "#e2725b", "#5a6b86", "#d9574c", "#7b7f8c"];
